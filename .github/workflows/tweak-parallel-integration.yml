@@ -35,6 +35,12 @@ jobs:
             app/src/main/java/com/study/pwjarvis/DeviceDocumentsActivity.java
           git restore --source=origin/pwstudy-v3-parallel-video-2026-11-29 -- \
             app/src/main/java/com/study/pwjarvis/PlayerActivity.java
+          # Confirm every imported file exactly matches its owning worker branch.
+          for path in app/src/main/java/com/study/pwjarvis/PdfActivity.java app/src/main/java/com/study/pwjarvis/DeviceDocumentsActivity.java; do
+            test "$(git hash-object "$path")" = "$(git rev-parse "origin/pwstudy-v3-parallel-pdf-2026-11-29:$path")"
+          done
+          path=app/src/main/java/com/study/pwjarvis/PlayerActivity.java
+          test "$(git hash-object "$path")" = "$(git rev-parse "origin/pwstudy-v3-parallel-video-2026-11-29:$path")"
           git diff --check
           git diff --stat
           git add -- \
