@@ -99,8 +99,9 @@ public class PdfActivity extends Activity {
             restoreZoom = state.getFloat("pdf_viewport_zoom", 1f);
             restoreCenterX = state.getFloat("pdf_center_x", 0.5f);
             restoreCenterY = state.getFloat("pdf_center_y", 0.5f);
-            restoreViewport = Float.isFinite(restoreZoom)
-                    && Float.isFinite(restoreCenterX) && Float.isFinite(restoreCenterY);
+            restoreViewport = !Float.isNaN(restoreZoom) && !Float.isInfinite(restoreZoom)
+                    && !Float.isNaN(restoreCenterX) && !Float.isInfinite(restoreCenterX)
+                    && !Float.isNaN(restoreCenterY) && !Float.isInfinite(restoreCenterY);
         }
         minimalReader=getPreferences(MODE_PRIVATE).getBoolean("minimal_reader",true);
         updateScreenAwake();
