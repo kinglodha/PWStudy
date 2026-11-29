@@ -16,6 +16,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -49,6 +50,12 @@ public class PlayerActivity extends Activity {
     private LinearLayout actionRow;
     private View nightShade;
     private Button lockButton;
+    private Button floatingRotate;
+    private FrameLayout playerRoot;
+    private static final String CONTROL_PREFS = "tweak_player_controls_v1";
+    private static final String ROTATE_X = "rotate_x";
+    private static final String ROTATE_Y = "rotate_y";
+    private static final String ROTATE_ALPHA = "rotate_alpha";
     private boolean locked;
     private boolean night;
     private boolean muted;
@@ -105,6 +112,7 @@ public class PlayerActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        playerRoot = root;
         playerView = new PlayerView(this);
         playerView.setUseController(true);
         playerView.setControllerAutoShow(true);
@@ -121,7 +129,7 @@ public class PlayerActivity extends Activity {
         HorizontalScrollView actionScroll = new HorizontalScrollView(this);
         actionScroll.setHorizontalScrollBarEnabled(false);
         actionScroll.setFillViewport(false);
-        actionScroll.setBackgroundColor(Color.argb(205, 12, 16, 24));
+        actionScroll.setBackgroundColor(Color.argb(75, 12, 16, 24));
         actionRow = new LinearLayout(this);
         actionRow.setGravity(Gravity.CENTER_VERTICAL);
         actionRow.setPadding(dp(6), dp(5), dp(6), dp(5));
@@ -135,7 +143,7 @@ public class PlayerActivity extends Activity {
         }
         addAction("Loop", v -> toggleLoop());
         addAction("Mute", v -> toggleMute());
-        addAction("Rotate", v -> rotate());
+        // Rotate has a separate movable overlay so it never blocks toolbar search.
         addAction("Night", v -> toggleNight());
         addAction("Sleep", v -> selectSleepTimer());
         addAction("Screenshot", v -> saveScreenshot());
@@ -154,8 +162,113 @@ public class PlayerActivity extends Activity {
                 dp(110), dp(55), Gravity.CENTER);
         root.addView(lockButton, lockParams);
         actionRow.setTag(actionScroll);
+        addFloatingRotate(root);
         setContentView(root);
         enterFullscreen();
+    }
+
+    /** Small, movable rotation control, saved across restarts and orientations. */
+    private void addFloatingRotate(FrameLayout root) {
+        floatingRotate = new Button(this);
+        floatingRotate.setText("⟳");
+        floatingRotate.setAllCaps(false);
+        floatingRotate.setTextSize(23f);
+        floatingRotate.setTextColor(Color.WHITE);
+        floatingRotate.setContentDescription("Rotate video. Drag to reposition; long press for transparency.");
+        floatingRotate.setMinWidth(0);
+        floatingRotate.setMinimumWidth(0);
+        floatingRotate.setMinHeight(0);
+        floatingRotate.setMinimumHeight(0);
+        floatingRotate.setPadding(0, 0, 0, 0);
+        GradientDrawable surface = new GradientDrawable();
+        surface.setColor(Color.argb(120, 16, 20, 28));
+        surface.setCornerRadius(dp(28));
+        surface.setStroke(dp(1), Color.argb(90, 255, 255, 255));
+        floatingRotate.setBackground(surface);
+        floatingRotate.setAlpha(getSharedPreferences(CONTROL_PREFS, MODE_PRIVATE)
+                .getFloat(ROTATE_ALPHA, .62f));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                dp(50), dp(50), Gravity.TOP | Gravity.LEFT);
+        root.addView(floatingRotate, params);
+        root.post(this::restoreRotatePosition);
+        floatingRotate.setOnLongClickListener(v -> {
+            String[] labels = {"Very transparent", "Transparent", "Visible"};
+            float[] values = {.25f, .55f, .85f};
+            new AlertDialog.Builder(this).setTitle("Rotate button transparency")
+                    .setItems(labels, (dialog, index) -> {
+                        floatingRotate.setAlpha(values[index]);
+                        getSharedPreferences(CONTROL_PREFS, MODE_PRIVATE).edit()
+                                .putFloat(ROTATE_ALPHA, values[index]).apply();
+                    }).show();
+            return true;
+        });
+        floatingRotate.setOnTouchListener(new View.OnTouchListener() {
+            private float downX, downY, startX, startY;
+            private boolean dragged;
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = event.getRawX();
+                        downY = event.getRawY();
+                        startX = v.getX();
+                        startY = v.getY();
+                        dragged = false;
+                        return false; // Keep long-press and click semantics.
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = event.getRawX() - downX;
+                        float dy = event.getRawY() - downY;
+                        if (!dragged && Math.hypot(dx, dy) > dp(9)) {
+                            dragged = true;
+                            v.getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                        if (dragged) {
+                            moveRotate(startX + dx, startY + dy);
+                            return true;
+                        }
+                        return false;
+                    case MotionEvent.ACTION_UP:
+                        if (dragged) {
+                            persistRotatePosition();
+                            return true;
+                        }
+                        return false;
+                    default:
+                        return false;
+                }
+            }
+        });
+        floatingRotate.setOnClickListener(v -> rotate());
+    }
+
+    private void moveRotate(float x, float y) {
+        if (playerRoot == null || floatingRotate == null) return;
+        float maxX = Math.max(0, playerRoot.getWidth() - floatingRotate.getWidth());
+        float maxY = Math.max(0, playerRoot.getHeight() - floatingRotate.getHeight());
+        floatingRotate.setX(Math.max(0, Math.min(maxX, x)));
+        floatingRotate.setY(Math.max(0, Math.min(maxY, y)));
+    }
+
+    private void restoreRotatePosition() {
+        if (playerRoot == null || floatingRotate == null) return;
+        android.content.SharedPreferences preferences =
+                getSharedPreferences(CONTROL_PREFS, MODE_PRIVATE);
+        float defaultX = Math.max(0, playerRoot.getWidth() - dp(66));
+        float defaultY = Math.max(0, playerRoot.getHeight() - dp(145));
+        float fractionX = preferences.getFloat(ROTATE_X, -1f);
+        float fractionY = preferences.getFloat(ROTATE_Y, -1f);
+        float maxX = Math.max(0, playerRoot.getWidth() - floatingRotate.getWidth());
+        float maxY = Math.max(0, playerRoot.getHeight() - floatingRotate.getHeight());
+        moveRotate(fractionX < 0 ? defaultX : fractionX * maxX,
+                fractionY < 0 ? defaultY : fractionY * maxY);
+    }
+
+    private void persistRotatePosition() {
+        if (playerRoot == null || floatingRotate == null) return;
+        float maxX = Math.max(1, playerRoot.getWidth() - floatingRotate.getWidth());
+        float maxY = Math.max(1, playerRoot.getHeight() - floatingRotate.getHeight());
+        getSharedPreferences(CONTROL_PREFS, MODE_PRIVATE).edit()
+                .putFloat(ROTATE_X, floatingRotate.getX() / maxX)
+                .putFloat(ROTATE_Y, floatingRotate.getY() / maxY).apply();
     }
 
     private void addAction(String name, View.OnClickListener click) {
@@ -340,6 +453,7 @@ public class PlayerActivity extends Activity {
         View scroll = (View) actionRow.getTag();
         scroll.setVisibility(locked ? View.GONE : View.VISIBLE);
         lockButton.setVisibility(locked ? View.VISIBLE : View.GONE);
+        if (floatingRotate != null) floatingRotate.setVisibility(locked ? View.GONE : View.VISIBLE);
         playerView.setUseController(!locked);
     }
 
@@ -353,6 +467,7 @@ public class PlayerActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         enterFullscreen();
+        if (playerRoot != null) playerRoot.post(this::restoreRotatePosition);
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
