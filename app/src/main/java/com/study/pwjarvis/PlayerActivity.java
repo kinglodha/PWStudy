@@ -30,6 +30,7 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.AspectRatioFrameLayout;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -107,6 +108,14 @@ public class PlayerActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
         playerView = new PlayerView(this);
         playerView.setUseController(true);
+        int savedResize = getPreferences(MODE_PRIVATE).getInt("video_resize_mode",
+                AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        if (savedResize != AspectRatioFrameLayout.RESIZE_MODE_FIT
+                && savedResize != AspectRatioFrameLayout.RESIZE_MODE_FILL
+                && savedResize != AspectRatioFrameLayout.RESIZE_MODE_ZOOM) {
+            savedResize = AspectRatioFrameLayout.RESIZE_MODE_FIT;
+        }
+        playerView.setResizeMode(savedResize);
         playerView.setControllerAutoShow(true);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
         playerView.setKeepScreenOn(true);
@@ -136,6 +145,7 @@ public class PlayerActivity extends Activity {
         addAction("Loop", v -> toggleLoop());
         addAction("Mute", v -> toggleMute());
         addAction("Rotate", v -> rotate());
+        addAction("Screen", v -> selectResizeMode());
         addAction("Night", v -> toggleNight());
         addAction("Sleep", v -> selectSleepTimer());
         addAction("Screenshot", v -> saveScreenshot());
@@ -264,6 +274,41 @@ public class PlayerActivity extends Activity {
         } catch (RuntimeException error) {
             toast("Screen rotation is not available on this device");
         }
+    }
+
+    /**
+     * Fit keeps the full lecture frame visible; zoom crops black borders;
+     * fill stretches only when explicitly selected. This selection is saved
+     * without changing playback position, decoder or screen orientation.
+     */
+    private void selectResizeMode() {
+        final int[] modes = {
+                AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                AspectRatioFrameLayout.RESIZE_MODE_FILL
+        };
+        final String[] labels = {
+                "Fit — entire frame visible",
+                "Zoom — crop black borders",
+                "Fill — stretch to screen"
+        };
+        int current = playerView.getResizeMode();
+        int selected = 0;
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i] == current) {
+                selected = i;
+                break;
+            }
+        }
+        new AlertDialog.Builder(this).setTitle("Video screen size")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    int mode = modes[which];
+                    playerView.setResizeMode(mode);
+                    getPreferences(MODE_PRIVATE).edit()
+                            .putInt("video_resize_mode", mode).apply();
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void toggleNight() {
