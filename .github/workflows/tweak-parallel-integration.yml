@@ -1,0 +1,82 @@
+name: Validate parallel TWEAK integration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout safe integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: pwstudy-v3-integration-preview-2026-11-29
+          fetch-depth: 0
+
+      - name: Fetch isolated PDF and video branches
+        run: |
+          git fetch origin pwstudy-v3-parallel-pdf-2026-11-29 pwstudy-v3-parallel-video-2026-11-29
+          git config user.name "TWEAK Integration CI"
+          git config user.email "tweak-integration@users.noreply.github.com"
+
+      - name: Merge PDF changes without changing source branches
+        run: |
+          git merge --no-commit --no-ff origin/pwstudy-v3-parallel-pdf-2026-11-29
+          git commit -m "CI-only PDF integration snapshot"
+
+      - name: Merge video changes without changing source branches
+        run: |
+          git merge --no-commit --no-ff origin/pwstudy-v3-parallel-video-2026-11-29
+          git commit -m "CI-only video integration snapshot"
+
+      - name: Verify source preservation and record exact combined diff
+        run: |
+          python3 tools/check_tweak_preview.py
+          git diff --stat HEAD~2 HEAD
+          echo "Integrated CI-only commit: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo "No changes were pushed to main or worker branches." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Run PDF naming regression
+        run: |
+          mkdir -p build/pdf-regression
+          javac -encoding UTF-8 -d build/pdf-regression \
+            app/src/main/java/com/study/pwjarvis/PdfNameRules.java \
+            app/src/test/java/com/study/pwjarvis/PdfNameRulesRegression.java
+          java -cp build/pdf-regression com.study.pwjarvis.PdfNameRulesRegression
+
+      - name: Compile isolated side-by-side preview
+        run: gradle -PpwstudyPreview assembleDebug --stacktrace
+
+      - name: Verify APK identity
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          aapt=$(find "${ANDROID_HOME}/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          "$aapt" dump badging "$apk" > build/preview-badging.txt
+          grep -F "package: name='com.study.pwjarvis.preview'" build/preview-badging.txt
+          grep -F "launchable-activity: name='com.study.pwjarvis.MainActivity'" build/preview-badging.txt
+          echo "Preview APK size: $(stat -c%s "$apk") bytes" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verified integration APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TWEAK-parallel-integration-preview
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
