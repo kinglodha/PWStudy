@@ -88,7 +88,15 @@ public class PlayerActivity extends Activity {
         if (player != null && player.getPlaybackState() == Player.STATE_BUFFERING
                 && bufferingSinceElapsed > 0L
                 && android.os.SystemClock.elapsedRealtime() - bufferingSinceElapsed >= BUFFERING_WARNING_MS) {
-            toast("Video is still loading. Check your connection or tap Retry.");
+            if (!isFinishing() && !isDestroyed() && !manualRetryInProgress) {
+                new AlertDialog.Builder(PlayerActivity.this)
+                        .setTitle("Lecture is still loading")
+                        .setMessage("The video has been buffering for 20 seconds. "
+                                + "Retry reconnects without resetting your lecture position.")
+                        .setPositiveButton("Retry", (dialog, which) -> retryPlayback())
+                        .setNegativeButton("Keep waiting", null)
+                        .show();
+            }
         }
     };
     private boolean subtitleSelectionExplicit;
