@@ -45,6 +45,9 @@ public class PlayerActivity extends Activity {
     private static final String KEY_SPEED = "speed";
     private static final String KEY_MUTED = "muted";
     private static final String KEY_REPEAT = "repeat";
+    private static final String KEY_NIGHT = "night";
+    private static final String KEY_LOCKED = "locked";
+    private static final String KEY_SLEEP_DEADLINE = "sleep_deadline";
     private ExoPlayer player;
     private PlayerView playerView;
     private LinearLayout actionRow;
@@ -57,6 +60,8 @@ public class PlayerActivity extends Activity {
     private long resumePosition;
     private float speed = 1f;
     private int repeatMode = Player.REPEAT_MODE_OFF;
+    private long sleepDeadlineElapsed;
+    private PlaybackException lastPlaybackError;
     private String videoPath;
     private Uri videoUri;
     private Uri mediaIdentity;
@@ -102,6 +107,9 @@ public class PlayerActivity extends Activity {
             speed = state.getFloat(KEY_SPEED, 1f);
             muted = state.getBoolean(KEY_MUTED, false);
             repeatMode = state.getInt(KEY_REPEAT, Player.REPEAT_MODE_OFF);
+            night = state.getBoolean(KEY_NIGHT, false);
+            locked = state.getBoolean(KEY_LOCKED, false);
+            sleepDeadlineElapsed = state.getLong(KEY_SLEEP_DEADLINE, 0L);
         }
 
         FrameLayout root = new FrameLayout(this);
@@ -118,12 +126,12 @@ public class PlayerActivity extends Activity {
         playerView.setResizeMode(savedResize);
         playerView.setControllerAutoShow(true);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
-        playerView.setKeepScreenOn(true);
+        playerView.setKeepScreenOn(false);
         root.addView(playerView, new FrameLayout.LayoutParams(-1, -1));
 
         nightShade = new View(this);
         nightShade.setBackgroundColor(Color.BLACK);
-        nightShade.setAlpha(0f);
+        nightShade.setAlpha(night ? .33f : 0f);
         nightShade.setClickable(false);
         root.addView(nightShade, new FrameLayout.LayoutParams(-1, -1));
 
@@ -138,6 +146,9 @@ public class PlayerActivity extends Activity {
         addAction("← Back", v -> finish());
         addAction("Speed", v -> selectSpeed());
         addAction("Restart", v -> restartLecture());
+        addAction("−10s", v -> seekRelative(-10_000L));
+        addAction("+30s", v -> seekRelative(30_000L));
+        addAction("Retry", v -> retryPlayback());
         addAction("Offline videos", v -> OfflineVideoLibrary.showSaved(this));
         if (videoUri != null && "https".equalsIgnoreCase(videoUri.getScheme())) {
             addAction("Save offline", v -> OfflineVideoLibrary.offerDownload(this, videoUri));
@@ -165,6 +176,8 @@ public class PlayerActivity extends Activity {
         root.addView(lockButton, lockParams);
         actionRow.setTag(actionScroll);
         setContentView(root);
+        if (locked) setLocked(true);
+        restoreSleepTimer();
         enterFullscreen();
     }
 
@@ -212,10 +225,13 @@ public class PlayerActivity extends Activity {
                     }
                 }
                 @Override public void onPlayerError(PlaybackException error) {
-                    toast("Cannot play this video: " + error.getErrorCodeName());
+                    lastPlaybackError = error;
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    toast("Playback error: " + error.getErrorCodeName() + ". Tap Retry.");
                 }
             });
             playerView.setPlayer(player);
+            lastPlaybackError = null;
             player.setMediaItem(MediaItem.fromUri(mediaIdentity));
             player.setRepeatMode(repeatMode);
             player.setPlaybackSpeed(speed);
@@ -239,6 +255,44 @@ public class PlayerActivity extends Activity {
             player.play();
         }
         toast("Lecture restarted from the beginning");
+    }
+
+    /** Keep seek operations inside the available media timeline. */
+    private void seekRelative(long deltaMs) {
+        if (player == null) {
+            toast("Open a lecture before seeking");
+            return;
+        }
+        long current = Math.max(0L, player.getCurrentPosition());
+        long duration = player.getDuration();
+        long target = Math.max(0L, current + deltaMs);
+        if (duration > 0L && duration != androidx.media3.common.C.TIME_UNSET) {
+            target = Math.min(target, Math.max(0L, duration - 250L));
+        }
+        player.seekTo(target);
+        resumePosition = target;
+        toast(deltaMs < 0 ? "Back 10 seconds" : "Forward 30 seconds");
+    }
+
+    /**
+     * A retry retains the user's playback position and does not reinitialize
+     * the Activity, which avoids losing landscape and control state.
+     */
+    private void retryPlayback() {
+        if (player == null) {
+            toast("Player is unavailable; reopen this lecture");
+            return;
+        }
+        if (player.getPlaybackState() != Player.STATE_IDLE && lastPlaybackError == null) {
+            toast("Playback is already available");
+            return;
+        }
+        long target = Math.max(resumePosition, Math.max(0L, player.getCurrentPosition()));
+        lastPlaybackError = null;
+        player.prepare();
+        if (target > 0L) player.seekTo(target);
+        player.setPlayWhenReady(true);
+        toast("Retrying lecture playback");
     }
 
     private void selectSpeed() {
@@ -324,9 +378,24 @@ public class PlayerActivity extends Activity {
                 .setItems(choices, (dialog, which) -> {
                     handler.removeCallbacks(sleepAction);
                     int delay = minutes[which];
-                    if (delay > 0) handler.postDelayed(sleepAction, delay * 60L * 1000L);
+                    sleepDeadlineElapsed = delay == 0 ? 0L
+                            : android.os.SystemClock.elapsedRealtime() + delay * 60_000L;
+                    restoreSleepTimer();
                     toast(delay == 0 ? "Sleep timer off" : "Sleep timer: " + delay + " min");
                 }).show();
+    }
+
+    /** Re-arm a pending timer after rotation, without extending its deadline. */
+    private void restoreSleepTimer() {
+        handler.removeCallbacks(sleepAction);
+        if (sleepDeadlineElapsed <= 0L) return;
+        long remaining = sleepDeadlineElapsed - android.os.SystemClock.elapsedRealtime();
+        if (remaining <= 0L) {
+            sleepDeadlineElapsed = 0L;
+            if (player != null) player.pause();
+            return;
+        }
+        handler.postDelayed(sleepAction, remaining);
     }
 
     private void openEqualizer() {
@@ -417,6 +486,9 @@ public class PlayerActivity extends Activity {
         out.putFloat(KEY_SPEED, speed);
         out.putBoolean(KEY_MUTED, muted);
         out.putInt(KEY_REPEAT, repeatMode);
+        out.putBoolean(KEY_NIGHT, night);
+        out.putBoolean(KEY_LOCKED, locked);
+        out.putLong(KEY_SLEEP_DEADLINE, sleepDeadlineElapsed);
         super.onSaveInstanceState(out);
     }
 
