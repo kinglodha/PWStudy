@@ -794,7 +794,7 @@ public class PdfActivity extends Activity {
             }
             opened = renderer.openPage(pageIndex);
             float aspect = opened.getHeight() / (float) Math.max(1, opened.getWidth());
-            if (!Float.isFinite(aspect) || aspect <= 0f)
+            if (Float.isNaN(aspect) || Float.isInfinite(aspect) || aspect <= 0f)
                 throw new IllegalArgumentException("Invalid PDF page dimensions");
             int desiredWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
             int width = Math.max(1, Math.min(3072, Math.min(desiredWidth,
