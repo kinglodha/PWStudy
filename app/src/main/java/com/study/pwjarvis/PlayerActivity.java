@@ -737,6 +737,7 @@ public class PlayerActivity extends Activity {
         View scroll = (View) actionRow.getTag();
         scroll.setVisibility(locked ? View.GONE : View.VISIBLE);
         lockButton.setVisibility(locked ? View.VISIBLE : View.GONE);
+        if (floatingRotate != null) floatingRotate.setVisibility(locked ? View.GONE : View.VISIBLE);
         playerView.setUseController(!locked);
     }
 
