@@ -76,6 +76,7 @@ public class PlayerActivity extends Activity {
         }
     };
     private final Runnable sleepAction = () -> {
+        sleepDeadlineElapsed = 0L;
         if (player != null) player.pause();
         toast("Sleep timer finished; playback paused");
     };
