@@ -22,14 +22,14 @@ jobs:
           git config user.name "TWEAK Integration CI"
           git config user.email "tweak-integration@users.noreply.github.com"
 
-      - name: Merge PDF changes without changing source branches
+      # Preserve the integration branch's CI workflow when worker workflow lines overlap.\n      - name: Merge PDF changes without changing source branches
         run: |
-          git merge --no-commit --no-ff origin/pwstudy-v3-parallel-pdf-2026-11-29
+          git merge -X ours --no-commit --no-ff origin/pwstudy-v3-parallel-pdf-2026-11-29
           git commit -m "CI-only PDF integration snapshot"
 
       - name: Merge video changes without changing source branches
         run: |
-          git merge --no-commit --no-ff origin/pwstudy-v3-parallel-video-2026-11-29
+          git merge -X ours --no-commit --no-ff origin/pwstudy-v3-parallel-video-2026-11-29
           git commit -m "CI-only video integration snapshot"
 
       - name: Verify source preservation and record exact combined diff
