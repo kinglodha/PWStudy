@@ -46,7 +46,7 @@ public class DeviceDocumentsActivity extends Activity {
     private boolean renameTriggered;
     private boolean flatMode;
     private int sortMode;
-    private int scanGeneration;
+    private volatile int scanGeneration;
     private boolean scanning;
     private Button viewModeButton;
     private Button sortButton;
