@@ -502,7 +502,7 @@ public class PdfActivity extends Activity {
     }
     private void quickActions(){
         if(renderer==null)return;
-        String[] actions={"Home","Back to PDF list","First page","Last page","Fit page","Fit width","Bookmark current page","Offline OCR","PDF study tools","Customize controls","Reader settings","Go to page","Rotate page","Fullscreen","Reading theme",minimalReader?"Show classic toolbar":"Use minimal reader"};
+        String[] actions={"Home","Back to PDF list","First page","Last page","Fit page","Fit width","Bookmark current page","Offline OCR","PDF study tools","Customize controls","Reader settings","Go to page","Rotate page","Fullscreen","Reading theme",minimalReader?"Show classic toolbar":"Use minimal reader","Named bookmarks"};
         new AlertDialog.Builder(this).setTitle("Reader actions").setItems(actions,(d,n)->{
             switch(n){
                 case 0:goHome();break;
@@ -521,8 +521,55 @@ public class PdfActivity extends Activity {
                 case 13:toggleFullscreen();break;
                 case 14:showThemeChoices();break;
                 case 15:minimalReader=!minimalReader;getPreferences(MODE_PRIVATE).edit().putBoolean("minimal_reader",minimalReader).apply();pageLabel.setOnClickListener(null);rebuildToolbars();break;
+                case 16:showNamedBookmarks();break;
             }
         }).setNegativeButton("Close",null).show();
+    }
+
+    /** Named bookmarks are separate from legacy quick-toggle bookmarks. */
+    private void showNamedBookmarks() {
+        if (renderer == null || documentId == null) return;
+        List<PdfBookmarks.Entry> entries = PdfBookmarks.list(this, documentId);
+        String[] labels = new String[entries.size() + 1];
+        labels[0] = "＋ Save current page " + (pageIndex + 1);
+        for (int i = 0; i < entries.size(); i++) {
+            PdfBookmarks.Entry entry = entries.get(i);
+            labels[i + 1] = "Page " + (entry.page + 1) + " · " + entry.title;
+        }
+        new AlertDialog.Builder(this).setTitle("Named PDF bookmarks")
+                .setItems(labels, (dialog, selected) -> {
+                    if (selected == 0) {
+                        EditText title = new EditText(this);
+                        title.setSingleLine(true);
+                        title.setHint("Bookmark title");
+                        title.setText("Page " + (pageIndex + 1));
+                        new AlertDialog.Builder(this).setTitle("Save page " + (pageIndex + 1))
+                                .setView(title).setNegativeButton("Cancel", null)
+                                .setPositiveButton("Save", (d, which) -> {
+                                    boolean saved = PdfBookmarks.save(this, documentId,
+                                            pageIndex, title.getText().toString());
+                                    Toast.makeText(this, saved ? "Bookmark saved" :
+                                            "Bookmark limit reached", Toast.LENGTH_SHORT).show();
+                                }).show();
+                    } else {
+                        PdfBookmarks.Entry entry = entries.get(selected - 1);
+                        new AlertDialog.Builder(this).setTitle(entry.title)
+                                .setItems(new String[]{"Go to page", "Delete bookmark"},
+                                        (d, action) -> {
+                                            if (action == 0) {
+                                                if (entry.page < renderer.getPageCount())
+                                                    showPage(entry.page);
+                                                else Toast.makeText(this,
+                                                        "Bookmark page is outside this PDF",
+                                                        Toast.LENGTH_LONG).show();
+                                            } else {
+                                                PdfBookmarks.remove(this, documentId, entry.page);
+                                                Toast.makeText(this, "Bookmark removed",
+                                                        Toast.LENGTH_SHORT).show();
+                                            }
+                                        }).show();
+                    }
+                }).setNegativeButton("Close", null).show();
     }
 
     /** Open offline document tools without changing the existing PDF reader state. */
