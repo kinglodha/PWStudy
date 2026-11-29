@@ -149,9 +149,43 @@ public class DeviceDocumentsActivity extends Activity {
         list=new ListView(this);
         adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels){
             @Override public android.view.View getView(int position,android.view.View convertView,android.view.ViewGroup parent){
-                android.view.View row=super.getView(position,convertView,parent);
-                ((TextView)row.findViewById(android.R.id.text1)).setTextColor(AppAppearance.textColor(DeviceDocumentsActivity.this));
-                row.setBackgroundColor(Color.TRANSPARENT); return row;
+                // Keep a dedicated, keyboard/screen-reader accessible actions button.
+                // Android's default long-click fires after ~500ms, which would
+                // otherwise conflict with the requested four-second rename hold.
+                LinearLayout row;
+                TextView filename;
+                Button actions;
+                if (convertView instanceof LinearLayout
+                        && convertView.getTag() instanceof PdfRow) {
+                    row = (LinearLayout) convertView;
+                    PdfRow holder = (PdfRow) row.getTag();
+                    filename = holder.filename;
+                    actions = holder.actions;
+                } else {
+                    row = new LinearLayout(DeviceDocumentsActivity.this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    filename = new TextView(DeviceDocumentsActivity.this);
+                    filename.setTextSize(15);
+                    filename.setPadding(dp(12), dp(12), dp(4), dp(12));
+                    filename.setMinHeight(dp(54));
+                    filename.setGravity(Gravity.CENTER_VERTICAL);
+                    row.addView(filename, new LinearLayout.LayoutParams(0, -2, 1));
+                    actions = new Button(DeviceDocumentsActivity.this);
+                    actions.setText("⋮");
+                    actions.setAllCaps(false);
+                    actions.setTextSize(20);
+                    actions.setMinWidth(dp(48));
+                    actions.setContentDescription("PDF actions");
+                    row.addView(actions, new LinearLayout.LayoutParams(dp(56), dp(54)));
+                    row.setTag(new PdfRow(filename, actions));
+                }
+                filename.setText(labels.get(position));
+                filename.setTextColor(AppAppearance.textColor(DeviceDocumentsActivity.this));
+                final DocumentFile document = visible.get(position);
+                actions.setContentDescription("Actions for " + safeName(document));
+                actions.setOnClickListener(v -> showDocumentActions(document));
+                return row;
             }
         };
         list.setAdapter(adapter);
@@ -213,6 +247,90 @@ public class DeviceDocumentsActivity extends Activity {
         super.onResume();
         android.view.ViewGroup content=findViewById(android.R.id.content);
         if(content.getChildCount()>0)AppAppearance.apply(this,content.getChildAt(0));
+    }
+
+    private static final class PdfRow {
+        final TextView filename;
+        final Button actions;
+        PdfRow(TextView filename, Button actions) {
+            this.filename = filename;
+            this.actions = actions;
+        }
+    }
+
+    /**
+     * Accessible alternative to holding the file for four seconds. Actions
+     * operate on the exact document URI bound to this row, even after sorting.
+     */
+    private void showDocumentActions(DocumentFile document) {
+        if (document == null) return;
+        String[] options = document.isDirectory()
+                ? new String[]{"Open folder", "Rename", "Share folder link", "Delete folder"}
+                : new String[]{"Open PDF", "Rename", "Share PDF", "Delete PDF"};
+        new AlertDialog.Builder(this)
+                .setTitle(safeName(document))
+                .setItems(options, (dialog, selected) -> {
+                    switch (selected) {
+                        case 0:
+                            if (document.isDirectory()) {
+                                currentFolder = document;
+                                refresh();
+                            } else openDocument(document);
+                            break;
+                        case 1:
+                            showRenameDialog(document);
+                            break;
+                        case 2:
+                            shareDocument(document);
+                            break;
+                        case 3:
+                            confirmDelete(document);
+                            break;
+                        default:
+                            break;
+                    }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void shareDocument(DocumentFile document) {
+        try {
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType(document.isDirectory() ? "*/*" : "application/pdf");
+            share.putExtra(Intent.EXTRA_STREAM, document.getUri());
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(share, "Share document"));
+        } catch (RuntimeException failure) {
+            Toast.makeText(this, "Sharing unavailable: " + failure.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void confirmDelete(DocumentFile document) {
+        if (!document.canWrite()) {
+            Toast.makeText(this, "Storage provider does not allow deletion",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Delete " + safeName(document) + "?")
+                .setMessage(document.isDirectory()
+                        ? "This may permanently delete the folder and its contents. Continue?"
+                        : "This may permanently delete the PDF. This cannot be undone.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    try {
+                        if (document.delete()) {
+                            Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(this, "Deletion refused by storage provider",
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    } catch (RuntimeException failure) {
+                        Toast.makeText(this, "Delete failed: " + failure.getMessage(),
+                                Toast.LENGTH_LONG).show();
+                    }
+                    refresh();
+                }).show();
     }
 
     private void cancelPendingRename() {
