@@ -295,9 +295,17 @@ public class DeviceDocumentsActivity extends Activity {
     private void shareDocument(DocumentFile document) {
         try {
             Intent share = new Intent(Intent.ACTION_SEND);
-            share.setType(document.isDirectory() ? "*/*" : "application/pdf");
-            share.putExtra(Intent.EXTRA_STREAM, document.getUri());
-            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (document.isDirectory()) {
+                // Directory URIs cannot be opened as regular file streams.
+                share.setType("text/plain");
+                share.putExtra(Intent.EXTRA_TEXT, document.getUri().toString());
+            } else {
+                share.setType("application/pdf");
+                share.putExtra(Intent.EXTRA_STREAM, document.getUri());
+                share.setClipData(android.content.ClipData.newUri(
+                        getContentResolver(), safeName(document), document.getUri()));
+                share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
             startActivity(Intent.createChooser(share, "Share document"));
         } catch (RuntimeException failure) {
             Toast.makeText(this, "Sharing unavailable: " + failure.getMessage(),
