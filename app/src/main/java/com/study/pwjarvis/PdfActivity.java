@@ -778,14 +778,24 @@ public class PdfActivity extends Activity {
         PdfReadingProgress.record(this, documentId, pageIndex, renderer.getPageCount());
     }
 
+    /**
+     * Render a PDF page without sacrificing the currently visible page when a
+     * provider fails, the bitmap is too large, or the device is low on memory.
+     * A smaller bitmap is retried on allocation failure instead of crashing.
+     */
     private void renderPage() {
         if (renderer == null) return;
+        Bitmap next = null;
+        PdfRenderer.Page opened = null;
         try {
-            if (page != null) page.close();
-            page = renderer.openPage(pageIndex);
-            // Bound bitmap allocation for oversized scans and unusually long
-            // pages. The previous unbounded render could crash on large PDFs.
-            float aspect = page.getHeight() / (float) Math.max(1, page.getWidth());
+            if (page != null) {
+                page.close();
+                page = null;
+            }
+            opened = renderer.openPage(pageIndex);
+            float aspect = opened.getHeight() / (float) Math.max(1, opened.getWidth());
+            if (!Float.isFinite(aspect) || aspect <= 0f)
+                throw new IllegalArgumentException("Invalid PDF page dimensions");
             int desiredWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
             int width = Math.max(1, Math.min(3072, Math.min(desiredWidth,
                     (int) Math.sqrt(6000000f / Math.max(.01f, aspect)))));
@@ -794,28 +804,64 @@ public class PdfActivity extends Activity {
                 width = Math.max(1, Math.round(width * (4096f / height)));
                 height = 4096;
             }
-            Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            bitmap.eraseColor(Color.WHITE);
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-            if (rotation != 0) {
-                Matrix matrix = new Matrix();
-                matrix.postRotate(rotation);
-                Bitmap rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
-                if (rotated != bitmap) bitmap.recycle();
-                bitmap = rotated;
+
+            // Retry with smaller allocations on devices with limited heap.
+            // Do not recycle the currently displayed bitmap until replacement
+            // succeeds; an unsuccessful render must leave the reader usable.
+            OutOfMemoryError memoryFailure = null;
+            for (int attempt = 0; attempt < 3 && next == null; attempt++) {
+                Bitmap candidate = null;
+                try {
+                    candidate = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                    candidate.eraseColor(Color.WHITE);
+                    opened.render(candidate, null, null,
+                            PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                    if (rotation != 0) {
+                        Matrix turn = new Matrix();
+                        turn.postRotate(rotation);
+                        Bitmap rotated = Bitmap.createBitmap(candidate, 0, 0,
+                                candidate.getWidth(), candidate.getHeight(), turn, true);
+                        if (rotated != candidate) {
+                            candidate.recycle();
+                            candidate = rotated;
+                        }
+                    }
+                    next = candidate;
+                } catch (OutOfMemoryError error) {
+                    memoryFailure = error;
+                    if (candidate != null && !candidate.isRecycled()) candidate.recycle();
+                    width = Math.max(1, width / 2);
+                    height = Math.max(1, height / 2);
+                } catch (RuntimeException error) {
+                    if (candidate != null && !candidate.isRecycled()) candidate.recycle();
+                    throw error;
+                }
             }
-            image.setImageBitmap(bitmap);
+            if (next == null) {
+                throw new IllegalStateException("Insufficient memory for page", memoryFailure);
+            }
+
             Bitmap previous = renderedBitmap;
-            renderedBitmap = bitmap;
-            if (previous != null && previous != bitmap && !previous.isRecycled())
+            image.setImageBitmap(next);
+            renderedBitmap = next;
+            next = null;
+            if (previous != null && previous != renderedBitmap && !previous.isRecycled())
                 previous.recycle();
             zoom = 1f;
             matrixReady = false;
             updateImageMatrix(0, 0);
             if (pageSeek != null) pageSeek.setProgress(pageIndex);
             updatePageLabel();
-        } catch (Exception e) {
-            Toast.makeText(this, "Page render failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        } catch (RuntimeException | OutOfMemoryError error) {
+            android.util.Log.w("TweakPdf", "Page rendering failed", error);
+            Toast.makeText(this, "Page render failed. Try another page or a smaller PDF.",
+                    Toast.LENGTH_LONG).show();
+        } finally {
+            if (next != null && !next.isRecycled()) next.recycle();
+            if (opened != null) {
+                try { opened.close(); } catch (RuntimeException ignored) {}
+            }
+            page = null;
         }
     }
 
