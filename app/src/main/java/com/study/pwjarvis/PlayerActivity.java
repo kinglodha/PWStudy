@@ -83,19 +83,26 @@ public class PlayerActivity extends Activity {
     private long bufferingSinceElapsed;
     private long lastStablePlaybackPosition;
     private boolean manualRetryInProgress;
+    private AlertDialog bufferingDialog;
+    private boolean bufferingWarningDismissed;
     private static final long BUFFERING_WARNING_MS = 20_000L;
     private final Runnable bufferingWarning = () -> {
         if (player != null && player.getPlaybackState() == Player.STATE_BUFFERING
                 && bufferingSinceElapsed > 0L
                 && android.os.SystemClock.elapsedRealtime() - bufferingSinceElapsed >= BUFFERING_WARNING_MS) {
-            if (!isFinishing() && !isDestroyed() && !manualRetryInProgress) {
-                new AlertDialog.Builder(PlayerActivity.this)
+            if (!isFinishing() && !isDestroyed() && !manualRetryInProgress
+                    && !bufferingWarningDismissed && bufferingDialog == null) {
+                bufferingDialog = new AlertDialog.Builder(PlayerActivity.this)
                         .setTitle("Lecture is still loading")
                         .setMessage("The video has been buffering for 20 seconds. "
                                 + "Retry reconnects without resetting your lecture position.")
                         .setPositiveButton("Retry", (dialog, which) -> retryPlayback())
-                        .setNegativeButton("Keep waiting", null)
-                        .show();
+                        .setNegativeButton("Keep waiting", (dialog, which) ->
+                                bufferingWarningDismissed = true)
+                        .create();
+                bufferingDialog.setOnCancelListener(dialog -> bufferingWarningDismissed = true);
+                bufferingDialog.setOnDismissListener(dialog -> bufferingDialog = null);
+                bufferingDialog.show();
             }
         }
     };
@@ -375,10 +382,15 @@ public class PlayerActivity extends Activity {
                 @Override public void onPlaybackStateChanged(int state) {
                     handler.removeCallbacks(bufferingWarning);
                     if (state == Player.STATE_BUFFERING) {
-                        bufferingSinceElapsed = android.os.SystemClock.elapsedRealtime();
+                        if (bufferingSinceElapsed == 0L) {
+                            bufferingSinceElapsed = android.os.SystemClock.elapsedRealtime();
+                            bufferingWarningDismissed = false;
+                        }
                         handler.postDelayed(bufferingWarning, BUFFERING_WARNING_MS);
                     } else {
                         bufferingSinceElapsed = 0L;
+                        bufferingWarningDismissed = false;
+                        dismissBufferingDialog();
                     }
                     if (state == Player.STATE_READY) {
                         lastPlaybackError = null;
@@ -395,6 +407,7 @@ public class PlayerActivity extends Activity {
                 @Override public void onPlayerError(PlaybackException error) {
                     handler.removeCallbacks(bufferingWarning);
                     bufferingSinceElapsed = 0L;
+                    dismissBufferingDialog();
                     lastPlaybackError = error;
                     manualRetryInProgress = false;
                     if (player != null && player.getCurrentPosition() > 0L)
@@ -471,9 +484,10 @@ public class PlayerActivity extends Activity {
         target = Math.max(0L, target);
         handler.removeCallbacks(bufferingWarning);
         bufferingSinceElapsed = 0L;
+        dismissBufferingDialog();
+        bufferingWarningDismissed = false;
         manualRetryInProgress = true;
         boolean wasPlaying = player.getPlayWhenReady();
-        boolean hadError = lastPlaybackError != null;
         try {
             player.setPlayWhenReady(false);
             player.stop();
@@ -483,7 +497,8 @@ public class PlayerActivity extends Activity {
             if (target > 0L) player.seekTo(target);
             resumePosition = target;
             lastStablePlaybackPosition = target;
-            player.setPlayWhenReady(wasPlaying || hadError);
+            // Respect a deliberately paused lecture even when retrying an error.
+            player.setPlayWhenReady(wasPlaying);
             lastPlaybackError = null;
             toast("Reconnecting lecture at saved position");
         } catch (RuntimeException error) {
@@ -817,6 +832,7 @@ public class PlayerActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        dismissBufferingDialog();
         handler.removeCallbacks(checkpointTask);
         savePlaybackPosition();
         releasePlayer();
@@ -840,9 +856,19 @@ public class PlayerActivity extends Activity {
         }
     }
 
+    private void dismissBufferingDialog() {
+        if (bufferingDialog != null) {
+            AlertDialog dialog = bufferingDialog;
+            bufferingDialog = null;
+            dialog.dismiss();
+        }
+    }
+
     private void releasePlayer() {
+        dismissBufferingDialog();
         handler.removeCallbacks(bufferingWarning);
         bufferingSinceElapsed = 0L;
+        manualRetryInProgress = false;
         if (player == null) return;
         if (playerView != null) playerView.setPlayer(null);
         player.release();
