@@ -60,6 +60,7 @@ public class PlayerActivity extends Activity {
     private static final String KEY_AUDIO_LANGUAGE = "audio_language";
     private static final String KEY_SUBTITLE_EXPLICIT = "subtitle_explicit";
     private static final String KEY_AUDIO_EXPLICIT = "audio_explicit";
+    private static final String KEY_ROTATION_OVERRIDE = "rotation_override";
     private ExoPlayer player;
     private PlayerView playerView;
     private LinearLayout actionRow;
@@ -91,6 +92,7 @@ public class PlayerActivity extends Activity {
     private String videoPath;
     private Uri videoUri;
     private Uri mediaIdentity;
+    private int rotationOverride = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private final Runnable checkpointTask = new Runnable() {
@@ -143,8 +145,14 @@ public class PlayerActivity extends Activity {
             audioSelectionExplicit = state.getBoolean(KEY_AUDIO_EXPLICIT, false);
             selectedSubtitleLanguage = state.getString(KEY_SUBTITLE_LANGUAGE);
             selectedAudioLanguage = state.getString(KEY_AUDIO_LANGUAGE);
+            rotationOverride = state.getInt(KEY_ROTATION_OVERRIDE,
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         }
 
+        if (rotationOverride != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            try { setRequestedOrientation(rotationOverride); }
+            catch (RuntimeException ignored) { rotationOverride = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; }
+        }
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         playerView = new PlayerView(this);
@@ -387,10 +395,12 @@ public class PlayerActivity extends Activity {
     private void rotate() {
         int orientation = getResources().getConfiguration().orientation;
         try {
-            setRequestedOrientation(orientation == Configuration.ORIENTATION_LANDSCAPE
+            rotationOverride = orientation == Configuration.ORIENTATION_LANDSCAPE
                     ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                    : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+            setRequestedOrientation(rotationOverride);
         } catch (RuntimeException error) {
+            rotationOverride = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
             toast("Screen rotation is not available on this device");
         }
     }
@@ -674,6 +684,7 @@ public class PlayerActivity extends Activity {
         out.putBoolean(KEY_AUDIO_EXPLICIT, audioSelectionExplicit);
         out.putString(KEY_SUBTITLE_LANGUAGE, selectedSubtitleLanguage);
         out.putString(KEY_AUDIO_LANGUAGE, selectedAudioLanguage);
+        out.putInt(KEY_ROTATION_OVERRIDE, rotationOverride);
         super.onSaveInstanceState(out);
     }
 
