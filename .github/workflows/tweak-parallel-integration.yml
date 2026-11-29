@@ -1,6 +1,9 @@
 name: Validate parallel TWEAK integration
 
 on:
+  push:
+    branches:
+      - pwstudy-v3-integration-preview-2026-11-29
   workflow_dispatch:
 
 permissions:
@@ -22,20 +25,29 @@ jobs:
           git config user.name "TWEAK Integration CI"
           git config user.email "tweak-integration@users.noreply.github.com"
 
-      # Preserve the integration branch's CI workflow when worker workflow lines overlap.\n      - name: Merge PDF changes without changing source branches
+      # Import only files owned by each worker. Avoid merging unrelated CI changes
+      # and never use a conflict strategy that silently discards source edits.
+      - name: Import isolated worker files into CI-only checkout
         run: |
-          git merge -X ours --no-commit --no-ff origin/pwstudy-v3-parallel-pdf-2026-11-29
-          git commit -m "CI-only PDF integration snapshot"
-
-      - name: Merge video changes without changing source branches
-        run: |
-          git merge -X ours --no-commit --no-ff origin/pwstudy-v3-parallel-video-2026-11-29
-          git commit -m "CI-only video integration snapshot"
+          set -euo pipefail
+          git restore --source=origin/pwstudy-v3-parallel-pdf-2026-11-29 -- \
+            app/src/main/java/com/study/pwjarvis/PdfActivity.java \
+            app/src/main/java/com/study/pwjarvis/DeviceDocumentsActivity.java
+          git restore --source=origin/pwstudy-v3-parallel-video-2026-11-29 -- \
+            app/src/main/java/com/study/pwjarvis/PlayerActivity.java
+          git diff --check
+          git diff --stat
+          git add -- \
+            app/src/main/java/com/study/pwjarvis/PdfActivity.java \
+            app/src/main/java/com/study/pwjarvis/DeviceDocumentsActivity.java \
+            app/src/main/java/com/study/pwjarvis/PlayerActivity.java
+          git diff --cached --quiet && { echo "No worker changes to integrate"; exit 1; }
+          git commit -m "CI-only isolated PDF/video integration snapshot"
 
       - name: Verify source preservation and record exact combined diff
         run: |
           python3 tools/check_tweak_preview.py
-          git diff --stat HEAD~2 HEAD
+          git diff --stat HEAD^ HEAD
           echo "Integrated CI-only commit: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
           echo "No changes were pushed to main or worker branches." >> "$GITHUB_STEP_SUMMARY"
 
