@@ -16,6 +16,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -66,6 +67,10 @@ public class PlayerActivity extends Activity {
     private LinearLayout actionRow;
     private View nightShade;
     private Button lockButton;
+    private Button floatingRotate;
+    private FrameLayout playerRoot;
+    private static final String PREF_ROTATE_X = "floating_rotate_x";
+    private static final String PREF_ROTATE_Y = "floating_rotate_y";
     private boolean locked;
     private boolean night;
     private boolean muted;
@@ -154,6 +159,7 @@ public class PlayerActivity extends Activity {
             catch (RuntimeException ignored) { rotationOverride = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; }
         }
         FrameLayout root = new FrameLayout(this);
+        playerRoot = root;
         root.setBackgroundColor(Color.BLACK);
         playerView = new PlayerView(this);
         playerView.setUseController(true);
@@ -208,6 +214,7 @@ public class PlayerActivity extends Activity {
         FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(
                 -1, -2, Gravity.TOP);
         root.addView(actionScroll, barParams);
+        installFloatingRotationButton(root);
 
         lockButton = new Button(this);
         lockButton.setText("Unlock");
@@ -222,6 +229,92 @@ public class PlayerActivity extends Activity {
         if (locked) setLocked(true);
         restoreSleepTimer();
         enterFullscreen();
+    }
+
+    /**
+     * Small translucent rotation shortcut, independent of the scrollable tools.
+     * Dragging changes its location without rotating the device. A tap rotates.
+     * Coordinates are stored as fractions of the available parent area so the
+     * shortcut stays reachable after switching between portrait and landscape.
+     */
+    private void installFloatingRotationButton(FrameLayout root) {
+        floatingRotate = new Button(this);
+        floatingRotate.setText("⟳");
+        floatingRotate.setContentDescription("Rotate video. Drag to reposition");
+        floatingRotate.setTextSize(21);
+        floatingRotate.setTextColor(Color.WHITE);
+        floatingRotate.setAllCaps(false);
+        floatingRotate.setPadding(0, 0, 0, 0);
+        floatingRotate.setMinWidth(0);
+        floatingRotate.setMinHeight(0);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.argb(105, 24, 32, 44));
+        background.setCornerRadius(dp(28));
+        background.setStroke(dp(1), Color.argb(110, 255, 255, 255));
+        floatingRotate.setBackground(background);
+        floatingRotate.setElevation(dp(5));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(48), dp(48));
+        params.gravity = Gravity.TOP | Gravity.LEFT;
+        root.addView(floatingRotate, params);
+        root.post(() -> positionRotationShortcut(
+                getPreferences(MODE_PRIVATE).getFloat(PREF_ROTATE_X, .88f),
+                getPreferences(MODE_PRIVATE).getFloat(PREF_ROTATE_Y, .72f)));
+        floatingRotate.setOnTouchListener(new View.OnTouchListener() {
+            private float downRawX, downRawY, downX, downY;
+            private boolean dragging;
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downRawX = event.getRawX();
+                        downRawY = event.getRawY();
+                        downX = v.getX();
+                        downY = v.getY();
+                        dragging = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = event.getRawX() - downRawX;
+                        float dy = event.getRawY() - downRawY;
+                        if (!dragging && Math.hypot(dx, dy) > dp(9)) dragging = true;
+                        if (dragging) {
+                            v.setX(clamp(downX + dx, 0, Math.max(0, root.getWidth() - v.getWidth())));
+                            v.setY(clamp(downY + dy, 0, Math.max(0, root.getHeight() - v.getHeight())));
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (dragging) saveRotationShortcut();
+                        else v.performClick();
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        if (dragging) saveRotationShortcut();
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+        floatingRotate.setOnClickListener(v -> rotate());
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private void positionRotationShortcut(float x, float y) {
+        if (floatingRotate == null || playerRoot == null) return;
+        int availableX = Math.max(0, playerRoot.getWidth() - floatingRotate.getWidth());
+        int availableY = Math.max(0, playerRoot.getHeight() - floatingRotate.getHeight());
+        floatingRotate.setX(clamp(x, 0f, 1f) * availableX);
+        floatingRotate.setY(clamp(y, 0f, 1f) * availableY);
+    }
+
+    private void saveRotationShortcut() {
+        if (floatingRotate == null || playerRoot == null) return;
+        float width = Math.max(1, playerRoot.getWidth() - floatingRotate.getWidth());
+        float height = Math.max(1, playerRoot.getHeight() - floatingRotate.getHeight());
+        getPreferences(MODE_PRIVATE).edit()
+                .putFloat(PREF_ROTATE_X, clamp(floatingRotate.getX() / width, 0f, 1f))
+                .putFloat(PREF_ROTATE_Y, clamp(floatingRotate.getY() / height, 0f, 1f))
+                .apply();
     }
 
     private void addAction(String name, View.OnClickListener click) {
@@ -657,6 +750,9 @@ public class PlayerActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         enterFullscreen();
+        if (playerRoot != null) playerRoot.post(() -> positionRotationShortcut(
+                getPreferences(MODE_PRIVATE).getFloat(PREF_ROTATE_X, .88f),
+                getPreferences(MODE_PRIVATE).getFloat(PREF_ROTATE_Y, .72f)));
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
