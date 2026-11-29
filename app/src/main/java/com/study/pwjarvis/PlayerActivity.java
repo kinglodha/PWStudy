@@ -434,6 +434,7 @@ public class PlayerActivity extends Activity {
         }
         Tracks tracks = player.getCurrentTracks();
         List<TrackSelectionOverride> overrides = new ArrayList<>();
+        List<Format> optionFormats = new ArrayList<>();
         List<String> labels = new ArrayList<>();
         int checked = 0;
         boolean hasSelected = false;
@@ -442,6 +443,7 @@ public class PlayerActivity extends Activity {
         labels.add(trackType == C.TRACK_TYPE_TEXT ? "Off — hide subtitles"
                 : "Auto — use default audio");
         overrides.add(null);
+        optionFormats.add(null);
         for (Tracks.Group group : tracks.getGroups()) {
             if (group.getType() != trackType) continue;
             for (int i = 0; i < group.length; i++) {
@@ -468,6 +470,7 @@ public class PlayerActivity extends Activity {
                 }
                 labels.add(label.toString());
                 overrides.add(new TrackSelectionOverride(group.getMediaTrackGroup(), i));
+                optionFormats.add(format);
                 if (group.isTrackSelected(i)) {
                     checked = labels.size() - 1;
                     hasSelected = true;
@@ -502,13 +505,7 @@ public class PlayerActivity extends Activity {
                             } else {
                                 params.setTrackTypeDisabled(trackType, false);
                                 params.addOverride(overrides.get(which));
-                                Format chosen = player.getCurrentTracks().getGroups().stream()
-                                        .filter(group -> group.getMediaTrackGroup()
-                                                == overrides.get(which).mediaTrackGroup)
-                                        .findFirst().map(group -> {
-                                            int trackIndex = overrides.get(which).trackIndices.get(0);
-                                            return group.getTrackFormat(trackIndex);
-                                        }).orElse(null);
+                                Format chosen = optionFormats.get(which);
                                 if (trackType == C.TRACK_TYPE_TEXT) {
                                     subtitleSelectionExplicit = true;
                                     subtitleEnabled = true;
