@@ -384,6 +384,11 @@ public class TelegramViewerActivity extends Activity {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         if (web != null) {
             web.stopLoading();
+            // Telegram Web is an SPA: leaving its previous channel document
+            // mounted can cause a later channel selection to reopen that one.
+            // Clear only the WebView document, never cookies or login storage.
+            web.loadUrl("about:blank");
+            web.clearHistory();
         }
         webContainer.setVisibility(View.GONE);
         header.setVisibility(View.VISIBLE);
