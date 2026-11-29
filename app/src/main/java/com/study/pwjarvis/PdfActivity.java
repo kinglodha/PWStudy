@@ -72,6 +72,10 @@ public class PdfActivity extends Activity {
     private float offsetX = 0f;
     private float offsetY = 0f;
     private boolean matrixReady = false;
+    private boolean restoreViewport;
+    private float restoreCenterX = 0.5f;
+    private float restoreCenterY = 0.5f;
+    private float restoreZoom = 1f;
     private int activePointerId = MotionEvent.INVALID_POINTER_ID;
     private float lastTouchX;
     private float lastTouchY;
@@ -89,6 +93,15 @@ public class PdfActivity extends Activity {
         savedFitSetting = PdfReaderSettings.fitWidth(this);
         fitWidth = savedFitSetting;
         themeMode = PdfReaderSettings.theme(this);
+        if (state != null && state.containsKey("pdf_viewport_zoom")) {
+            rotation = state.getInt("pdf_rotation", 0);
+            fitWidth = state.getBoolean("pdf_fit_width", fitWidth);
+            restoreZoom = state.getFloat("pdf_viewport_zoom", 1f);
+            restoreCenterX = state.getFloat("pdf_center_x", 0.5f);
+            restoreCenterY = state.getFloat("pdf_center_y", 0.5f);
+            restoreViewport = Float.isFinite(restoreZoom)
+                    && Float.isFinite(restoreCenterX) && Float.isFinite(restoreCenterY);
+        }
         minimalReader=getPreferences(MODE_PRIVATE).getBoolean("minimal_reader",true);
         updateScreenAwake();
         FrameLayout root = new FrameLayout(this);
@@ -610,8 +623,13 @@ public class PdfActivity extends Activity {
         float centerY = preserveCenter ? (oldHeight / 2f - offsetY) / imageScale : drawableHeight / 2f;
         baseScale = Math.min(viewWidth / (float) drawableWidth, viewHeight / (float) drawableHeight);
         if (fitWidth) zoom = viewWidth / (float) drawableWidth / baseScale;
+        else if (restoreViewport) zoom = Math.max(0.5f, Math.min(4f, restoreZoom));
         imageScale = baseScale * zoom;
-        if (preserveCenter) {
+        if (restoreViewport) {
+            offsetX = viewWidth / 2f - restoreCenterX * drawableWidth * imageScale;
+            offsetY = viewHeight / 2f - restoreCenterY * drawableHeight * imageScale;
+            restoreViewport = false;
+        } else if (preserveCenter) {
             offsetX = viewWidth / 2f - centerX * imageScale;
             offsetY = viewHeight / 2f - centerY * imageScale;
         } else {
@@ -802,6 +820,17 @@ public class PdfActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putInt("page", pageIndex);
+        out.putInt("pdf_rotation", rotation);
+        out.putBoolean("pdf_fit_width", fitWidth);
+        out.putFloat("pdf_viewport_zoom", zoom);
+        if (matrixReady && image != null && image.getDrawable() != null && imageScale > 0f) {
+            float width = image.getDrawable().getIntrinsicWidth() * imageScale;
+            float height = image.getDrawable().getIntrinsicHeight() * imageScale;
+            out.putFloat("pdf_center_x", Math.max(0f, Math.min(1f,
+                    (image.getWidth() / 2f - offsetX) / Math.max(1f, width))));
+            out.putFloat("pdf_center_y", Math.max(0f, Math.min(1f,
+                    (image.getHeight() / 2f - offsetY) / Math.max(1f, height))));
+        }
         super.onSaveInstanceState(out);
     }
 
