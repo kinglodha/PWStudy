@@ -55,6 +55,11 @@ public class PlayerActivity extends Activity {
     private static final String KEY_NIGHT = "night";
     private static final String KEY_LOCKED = "locked";
     private static final String KEY_SLEEP_DEADLINE = "sleep_deadline";
+    private static final String KEY_SUBTITLE_ENABLED = "subtitle_enabled";
+    private static final String KEY_SUBTITLE_LANGUAGE = "subtitle_language";
+    private static final String KEY_AUDIO_LANGUAGE = "audio_language";
+    private static final String KEY_SUBTITLE_EXPLICIT = "subtitle_explicit";
+    private static final String KEY_AUDIO_EXPLICIT = "audio_explicit";
     private ExoPlayer player;
     private PlayerView playerView;
     private LinearLayout actionRow;
@@ -69,6 +74,11 @@ public class PlayerActivity extends Activity {
     private int repeatMode = Player.REPEAT_MODE_OFF;
     private long sleepDeadlineElapsed;
     private PlaybackException lastPlaybackError;
+    private boolean subtitleSelectionExplicit;
+    private boolean subtitleEnabled = true;
+    private boolean audioSelectionExplicit;
+    private String selectedSubtitleLanguage;
+    private String selectedAudioLanguage;
     private String videoPath;
     private Uri videoUri;
     private Uri mediaIdentity;
@@ -119,6 +129,11 @@ public class PlayerActivity extends Activity {
             night = state.getBoolean(KEY_NIGHT, false);
             locked = state.getBoolean(KEY_LOCKED, false);
             sleepDeadlineElapsed = state.getLong(KEY_SLEEP_DEADLINE, 0L);
+            subtitleEnabled = state.getBoolean(KEY_SUBTITLE_ENABLED, true);
+            subtitleSelectionExplicit = state.getBoolean(KEY_SUBTITLE_EXPLICIT, false);
+            audioSelectionExplicit = state.getBoolean(KEY_AUDIO_EXPLICIT, false);
+            selectedSubtitleLanguage = state.getString(KEY_SUBTITLE_LANGUAGE);
+            selectedAudioLanguage = state.getString(KEY_AUDIO_LANGUAGE);
         }
 
         FrameLayout root = new FrameLayout(this);
@@ -254,6 +269,7 @@ public class PlayerActivity extends Activity {
             playerView.setPlayer(player);
             lastPlaybackError = null;
             player.setMediaItem(MediaItem.fromUri(mediaIdentity));
+            restoreTrackPreferences();
             player.setRepeatMode(repeatMode);
             player.setPlaybackSpeed(speed);
             player.setVolume(muted ? 0f : 1f);
@@ -308,7 +324,8 @@ public class PlayerActivity extends Activity {
             toast("Playback is already available");
             return;
         }
-        long target = Math.max(resumePosition, Math.max(0L, player.getCurrentPosition()));
+        long target = Math.max(0L, player.getCurrentPosition());
+        if (target == 0L) target = Math.max(0L, resumePosition);
         lastPlaybackError = null;
         try {
             player.prepare();
@@ -397,6 +414,19 @@ public class PlayerActivity extends Activity {
      * cannot invent subtitles or alternate audio that are not in the media.
      * Each option maps to the exact Media3 group and track index.
      */
+    private void restoreTrackPreferences() {
+        if (player == null) return;
+        TrackSelectionParameters.Builder params = player.getTrackSelectionParameters().buildUpon();
+        if (subtitleSelectionExplicit) {
+            params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitleEnabled);
+            if (subtitleEnabled && selectedSubtitleLanguage != null)
+                params.setPreferredTextLanguage(selectedSubtitleLanguage);
+        }
+        if (audioSelectionExplicit && selectedAudioLanguage != null)
+            params.setPreferredAudioLanguage(selectedAudioLanguage);
+        player.setTrackSelectionParameters(params.build());
+    }
+
     private void selectTrack(int trackType) {
         if (player == null) {
             toast("Open a lecture before selecting tracks");
@@ -407,6 +437,8 @@ public class PlayerActivity extends Activity {
         List<String> labels = new ArrayList<>();
         int checked = 0;
         boolean hasSelected = false;
+        boolean disabled = player.getTrackSelectionParameters()
+                .disabledTrackTypes.contains(trackType);
         labels.add(trackType == C.TRACK_TYPE_TEXT ? "Off — hide subtitles"
                 : "Auto — use default audio");
         overrides.add(null);
@@ -448,7 +480,7 @@ public class PlayerActivity extends Activity {
                     : "This lecture has no selectable audio tracks");
             return;
         }
-        if (!hasSelected) checked = 0;
+        if (!hasSelected || disabled) checked = 0;
         String title = trackType == C.TRACK_TYPE_TEXT ? "Subtitle track" : "Audio track";
         new AlertDialog.Builder(this).setTitle(title)
                 .setSingleChoiceItems(labels.toArray(new String[0]), checked,
@@ -459,9 +491,32 @@ public class PlayerActivity extends Activity {
                             if (which == 0) {
                                 params.setTrackTypeDisabled(trackType,
                                         trackType == C.TRACK_TYPE_TEXT);
+                                if (trackType == C.TRACK_TYPE_TEXT) {
+                                    subtitleSelectionExplicit = true;
+                                    subtitleEnabled = false;
+                                    selectedSubtitleLanguage = null;
+                                } else {
+                                    audioSelectionExplicit = false;
+                                    selectedAudioLanguage = null;
+                                }
                             } else {
                                 params.setTrackTypeDisabled(trackType, false);
                                 params.addOverride(overrides.get(which));
+                                Format chosen = player.getCurrentTracks().getGroups().stream()
+                                        .filter(group -> group.getMediaTrackGroup()
+                                                == overrides.get(which).mediaTrackGroup)
+                                        .findFirst().map(group -> {
+                                            int trackIndex = overrides.get(which).trackIndices.get(0);
+                                            return group.getTrackFormat(trackIndex);
+                                        }).orElse(null);
+                                if (trackType == C.TRACK_TYPE_TEXT) {
+                                    subtitleSelectionExplicit = true;
+                                    subtitleEnabled = true;
+                                    selectedSubtitleLanguage = chosen == null ? null : chosen.language;
+                                } else {
+                                    audioSelectionExplicit = true;
+                                    selectedAudioLanguage = chosen == null ? null : chosen.language;
+                                }
                             }
                             player.setTrackSelectionParameters(params.build());
                             dialog.dismiss();
@@ -596,6 +651,11 @@ public class PlayerActivity extends Activity {
         out.putBoolean(KEY_NIGHT, night);
         out.putBoolean(KEY_LOCKED, locked);
         out.putLong(KEY_SLEEP_DEADLINE, sleepDeadlineElapsed);
+        out.putBoolean(KEY_SUBTITLE_ENABLED, subtitleEnabled);
+        out.putBoolean(KEY_SUBTITLE_EXPLICIT, subtitleSelectionExplicit);
+        out.putBoolean(KEY_AUDIO_EXPLICIT, audioSelectionExplicit);
+        out.putString(KEY_SUBTITLE_LANGUAGE, selectedSubtitleLanguage);
+        out.putString(KEY_AUDIO_LANGUAGE, selectedAudioLanguage);
         super.onSaveInstanceState(out);
     }
 
