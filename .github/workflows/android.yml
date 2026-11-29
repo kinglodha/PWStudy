@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ "main", "pwstudy-v1", "pwstudy-telegram-fix", "pwstudy-player-pdf-fix", "pwstudy-pdf-settings-2026-11-16", "pwstudy-pdf-toolbar-custom-2026-11-16", "pwstudy-advanced-pdf-tools-2026-11-16", "pwstudy-pdfs-home-customize-2026-11-17", "pwstudy-admob-test-2026-11-18", "pwstudy-telegram-landscape-2026-11-18", "pwstudy-adfree-2026-11-18", "pwstudy-restore-*", "pwstudy-v3-safe-*", "pwstudy-v3-lecture-resume-*", "pwstudy-v3-icon-option3-*" ]
+    branches: [ "main", "pwstudy-v1", "pwstudy-telegram-fix", "pwstudy-player-pdf-fix", "pwstudy-pdf-settings-2026-11-16", "pwstudy-pdf-toolbar-custom-2026-11-16", "pwstudy-advanced-pdf-tools-2026-11-16", "pwstudy-pdfs-home-customize-2026-11-17", "pwstudy-admob-test-2026-11-18", "pwstudy-telegram-landscape-2026-11-18", "pwstudy-adfree-2026-11-18", "pwstudy-restore-*", "pwstudy-v3-safe-*", "pwstudy-v3-lecture-resume-*", "pwstudy-v3-icon-option3-*", "pwstudy-v3-integration-preview-*" ]
   workflow_dispatch:
 
 jobs:
@@ -36,6 +36,9 @@ jobs:
           assert required <= names, f'Missing activities: {required - names}'
           print('Advanced launcher and activity declarations preserved')
           PY
+
+      - name: Verify TWEAK preview safety guards
+        run: python3 tools/check_tweak_preview.py
 
       - name: Set up Java
         uses: actions/setup-java@v4
