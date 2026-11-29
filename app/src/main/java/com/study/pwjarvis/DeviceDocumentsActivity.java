@@ -275,7 +275,7 @@ public class DeviceDocumentsActivity extends Activity {
         if (document == null) return;
         String[] options = document.isDirectory()
                 ? new String[]{"Open folder", "Rename", "Share folder link", "Delete folder"}
-                : new String[]{"Open PDF", "Rename", "Share PDF", "Delete PDF"};
+                : new String[]{"Open PDF", "Rename", "Share PDF", "Delete PDF", "PDF details"};
         new AlertDialog.Builder(this)
                 .setTitle(safeName(document))
                 .setItems(options, (dialog, selected) -> {
@@ -295,10 +295,67 @@ public class DeviceDocumentsActivity extends Activity {
                         case 3:
                             confirmDelete(document);
                             break;
+                        case 4:
+                            if (!document.isDirectory()) showPdfDetails(document);
+                            break;
                         default:
                             break;
                     }
                 }).setNegativeButton("Cancel", null).show();
+    }
+
+    /**
+     * Read PDF metadata through the SAF content URI, not a filesystem path.
+     * PdfRenderer may parse large files, so never open it on the UI thread.
+     * All native descriptors are closed even when the provider rejects access.
+     */
+    private void showPdfDetails(DocumentFile document) {
+        final Uri uri = document.getUri();
+        final String name = safeName(document);
+        final long bytes = document.length();
+        final long modified = document.lastModified();
+        final AlertDialog waiting = new AlertDialog.Builder(this)
+                .setTitle("PDF details")
+                .setMessage("Reading " + name + "…")
+                .setNegativeButton("Close", null)
+                .create();
+        waiting.show();
+        try {
+            pdfScan.execute(() -> {
+                String pages = "Unavailable";
+                String failure = null;
+                try (android.os.ParcelFileDescriptor fd =
+                             getContentResolver().openFileDescriptor(uri, "r")) {
+                    if (fd == null) {
+                        failure = "Storage provider returned no file descriptor";
+                    } else {
+                        try (android.graphics.pdf.PdfRenderer reader =
+                                     new android.graphics.pdf.PdfRenderer(fd)) {
+                            pages = String.valueOf(reader.getPageCount());
+                        }
+                    }
+                } catch (java.io.IOException | SecurityException
+                         | IllegalArgumentException | IllegalStateException ex) {
+                    failure = ex.getMessage();
+                } catch (OutOfMemoryError memory) {
+                    failure = "Not enough memory to inspect this PDF";
+                }
+                final String result = "Name: " + name
+                        + "\nSize: " + size(bytes)
+                        + "\nPages: " + pages
+                        + "\nModified: " + (modified > 0
+                        ? new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",
+                                java.util.Locale.getDefault()).format(
+                                new java.util.Date(modified)) : "Unknown")
+                        + (failure == null ? "" : "\nDetails unavailable: " + failure);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && waiting.isShowing())
+                        waiting.setMessage(result);
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closed) {
+            waiting.setMessage("PDF details unavailable while closing");
+        }
     }
 
     private void shareDocument(DocumentFile document) {
