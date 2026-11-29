@@ -54,6 +54,9 @@ public class DeviceDocumentsActivity extends Activity {
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final int MAX_SCAN_ITEMS = 12000;
     private static final int MAX_SCAN_DEPTH = 24;
+    private static final long SEARCH_DEBOUNCE_MS = 300L;
+    private final Handler searchHandler = new Handler(Looper.getMainLooper());
+    private final Runnable delayedSearch = this::refresh;
 
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
 
@@ -107,7 +110,13 @@ public class DeviceDocumentsActivity extends Activity {
         search.setHintTextColor(Color.GRAY);
         search.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int st,int c,int a){}
-            public void onTextChanged(CharSequence s,int st,int before,int count){refresh();}
+            public void onTextChanged(CharSequence s,int st,int before,int count){
+                // Avoid starting a full SAF tree traversal for every keystroke.
+                // Invalidate an active scan immediately, then debounce the next one.
+                scanGeneration++;
+                searchHandler.removeCallbacks(delayedSearch);
+                searchHandler.postDelayed(delayedSearch, SEARCH_DEBOUNCE_MS);
+            }
             public void afterTextChanged(android.text.Editable e){}
         });
         root.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -384,6 +393,7 @@ public class DeviceDocumentsActivity extends Activity {
 
     @Override protected void onDestroy() {
         cancelPendingRename();
+        searchHandler.removeCallbacks(delayedSearch);
         scanGeneration++;
         pdfScan.shutdownNow();
         super.onDestroy();
@@ -444,6 +454,7 @@ public class DeviceDocumentsActivity extends Activity {
         viewModeButton.setText(flatMode ? "PDFs: All subfolders" : "PDFs: This folder");
         sortButton.setText(new String[]{"Sort: Name", "Sort: Newest", "Sort: Largest"}[
                 Math.max(0, Math.min(2, sortMode))]);
+        searchHandler.removeCallbacks(delayedSearch);
         final int generation = ++scanGeneration;
         visible.clear();
         labels.clear();
@@ -458,11 +469,13 @@ public class DeviceDocumentsActivity extends Activity {
         final String query = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
         scanning = true;
         location.setText("Scanning PDFs in " + safeName(selected) + "…");
-        pdfScan.execute(() -> {
+        try {
+            pdfScan.execute(() -> {
             final ArrayList<DocumentFile> found = new ArrayList<>();
             final ArrayList<String> display = new ArrayList<>();
             final java.util.HashSet<String> visited = new java.util.HashSet<>();
             boolean truncated = false;
+            int inaccessibleFolders = 0;
             String error = null;
             try {
                 java.util.ArrayDeque<ScanFolder> pending = new java.util.ArrayDeque<>();
@@ -472,7 +485,15 @@ public class DeviceDocumentsActivity extends Activity {
                     ScanFolder current = pending.removeFirst();
                     if (current.depth > MAX_SCAN_DEPTH) continue;
                     if (!visited.add(current.folder.getUri().toString())) continue;
-                    DocumentFile[] entries = current.folder.listFiles();
+                    DocumentFile[] entries;
+                    try {
+                        entries = current.folder.listFiles();
+                    } catch (SecurityException | IllegalArgumentException denied) {
+                        // A revoked or inaccessible subfolder should not hide
+                        // readable PDFs already found elsewhere in the tree.
+                        inaccessibleFolders++;
+                        continue;
+                    }
                     for (DocumentFile entry : entries) {
                         if (generation != scanGeneration || Thread.currentThread().isInterrupted()) break;
                         if (entry.isDirectory()) {
@@ -511,6 +532,7 @@ public class DeviceDocumentsActivity extends Activity {
                 error = failure.getMessage();
             }
             final boolean incomplete = truncated;
+            final int inaccessibleCount = inaccessibleFolders;
             final String failureMessage = error;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || generation != scanGeneration) return;
@@ -523,10 +545,15 @@ public class DeviceDocumentsActivity extends Activity {
                 String status = flatMode ? "All PDFs under " : "PDFs in ";
                 status += safeName(selected) + " • " + found.size() + " entries";
                 if (incomplete) status += " • scan limit reached";
+                if (inaccessibleCount > 0) status += " • " + inaccessibleCount + " folders inaccessible";
                 if (failureMessage != null) status += " • Some files unavailable";
                 location.setText(status);
             });
-        });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // An activity being destroyed must not enqueue more provider work.
+            scanning = false;
+        }
     }
 
     private static final class ScanFolder {
