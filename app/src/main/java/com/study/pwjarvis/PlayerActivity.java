@@ -310,6 +310,14 @@ public class PlayerActivity extends Activity {
             }
         });
         floatingRotate.setOnClickListener(v -> rotate());
+        floatingRotate.setOnLongClickListener(v -> {
+            // Keyboard and accessibility users can reset the floating control
+            // if it was dragged behind another overlay or system inset.
+            positionRotationShortcut(.88f, .72f);
+            saveRotationShortcut();
+            toast("Rotation button position reset");
+            return true;
+        });
     }
 
     private static float clamp(float value, float min, float max) {
