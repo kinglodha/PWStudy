@@ -29,7 +29,7 @@ public class SettingsActivity extends Activity {
     private final int background = Color.rgb(8, 12, 20);
     private final int card = Color.rgb(22, 30, 44);
     private final ArrayList<View> searchRows = new ArrayList<>();
-    private static final int EXPORT_READER = 401, IMPORT_READER = 402;
+    private static final int EXPORT_READER = 401, IMPORT_READER = 402, IMPORT_ICON = 403;
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + .5f); }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -77,6 +77,10 @@ public class SettingsActivity extends Activity {
 
         addHeading(root, "APP");
         addAction(root, "App icon", "Choose the Tweak launcher icon", this::chooseAppIcon);
+        addAction(root, "Custom icon from gallery or device", "Create a Tweak home-screen shortcut using your image", this::pickCustomIcon);
+        addSwitch(root, "Telegram AMOLED black mode", "Pure black native background and Telegram web theme (where supported)",
+                getSharedPreferences("telegram_controls", MODE_PRIVATE).getBoolean("amoled", true),
+                value -> getSharedPreferences("telegram_controls", MODE_PRIVATE).edit().putBoolean("amoled", value).apply());
         addPicker(root, "Telegram rotation button position", new String[]{"Bottom left", "Bottom right"},
                 getSharedPreferences("telegram_controls", MODE_PRIVATE).getInt("rotation_position", 0),
                 which -> getSharedPreferences("telegram_controls", MODE_PRIVATE).edit().putInt("rotation_position", which).apply());
@@ -288,6 +292,63 @@ public class SettingsActivity extends Activity {
                 }).setNegativeButton("Cancel", null).show();
     }
 
+    private void pickCustomIcon() {
+        if (android.os.Build.VERSION.SDK_INT < 26) {
+            notifyUser("Custom home-screen icons require Android 8 or later.");
+            return;
+        }
+        android.content.pm.ShortcutManager manager = getSystemService(android.content.pm.ShortcutManager.class);
+        if (manager == null || !manager.isRequestPinShortcutSupported()) {
+            notifyUser("Your current launcher does not support custom pinned shortcuts.");
+            return;
+        }
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        try { startActivityForResult(pick, IMPORT_ICON); }
+        catch (android.content.ActivityNotFoundException e) { notifyUser("Image picker unavailable."); }
+    }
+
+    private void pinCustomIcon(android.net.Uri uri) {
+        if (android.os.Build.VERSION.SDK_INT < 26) return;
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                android.graphics.BitmapFactory.decodeStream(in, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new java.io.IOException("Invalid image");
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = 1;
+            while (Math.max(bounds.outWidth, bounds.outHeight) / options.inSampleSize > 1024)
+                options.inSampleSize *= 2;
+            android.graphics.Bitmap decoded;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                decoded = android.graphics.BitmapFactory.decodeStream(in, null, options);
+            }
+            if (decoded == null) throw new java.io.IOException("Image could not decode");
+            int side = Math.min(decoded.getWidth(), decoded.getHeight());
+            android.graphics.Bitmap square = android.graphics.Bitmap.createBitmap(decoded,
+                    (decoded.getWidth()-side)/2, (decoded.getHeight()-side)/2, side, side);
+            android.content.pm.ShortcutManager manager = getSystemService(android.content.pm.ShortcutManager.class);
+            if (manager == null || !manager.isRequestPinShortcutSupported()) {
+                notifyUser("Your launcher does not support custom shortcuts."); return;
+            }
+            int size = Math.max(48, Math.min(256, Math.min(manager.getIconMaxWidth(), manager.getIconMaxHeight())));
+            android.graphics.Bitmap icon = android.graphics.Bitmap.createScaledBitmap(square, size, size, true);
+            Intent launch = new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            android.content.pm.ShortcutInfo shortcut = new android.content.pm.ShortcutInfo.Builder(this, "tweak-custom-icon")
+                    .setShortLabel("Tweak").setLongLabel("Tweak custom icon")
+                    .setIntent(launch).setIcon(android.graphics.drawable.Icon.createWithBitmap(icon)).build();
+            if (manager.isRequestPinShortcutSupported() && manager.requestPinShortcut(shortcut, null))
+                notifyUser("Confirm Add to home screen in your launcher. The original app drawer icon remains unchanged.");
+            else notifyUser("Your launcher rejected the shortcut request.");
+        } catch (Exception | OutOfMemoryError e) {
+            notifyUser("Could not use this image. Try a smaller JPG or PNG.");
+        }
+    }
+
     private void showPresets() {
         String[] names = {"Exam mode", "Night owl", "Battery saver"};
         String[] details = {
@@ -318,7 +379,9 @@ public class SettingsActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
-        if (request == EXPORT_READER) {
+        if (request == IMPORT_ICON) {
+            pinCustomIcon(data.getData());
+        } else if (request == EXPORT_READER) {
             try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
                 if (out == null) throw new java.io.IOException("Cannot open destination");
                 out.write(PdfReaderSettings.exportDefaults(this).toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
