@@ -44,6 +44,16 @@ public class DeviceDocumentsActivity extends Activity {
     private float downX, downY;
     private int downPosition = -1;
     private boolean renameTriggered;
+    private boolean flatMode;
+    private int sortMode;
+    private int scanGeneration;
+    private boolean scanning;
+    private Button viewModeButton;
+    private Button sortButton;
+    private final java.util.concurrent.ExecutorService pdfScan =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final int MAX_SCAN_ITEMS = 12000;
+    private static final int MAX_SCAN_DEPTH = 24;
 
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
 
@@ -93,7 +103,7 @@ public class DeviceDocumentsActivity extends Activity {
         location.setPadding(dp(4),dp(8),dp(4),dp(8)); root.addView(location);
 
         search=new EditText(this); search.setSingleLine(true);
-        search.setHint("Search PDF files in this folder"); search.setTextColor(Color.WHITE);
+        search.setHint("Search PDF filenames"); search.setTextColor(Color.WHITE);
         search.setHintTextColor(Color.GRAY);
         search.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int st,int c,int a){}
@@ -110,6 +120,31 @@ public class DeviceDocumentsActivity extends Activity {
         nav.addView(up,new LinearLayout.LayoutParams(0,dp(44),1));
         nav.addView(refresh,new LinearLayout.LayoutParams(0,dp(44),1));
         root.addView(nav);
+        LinearLayout listingOptions = new LinearLayout(this);
+        viewModeButton = new Button(this);
+        viewModeButton.setAllCaps(false);
+        viewModeButton.setOnClickListener(v -> {
+            flatMode = !flatMode;
+            getPreferences(MODE_PRIVATE).edit().putBoolean("flat_pdf_list", flatMode).apply();
+            refresh();
+        });
+        sortButton = new Button(this);
+        sortButton.setAllCaps(false);
+        sortButton.setOnClickListener(v -> {
+            String[] choices = {"Name (A–Z)", "Newest first", "Largest first"};
+            new AlertDialog.Builder(this).setTitle("Sort PDFs")
+                    .setSingleChoiceItems(choices, sortMode, (dialog, selected) -> {
+                        sortMode = selected;
+                        getPreferences(MODE_PRIVATE).edit().putInt("pdf_sort_mode", sortMode).apply();
+                        dialog.dismiss();
+                        refresh();
+                    }).setNegativeButton("Cancel", null).show();
+        });
+        listingOptions.addView(viewModeButton, new LinearLayout.LayoutParams(0, dp(46), 1));
+        listingOptions.addView(sortButton, new LinearLayout.LayoutParams(0, dp(46), 1));
+        root.addView(listingOptions);
+        flatMode = getPreferences(MODE_PRIVATE).getBoolean("flat_pdf_list", true);
+        sortMode = getPreferences(MODE_PRIVATE).getInt("pdf_sort_mode", 0);
 
         list=new ListView(this);
         adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels){
@@ -223,6 +258,8 @@ public class DeviceDocumentsActivity extends Activity {
 
     @Override protected void onDestroy() {
         cancelPendingRename();
+        scanGeneration++;
+        pdfScan.shutdownNow();
         super.onDestroy();
     }
 
@@ -270,25 +307,124 @@ public class DeviceDocumentsActivity extends Activity {
         if(parent!=null){currentFolder=parent;refresh();}
     }
 
+    /**
+     * Device-wide listing is scoped to a folder granted by Android's document
+     * picker. No storage-wide permission or hidden file-system access is used.
+     * All provider enumeration runs off the UI thread, with stale results
+     * discarded if the user changes folder or search while scanning.
+     */
     private void refresh(){
-        if(list==null||currentFolder==null)return;
-        visible.clear(); labels.clear();
-        String q=search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
-        DocumentFile[] children=currentFolder.listFiles();
-        java.util.Arrays.sort(children,(a,b)->{
-            if(a.isDirectory()!=b.isDirectory())return a.isDirectory()?-1:1;
-            String an=a.getName()==null?"":a.getName(),bn=b.getName()==null?"":b.getName();
-            return an.compareToIgnoreCase(bn);
-        });
-        for(DocumentFile f:children){
-            String name=f.getName()==null?"Unnamed":f.getName();
-            if(!f.isDirectory()&&!name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf"))continue;
-            if(!q.isEmpty()&&!name.toLowerCase(java.util.Locale.ROOT).contains(q))continue;
-            visible.add(f);
-            labels.add((f.isDirectory()?"📁  ":"📄  ")+name+(f.isDirectory()?"/":"   •   "+size(f.length())));
-        }
+        if (list == null) return;
+        viewModeButton.setText(flatMode ? "PDFs: All subfolders" : "PDFs: This folder");
+        sortButton.setText(new String[]{"Sort: Name", "Sort: Newest", "Sort: Largest"}[
+                Math.max(0, Math.min(2, sortMode))]);
+        final int generation = ++scanGeneration;
+        visible.clear();
+        labels.clear();
         adapter.notifyDataSetChanged();
-        location.setText("PDFs in: "+(currentFolder.getName()==null?"Selected device folder":currentFolder.getName())+"   •   "+visible.size()+" PDFs and folders");
+        if (currentFolder == null) {
+            location.setText("Choose a PDF folder to list accessible files");
+            return;
+        }
+        final DocumentFile selected = currentFolder;
+        final boolean recursive = flatMode;
+        final int ordering = sortMode;
+        final String query = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+        scanning = true;
+        location.setText("Scanning PDFs in " + safeName(selected) + "…");
+        pdfScan.execute(() -> {
+            final ArrayList<DocumentFile> found = new ArrayList<>();
+            final ArrayList<String> display = new ArrayList<>();
+            final java.util.HashSet<String> visited = new java.util.HashSet<>();
+            boolean truncated = false;
+            String error = null;
+            try {
+                java.util.ArrayDeque<ScanFolder> pending = new java.util.ArrayDeque<>();
+                pending.add(new ScanFolder(selected, 0));
+                while (!pending.isEmpty() && found.size() < MAX_SCAN_ITEMS
+                        && generation == scanGeneration && !Thread.currentThread().isInterrupted()) {
+                    ScanFolder current = pending.removeFirst();
+                    if (current.depth > MAX_SCAN_DEPTH) continue;
+                    if (!visited.add(current.folder.getUri().toString())) continue;
+                    DocumentFile[] entries = current.folder.listFiles();
+                    for (DocumentFile entry : entries) {
+                        if (generation != scanGeneration || Thread.currentThread().isInterrupted()) break;
+                        if (entry.isDirectory()) {
+                            if (recursive && current.depth < MAX_SCAN_DEPTH)
+                                pending.addLast(new ScanFolder(entry, current.depth + 1));
+                            else if (!recursive && matches(entry, query)) found.add(entry);
+                        } else if (isPdf(entry) && matches(entry, query)) {
+                            found.add(entry);
+                        }
+                        if (found.size() >= MAX_SCAN_ITEMS) {
+                            truncated = true;
+                            break;
+                        }
+                    }
+                }
+                found.sort((a, b) -> {
+                    if (!recursive && a.isDirectory() != b.isDirectory())
+                        return a.isDirectory() ? -1 : 1;
+                    if (ordering == 1) {
+                        int result = Long.compare(b.lastModified(), a.lastModified());
+                        if (result != 0) return result;
+                    } else if (ordering == 2) {
+                        int result = Long.compare(b.length(), a.length());
+                        if (result != 0) return result;
+                    }
+                    return safeName(a).compareToIgnoreCase(safeName(b));
+                });
+                for (DocumentFile item : found) {
+                    display.add((item.isDirectory() ? "📁  " : "📄  ")
+                            + safeName(item)
+                            + (item.isDirectory() ? "/" : "   •   " + size(item.length())));
+                }
+            } catch (SecurityException | IllegalArgumentException failure) {
+                error = failure.getMessage();
+            } catch (RuntimeException failure) {
+                error = failure.getMessage();
+            }
+            final boolean incomplete = truncated;
+            final String failureMessage = error;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || generation != scanGeneration) return;
+                scanning = false;
+                visible.clear();
+                visible.addAll(found);
+                labels.clear();
+                labels.addAll(display);
+                adapter.notifyDataSetChanged();
+                String status = flatMode ? "All PDFs under " : "PDFs in ";
+                status += safeName(selected) + " • " + found.size() + " entries";
+                if (incomplete) status += " • scan limit reached";
+                if (failureMessage != null) status += " • Some files unavailable";
+                location.setText(status);
+            });
+        });
+    }
+
+    private static final class ScanFolder {
+        final DocumentFile folder;
+        final int depth;
+        ScanFolder(DocumentFile folder, int depth) {
+            this.folder = folder;
+            this.depth = depth;
+        }
+    }
+
+    private static boolean isPdf(DocumentFile file) {
+        String name = file.getName();
+        return !file.isDirectory() && (("application/pdf".equalsIgnoreCase(file.getType()))
+                || (name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")));
+    }
+
+    private static boolean matches(DocumentFile file, String query) {
+        return query.isEmpty() || safeName(file).toLowerCase(java.util.Locale.ROOT).contains(query);
+    }
+
+    private static String safeName(DocumentFile file) {
+        String name = file.getName();
+        return name == null || name.isEmpty() ? "Unnamed document" : name;
     }
 
     private String size(long n){
