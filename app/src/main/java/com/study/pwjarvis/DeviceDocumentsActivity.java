@@ -275,7 +275,7 @@ public class DeviceDocumentsActivity extends Activity {
         if (document == null) return;
         String[] options = document.isDirectory()
                 ? new String[]{"Open folder", "Rename", "Share folder link", "Delete folder"}
-                : new String[]{"Open PDF", "Rename", "Share PDF", "Delete PDF", "PDF details"};
+                : new String[]{"Open PDF", "Rename", "Share PDF", "Delete PDF", "PDF details", "Preview first page"};
         new AlertDialog.Builder(this)
                 .setTitle(safeName(document))
                 .setItems(options, (dialog, selected) -> {
@@ -298,10 +298,113 @@ public class DeviceDocumentsActivity extends Activity {
                         case 4:
                             if (!document.isDirectory()) showPdfDetails(document);
                             break;
+                        case 5:
+                            if (!document.isDirectory()) showPdfPreview(document);
+                            break;
                         default:
                             break;
                     }
                 }).setNegativeButton("Cancel", null).show();
+    }
+
+    /**
+     * Render a bounded first-page preview using a SAF URI. Work stays off the UI
+     * thread because providers can block while opening and parsing documents.
+     * The preview is deliberately not cached: no persistent copies of private
+     * study material are written to disk.
+     */
+    private void showPdfPreview(DocumentFile document) {
+        final Uri uri = document.getUri();
+        final String name = safeName(document);
+        final AlertDialog progress = new AlertDialog.Builder(this)
+                .setTitle("PDF preview")
+                .setMessage("Rendering first page of " + name + "…")
+                .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss())
+                .create();
+        progress.show();
+        try {
+            pdfScan.execute(() -> {
+                android.graphics.Bitmap preview = null;
+                String failure = null;
+                try (android.os.ParcelFileDescriptor descriptor =
+                             getContentResolver().openFileDescriptor(uri, "r")) {
+                    if (descriptor == null) {
+                        failure = "Storage provider did not return a readable document";
+                    } else {
+                        try (android.graphics.pdf.PdfRenderer reader =
+                                     new android.graphics.pdf.PdfRenderer(descriptor)) {
+                            if (reader.getPageCount() < 1) {
+                                failure = "This PDF has no pages";
+                            } else {
+                                try (android.graphics.pdf.PdfRenderer.Page first = reader.openPage(0)) {
+                                    final int sourceWidth = first.getWidth();
+                                    final int sourceHeight = first.getHeight();
+                                    if (sourceWidth <= 0 || sourceHeight <= 0) {
+                                        failure = "Invalid PDF page dimensions";
+                                    } else {
+                                        // Limit both dimensions and total pixels to avoid OOM.
+                                        final double ratio = Math.min(1.0,
+                                                Math.min(512.0 / sourceWidth, 720.0 / sourceHeight));
+                                        final int width = Math.max(1, (int) Math.round(sourceWidth * ratio));
+                                        final int height = Math.max(1, (int) Math.round(sourceHeight * ratio));
+                                        preview = android.graphics.Bitmap.createBitmap(width, height,
+                                                android.graphics.Bitmap.Config.RGB_565);
+                                        preview.eraseColor(android.graphics.Color.WHITE);
+                                        android.graphics.Matrix matrix = new android.graphics.Matrix();
+                                        matrix.setScale((float) width / sourceWidth,
+                                                (float) height / sourceHeight);
+                                        first.render(preview, null, matrix,
+                                                android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (java.io.IOException | SecurityException
+                         | IllegalArgumentException | IllegalStateException ex) {
+                    failure = ex.getMessage() == null ? "Cannot preview this PDF" : ex.getMessage();
+                } catch (OutOfMemoryError oom) {
+                    failure = "Not enough memory to render this page";
+                } catch (RuntimeException ex) {
+                    failure = "PDF preview failed";
+                }
+                final android.graphics.Bitmap result = preview;
+                final String error = failure;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || !progress.isShowing()) {
+                        if (result != null) result.recycle();
+                        return;
+                    }
+                    progress.dismiss();
+                    if (result == null) {
+                        new AlertDialog.Builder(this).setTitle("Preview unavailable")
+                                .setMessage(error == null ? "Could not render first page" : error)
+                                .setPositiveButton("OK", null).show();
+                        return;
+                    }
+                    android.widget.ImageView view = new android.widget.ImageView(this);
+                    view.setImageBitmap(result);
+                    view.setAdjustViewBounds(true);
+                    view.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    view.setContentDescription("First-page preview of " + name);
+                    int padding = dp(12);
+                    view.setPadding(padding, padding, padding, padding);
+                    android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+                    scroll.addView(view);
+                    new AlertDialog.Builder(this).setTitle(name)
+                            .setView(scroll)
+                            .setPositiveButton("Open PDF", (dialog, which) -> openDocument(document))
+                            .setNegativeButton("Close", null)
+                            .setOnDismissListener(dialog -> {
+                                view.setImageDrawable(null);
+                                result.recycle();
+                            }).show();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ex) {
+            progress.dismiss();
+            Toast.makeText(this, "PDF preview is unavailable", Toast.LENGTH_SHORT).show();
+        }
     }
 
     /**
