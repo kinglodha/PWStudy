@@ -26,6 +26,13 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.C;
+import androidx.media3.common.Format;
+import androidx.media3.common.Tracks;
+import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.TrackSelectionParameters;
+import java.util.ArrayList;
+import java.util.List;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -78,6 +85,7 @@ public class PlayerActivity extends Activity {
     private final Runnable sleepAction = () -> {
         sleepDeadlineElapsed = 0L;
         if (player != null) player.pause();
+        resumePlay = false;
         toast("Sleep timer finished; playback paused");
     };
 
@@ -158,6 +166,8 @@ public class PlayerActivity extends Activity {
         addAction("Mute", v -> toggleMute());
         addAction("Rotate", v -> rotate());
         addAction("Screen", v -> selectResizeMode());
+        addAction("Audio tracks", v -> selectTrack(C.TRACK_TYPE_AUDIO));
+        addAction("Subtitles", v -> selectTrack(C.TRACK_TYPE_TEXT));
         addAction("Night", v -> toggleNight());
         addAction("Sleep", v -> selectSleepTimer());
         addAction("Screenshot", v -> saveScreenshot());
@@ -204,6 +214,12 @@ public class PlayerActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         if ((videoPath == null && videoUri == null) || player != null) return;
+        if (sleepDeadlineElapsed > 0L
+                && sleepDeadlineElapsed <= android.os.SystemClock.elapsedRealtime()) {
+            sleepDeadlineElapsed = 0L;
+            resumePlay = false;
+            handler.removeCallbacks(sleepAction);
+        }
         try {
             player = new ExoPlayer.Builder(this).build();
             player.addListener(new Player.Listener() {
@@ -216,6 +232,10 @@ public class PlayerActivity extends Activity {
                         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                         savePlaybackPosition();
                     }
+                }
+                @Override public void onTracksChanged(Tracks tracks) {
+                    // Media3 may discover tracks only after the lecture is prepared.
+                    // The selector reads the current tracks when opened.
                 }
                 @Override public void onPlaybackStateChanged(int state) {
                     if (state == Player.STATE_ENDED) {
@@ -290,8 +310,14 @@ public class PlayerActivity extends Activity {
         }
         long target = Math.max(resumePosition, Math.max(0L, player.getCurrentPosition()));
         lastPlaybackError = null;
-        player.prepare();
-        if (target > 0L) player.seekTo(target);
+        try {
+            player.prepare();
+            if (target > 0L) player.seekTo(target);
+        } catch (RuntimeException error) {
+            lastPlaybackError = null;
+            toast("Retry failed: " + error.getMessage());
+            return;
+        }
         player.setPlayWhenReady(true);
         toast("Retrying lecture playback");
     }
@@ -366,6 +392,85 @@ public class PlayerActivity extends Activity {
                 .setNegativeButton("Cancel", null).show();
     }
 
+    /**
+     * Choose tracks actually advertised by the current lecture. A selector
+     * cannot invent subtitles or alternate audio that are not in the media.
+     * Each option maps to the exact Media3 group and track index.
+     */
+    private void selectTrack(int trackType) {
+        if (player == null) {
+            toast("Open a lecture before selecting tracks");
+            return;
+        }
+        Tracks tracks = player.getCurrentTracks();
+        List<TrackSelectionOverride> overrides = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        int checked = 0;
+        boolean hasSelected = false;
+        labels.add(trackType == C.TRACK_TYPE_TEXT ? "Off — hide subtitles"
+                : "Auto — use default audio");
+        overrides.add(null);
+        for (Tracks.Group group : tracks.getGroups()) {
+            if (group.getType() != trackType) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSupported(i)) continue;
+                Format format = group.getTrackFormat(i);
+                String language = format.language;
+                if (language == null || language.isEmpty()
+                        || "und".equalsIgnoreCase(language)) {
+                    language = "Unknown language";
+                } else {
+                    Locale locale = Locale.forLanguageTag(language);
+                    String name = locale.getDisplayLanguage();
+                    if (!name.isEmpty()) language = name;
+                }
+                StringBuilder label = new StringBuilder(language);
+                if (format.label != null && !format.label.isEmpty()) {
+                    label.append(" • ").append(format.label);
+                }
+                if (trackType == C.TRACK_TYPE_AUDIO && format.channelCount > 0) {
+                    label.append(" • ").append(format.channelCount).append(" channels");
+                }
+                if (format.bitrate > 0) {
+                    label.append(" • ").append(format.bitrate / 1000).append(" kbps");
+                }
+                labels.add(label.toString());
+                overrides.add(new TrackSelectionOverride(group.getMediaTrackGroup(), i));
+                if (group.isTrackSelected(i)) {
+                    checked = labels.size() - 1;
+                    hasSelected = true;
+                }
+            }
+        }
+        if (labels.size() == 1) {
+            toast(trackType == C.TRACK_TYPE_TEXT
+                    ? "This lecture has no selectable subtitle tracks"
+                    : "This lecture has no selectable audio tracks");
+            return;
+        }
+        if (!hasSelected) checked = 0;
+        String title = trackType == C.TRACK_TYPE_TEXT ? "Subtitle track" : "Audio track";
+        new AlertDialog.Builder(this).setTitle(title)
+                .setSingleChoiceItems(labels.toArray(new String[0]), checked,
+                        (dialog, which) -> {
+                            TrackSelectionParameters.Builder params =
+                                    player.getTrackSelectionParameters().buildUpon()
+                                            .clearOverridesOfType(trackType);
+                            if (which == 0) {
+                                params.setTrackTypeDisabled(trackType,
+                                        trackType == C.TRACK_TYPE_TEXT);
+                            } else {
+                                params.setTrackTypeDisabled(trackType, false);
+                                params.addOverride(overrides.get(which));
+                            }
+                            player.setTrackSelectionParameters(params.build());
+                            dialog.dismiss();
+                            toast(which == 0 ? "Default track selection restored"
+                                    : "Selected " + labels.get(which));
+                        })
+                .setNegativeButton("Cancel", null).show();
+    }
+
     private void toggleNight() {
         night = !night;
         nightShade.setAlpha(night ? .33f : 0f);
@@ -394,6 +499,7 @@ public class PlayerActivity extends Activity {
         if (remaining <= 0L) {
             sleepDeadlineElapsed = 0L;
             if (player != null) player.pause();
+            resumePlay = false;
             return;
         }
         handler.postDelayed(sleepAction, remaining);
