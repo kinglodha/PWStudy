@@ -43,6 +43,9 @@ jobs:
           test "$(git hash-object "$path")" = "$(git rev-parse "origin/pwstudy-v3-parallel-video-2026-11-29:$path")"
           git diff --check
           git diff --stat
+          echo "### Integrated worker source revisions" >> "$GITHUB_STEP_SUMMARY"
+          echo "PDF: $(git rev-parse origin/pwstudy-v3-parallel-pdf-2026-11-29)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Video: $(git rev-parse origin/pwstudy-v3-parallel-video-2026-11-29)" >> "$GITHUB_STEP_SUMMARY"
           git add -- \
             app/src/main/java/com/study/pwjarvis/PdfActivity.java \
             app/src/main/java/com/study/pwjarvis/DeviceDocumentsActivity.java \
@@ -91,10 +94,12 @@ jobs:
           grep -F "package: name='com.study.pwjarvis.preview'" build/preview-badging.txt
           grep -F "launchable-activity: name='com.study.pwjarvis.MainActivity'" build/preview-badging.txt
           echo "Preview APK size: $(stat -c%s "$apk") bytes" >> "$GITHUB_STEP_SUMMARY"
+          echo "Preview APK SHA-256: $(sha256sum "$apk" | cut -d\x27 \x27 -f1)" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$apk" > app/build/outputs/apk/debug/app-debug.apk.sha256
 
       - name: Upload verified integration APK
         uses: actions/upload-artifact@v4
         with:
           name: TWEAK-parallel-integration-preview
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |\n            app/build/outputs/apk/debug/app-debug.apk\n            app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
