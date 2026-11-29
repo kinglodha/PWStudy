@@ -54,6 +54,9 @@ public class DeviceDocumentsActivity extends Activity {
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final int MAX_SCAN_ITEMS = 12000;
     private static final int MAX_SCAN_DEPTH = 24;
+    // Bound folder traversal independently of matching PDF count. A tree with
+    // thousands of empty folders must not consume unbounded provider queries.
+    private static final int MAX_SCAN_FOLDERS = 12000;
     private static final long SEARCH_DEBOUNCE_MS = 300L;
     private final Handler searchHandler = new Handler(Looper.getMainLooper());
     private final Runnable delayedSearch = this::refresh;
@@ -636,6 +639,7 @@ public class DeviceDocumentsActivity extends Activity {
             final java.util.HashSet<String> visited = new java.util.HashSet<>();
             boolean truncated = false;
             int inaccessibleFolders = 0;
+            int scannedFolders = 0;
             String error = null;
             try {
                 java.util.ArrayDeque<ScanFolder> pending = new java.util.ArrayDeque<>();
@@ -643,12 +647,17 @@ public class DeviceDocumentsActivity extends Activity {
                 while (!pending.isEmpty() && found.size() < MAX_SCAN_ITEMS
                         && generation == scanGeneration && !Thread.currentThread().isInterrupted()) {
                     ScanFolder current = pending.removeFirst();
-                    if (current.depth > MAX_SCAN_DEPTH) continue;
+                    if (current.depth > MAX_SCAN_DEPTH) { truncated = true; continue; }
                     if (!visited.add(current.folder.getUri().toString())) continue;
+                    if (++scannedFolders > MAX_SCAN_FOLDERS) { truncated = true; break; }
                     DocumentFile[] entries;
                     try {
                         entries = current.folder.listFiles();
-                    } catch (SecurityException | IllegalArgumentException denied) {
+                        if (entries == null) {
+                            inaccessibleFolders++;
+                            continue;
+                        }
+                    } catch (RuntimeException denied) {
                         // A revoked or inaccessible subfolder should not hide
                         // readable PDFs already found elsewhere in the tree.
                         inaccessibleFolders++;
@@ -657,9 +666,12 @@ public class DeviceDocumentsActivity extends Activity {
                     for (DocumentFile entry : entries) {
                         if (generation != scanGeneration || Thread.currentThread().isInterrupted()) break;
                         if (entry.isDirectory()) {
-                            if (recursive && current.depth < MAX_SCAN_DEPTH)
-                                pending.addLast(new ScanFolder(entry, current.depth + 1));
-                            else if (!recursive && matches(entry, query)) found.add(entry);
+                            if (recursive) {
+                                if (current.depth < MAX_SCAN_DEPTH &&
+                                        pending.size() + scannedFolders < MAX_SCAN_FOLDERS)
+                                    pending.addLast(new ScanFolder(entry, current.depth + 1));
+                                else truncated = true;
+                            } else if (matches(entry, query)) found.add(entry);
                         } else if (isPdf(entry) && matches(entry, query)) {
                             found.add(entry);
                         }
