@@ -74,6 +74,15 @@ public class PlayerActivity extends Activity {
     private int repeatMode = Player.REPEAT_MODE_OFF;
     private long sleepDeadlineElapsed;
     private PlaybackException lastPlaybackError;
+    private long bufferingSinceElapsed;
+    private static final long BUFFERING_WARNING_MS = 20_000L;
+    private final Runnable bufferingWarning = () -> {
+        if (player != null && player.getPlaybackState() == Player.STATE_BUFFERING
+                && bufferingSinceElapsed > 0L
+                && android.os.SystemClock.elapsedRealtime() - bufferingSinceElapsed >= BUFFERING_WARNING_MS) {
+            toast("Video is still loading. Check your connection or tap Retry.");
+        }
+    };
     private boolean subtitleSelectionExplicit;
     private boolean subtitleEnabled = true;
     private boolean audioSelectionExplicit;
@@ -253,6 +262,14 @@ public class PlayerActivity extends Activity {
                     // The selector reads the current tracks when opened.
                 }
                 @Override public void onPlaybackStateChanged(int state) {
+                    handler.removeCallbacks(bufferingWarning);
+                    if (state == Player.STATE_BUFFERING) {
+                        bufferingSinceElapsed = android.os.SystemClock.elapsedRealtime();
+                        handler.postDelayed(bufferingWarning, BUFFERING_WARNING_MS);
+                    } else {
+                        bufferingSinceElapsed = 0L;
+                    }
+                    if (state == Player.STATE_READY) lastPlaybackError = null;
                     if (state == Player.STATE_ENDED) {
                         handler.removeCallbacks(checkpointTask);
                         LectureProgressStore.clear(PlayerActivity.this, mediaIdentity);
@@ -261,6 +278,8 @@ public class PlayerActivity extends Activity {
                     }
                 }
                 @Override public void onPlayerError(PlaybackException error) {
+                    handler.removeCallbacks(bufferingWarning);
+                    bufferingSinceElapsed = 0L;
                     lastPlaybackError = error;
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     toast("Playback error: " + error.getErrorCodeName() + ". Tap Retry.");
@@ -326,6 +345,8 @@ public class PlayerActivity extends Activity {
         }
         long target = Math.max(0L, player.getCurrentPosition());
         if (target == 0L) target = Math.max(0L, resumePosition);
+        handler.removeCallbacks(bufferingWarning);
+        bufferingSinceElapsed = 0L;
         lastPlaybackError = null;
         try {
             player.prepare();
@@ -679,6 +700,8 @@ public class PlayerActivity extends Activity {
     }
 
     private void releasePlayer() {
+        handler.removeCallbacks(bufferingWarning);
+        bufferingSinceElapsed = 0L;
         if (player == null) return;
         if (playerView != null) playerView.setPlayer(null);
         player.release();
