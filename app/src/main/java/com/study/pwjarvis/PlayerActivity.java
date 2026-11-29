@@ -81,6 +81,8 @@ public class PlayerActivity extends Activity {
     private long sleepDeadlineElapsed;
     private PlaybackException lastPlaybackError;
     private long bufferingSinceElapsed;
+    private long lastStablePlaybackPosition;
+    private boolean manualRetryInProgress;
     private static final long BUFFERING_WARNING_MS = 20_000L;
     private final Runnable bufferingWarning = () -> {
         if (player != null && player.getPlaybackState() == Player.STATE_BUFFERING
@@ -370,7 +372,11 @@ public class PlayerActivity extends Activity {
                     } else {
                         bufferingSinceElapsed = 0L;
                     }
-                    if (state == Player.STATE_READY) lastPlaybackError = null;
+                    if (state == Player.STATE_READY) {
+                        lastPlaybackError = null;
+                        manualRetryInProgress = false;
+                        lastStablePlaybackPosition = Math.max(0L, player.getCurrentPosition());
+                    }
                     if (state == Player.STATE_ENDED) {
                         handler.removeCallbacks(checkpointTask);
                         LectureProgressStore.clear(PlayerActivity.this, mediaIdentity);
@@ -382,6 +388,9 @@ public class PlayerActivity extends Activity {
                     handler.removeCallbacks(bufferingWarning);
                     bufferingSinceElapsed = 0L;
                     lastPlaybackError = error;
+                    manualRetryInProgress = false;
+                    if (player != null && player.getCurrentPosition() > 0L)
+                        lastStablePlaybackPosition = player.getCurrentPosition();
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     toast("Playback error: " + error.getErrorCodeName() + ". Tap Retry.");
                 }
@@ -395,6 +404,7 @@ public class PlayerActivity extends Activity {
             player.setVolume(muted ? 0f : 1f);
             player.prepare();
             if (resumePosition > 0) player.seekTo(resumePosition);
+            lastStablePlaybackPosition = Math.max(0L, resumePosition);
             player.setPlayWhenReady(resumePlay);
         } catch (RuntimeException error) {
             toast("Player could not start: " + error.getMessage());
@@ -431,34 +441,47 @@ public class PlayerActivity extends Activity {
         toast(deltaMs < 0 ? "Back 10 seconds" : "Forward 30 seconds");
     }
 
-    /**
-     * A retry retains the user's playback position and does not reinitialize
-     * the Activity, which avoids losing landscape and control state.
-     */
+    /** Reconnect failed or indefinitely buffering media without restarting the Activity. */
     private void retryPlayback() {
-        if (player == null) {
+        if (player == null || mediaIdentity == null) {
             toast("Player is unavailable; reopen this lecture");
             return;
         }
-        if (player.getPlaybackState() != Player.STATE_IDLE && lastPlaybackError == null) {
+        int state = player.getPlaybackState();
+        if (state != Player.STATE_IDLE && state != Player.STATE_BUFFERING
+                && lastPlaybackError == null) {
             toast("Playback is already available");
             return;
         }
-        long target = Math.max(0L, player.getCurrentPosition());
-        if (target == 0L) target = Math.max(0L, resumePosition);
-        handler.removeCallbacks(bufferingWarning);
-        bufferingSinceElapsed = 0L;
-        lastPlaybackError = null;
-        try {
-            player.prepare();
-            if (target > 0L) player.seekTo(target);
-        } catch (RuntimeException error) {
-            lastPlaybackError = null;
-            toast("Retry failed: " + error.getMessage());
+        if (manualRetryInProgress) {
+            toast("Already retrying this lecture");
             return;
         }
-        player.setPlayWhenReady(true);
-        toast("Retrying lecture playback");
+        long target = player.getCurrentPosition();
+        if (target <= 0L) target = lastStablePlaybackPosition;
+        if (target <= 0L) target = resumePosition;
+        target = Math.max(0L, target);
+        handler.removeCallbacks(bufferingWarning);
+        bufferingSinceElapsed = 0L;
+        manualRetryInProgress = true;
+        boolean wasPlaying = player.getPlayWhenReady();
+        boolean hadError = lastPlaybackError != null;
+        try {
+            player.setPlayWhenReady(false);
+            player.stop();
+            player.setMediaItem(MediaItem.fromUri(mediaIdentity));
+            restoreTrackPreferences();
+            player.prepare();
+            if (target > 0L) player.seekTo(target);
+            resumePosition = target;
+            lastStablePlaybackPosition = target;
+            player.setPlayWhenReady(wasPlaying || hadError);
+            lastPlaybackError = null;
+            toast("Reconnecting lecture at saved position");
+        } catch (RuntimeException error) {
+            manualRetryInProgress = false;
+            toast("Retry failed: " + error.getMessage());
+        }
     }
 
     private void selectSpeed() {
@@ -801,6 +824,8 @@ public class PlayerActivity extends Activity {
                 return;
             }
             resumePosition = Math.max(0L, player.getCurrentPosition());
+            if (resumePosition > 0L) lastStablePlaybackPosition = resumePosition;
+            else if (lastPlaybackError != null) resumePosition = lastStablePlaybackPosition;
             resumePlay = player.getPlayWhenReady();
             LectureProgressStore.save(this, mediaIdentity,
                     resumePosition, player.getDuration());
