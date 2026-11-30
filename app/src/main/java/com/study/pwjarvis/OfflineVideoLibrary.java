@@ -10,6 +10,8 @@ import android.os.Environment;
 import android.database.Cursor;
 import android.content.SharedPreferences;
 import android.widget.Toast;
+import android.widget.EditText;
+import android.text.InputType;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -66,6 +68,11 @@ final class OfflineVideoLibrary {
     }
 
     static void showSaved(Activity activity) {
+        showSaved(activity, "");
+    }
+
+    /** Filter only verified completed files; never expose pending downloads. */
+    private static void showSaved(Activity activity, String query) {
         File dir = directory(activity);
         if (dir == null) {
             toast(activity, "Offline video storage is unavailable");
@@ -84,28 +91,75 @@ final class OfflineVideoLibrary {
             return;
         }
         sortSavedVideos(activity, files);
-        ArrayList<String> labels = new ArrayList<>();
+        String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        ArrayList<File> matches = new ArrayList<>();
         for (File file : files) {
-            long mb = Math.max(1L, (file.length() + 1048575L) / 1048576L);
+            if (needle.isEmpty() || file.getName().toLowerCase(Locale.ROOT).contains(needle))
+                matches.add(file);
+        }
+        if (matches.isEmpty()) {
+            new AlertDialog.Builder(activity)
+                    .setTitle("No matching offline videos")
+                    .setMessage("No completed videos match: " + query)
+                    .setNegativeButton("Close", null)
+                    .setNeutralButton("Search again", (dialog, which) -> searchSavedVideos(activity))
+                    .setPositiveButton("Show all", (dialog, which) -> showSaved(activity))
+                    .show();
+            return;
+        }
+        ArrayList<String> labels = new ArrayList<>();
+        for (File file : matches) {
+            long mb = Math.max(1L, (file.length() / 1048576L) + (file.length() % 1048576L == 0 ? 0 : 1));
             labels.add(file.getName() + "  •  " + mb + " MB");
         }
         long totalBytes = 0L;
-        for (File file : files) {
+        for (File file : matches) {
             long size = file.length();
             totalBytes = size > Long.MAX_VALUE - totalBytes ? Long.MAX_VALUE : totalBytes + size;
         }
         String totalSize = String.format(Locale.ROOT, "%.1f MB", totalBytes / 1048576.0);
         new AlertDialog.Builder(activity)
-                .setTitle("Offline videos (" + files.length + ")")
-                .setMessage("Completed videos • " + totalSize + " stored")
+                .setTitle("Offline videos (" + matches.size() + ")")
+                .setMessage("Completed videos • " + totalSize + " stored"
+                        + (needle.isEmpty() ? "" : "\nSearch: " + query))
                 .setItems(labels.toArray(new String[0]), (dialog, which) ->
-                        showVideoActions(activity, files[which]))
-                .setNeutralButton("Sort", (dialog, which) -> chooseSavedVideoSort(activity))
+                        showVideoActions(activity, matches.get(which)))
+                .setNeutralButton("Find / Sort", (dialog, which) -> chooseLibraryAction(activity))
                 .setNegativeButton("Close", null)
                 .setPositiveButton("Download status", (dialog, which) -> showDownloadStatus(activity))
                 .show();
     }
 
+
+    /** Search is scoped to the completed, app-owned video list. */
+    private static void searchSavedVideos(Activity activity) {
+        EditText input = new EditText(activity);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setHint("Video title");
+        int padding = (int) (20 * activity.getResources().getDisplayMetrics().density);
+        input.setPadding(padding, input.getPaddingTop(), padding, input.getPaddingBottom());
+        new AlertDialog.Builder(activity)
+                .setTitle("Find offline video")
+                .setView(input)
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Show all", (dialog, which) -> showSaved(activity))
+                .setPositiveButton("Search", (dialog, which) ->
+                        showSaved(activity, input.getText().toString()))
+                .show();
+    }
+
+    private static void chooseLibraryAction(Activity activity) {
+        new AlertDialog.Builder(activity)
+                .setTitle("Offline library tools")
+                .setItems(new String[]{"Find video by name", "Sort completed videos"},
+                        (dialog, which) -> {
+                            if (which == 0) searchSavedVideos(activity);
+                            else chooseSavedVideoSort(activity);
+                        })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
 
     /**
      * Sort only the completed files returned by the existing ownership and
