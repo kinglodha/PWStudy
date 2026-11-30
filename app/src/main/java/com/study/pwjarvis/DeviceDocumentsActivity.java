@@ -324,9 +324,15 @@ public class DeviceDocumentsActivity extends Activity {
                 .setMessage("Rendering first page of " + name + "…")
                 .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss())
                 .create();
+        // Cancellation must survive the worker queue: dismissing a loading
+        // dialog must never reopen a preview after the user has left it.
+        final java.util.concurrent.atomic.AtomicBoolean cancelled =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        progress.setOnDismissListener(dialog -> cancelled.set(true));
         progress.show();
         try {
             pdfScan.execute(() -> {
+                if (cancelled.get() || Thread.currentThread().isInterrupted()) return;
                 android.graphics.Bitmap preview = null;
                 String failure = null;
                 try (android.os.ParcelFileDescriptor descriptor =
@@ -371,13 +377,22 @@ public class DeviceDocumentsActivity extends Activity {
                 } catch (RuntimeException ex) {
                     failure = "PDF preview failed";
                 }
+                // A failed render can still leave a large allocated bitmap.
+                // Release it instead of retaining it in the queued callback.
+                if (failure != null && preview != null) {
+                    preview.recycle();
+                    preview = null;
+                }
                 final android.graphics.Bitmap result = preview;
                 final String error = failure;
                 runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed() || !progress.isShowing()) {
+                    if (cancelled.get() || isFinishing() || isDestroyed()
+                            || !progress.isShowing()) {
                         if (result != null) result.recycle();
                         return;
                     }
+                    // This dismissal is intentional: only the loading dialog
+                    // is cancelled, and the result is already on the UI thread.
                     progress.dismiss();
                     if (result == null) {
                         new AlertDialog.Builder(this).setTitle("Preview unavailable")
