@@ -795,14 +795,18 @@ public class DeviceDocumentsActivity extends Activity {
         String name = doc.getName() == null ? "document" : doc.getName();
         String lower = name.toLowerCase(java.util.Locale.ROOT);
         try {
-            if (lower.endsWith(".pdf") || lower.endsWith(".mp4") ||
+            // Some SAF providers expose valid PDFs without a .pdf filename.
+            // Use the same MIME-aware detection as the PDF listing so tapping
+            // an item always opens it in the in-app reader.
+            boolean pdfDocument = isPdf(doc);
+            if (pdfDocument || lower.endsWith(".mp4") ||
                     lower.endsWith(".mkv") || lower.endsWith(".webm") ||
                     lower.endsWith(".mov") || lower.endsWith(".m4v") ||
                     lower.endsWith(".mp3")) {
                 // SAF content:// URIs already have a persistent read grant from
                 // ACTION_OPEN_DOCUMENT_TREE; copying large files on the UI
                 // thread used to make taps appear broken or freeze the app.
-                Intent intent = lower.endsWith(".pdf")
+                Intent intent = pdfDocument
                         ? new Intent(this, PdfActivity.class)
                         : new Intent(this, PlayerActivity.class);
                 intent.setData(doc.getUri());
