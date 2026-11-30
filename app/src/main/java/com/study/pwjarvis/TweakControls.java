@@ -16,6 +16,19 @@ public final class TweakControls {
         return Math.round(size * context.getResources().getDisplayMetrics().density);
     }
 
+    static void fitSafeArea(android.app.Activity activity, View root) {
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(activity.getWindow(), false);
+        androidx.core.view.WindowInsetsControllerCompat bars = androidx.core.view.WindowCompat.getInsetsController(activity.getWindow(), root);
+        bars.setAppearanceLightStatusBars(false);
+        bars.setAppearanceLightNavigationBars(false);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            androidx.core.graphics.Insets safe = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                    | androidx.core.view.WindowInsetsCompat.Type.displayCutout() | androidx.core.view.WindowInsetsCompat.Type.ime());
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return insets;
+        });
+    }
+
     public static RippleDrawable surface(Context c, int fill, int border, int radius) {
         GradientDrawable base = new GradientDrawable();
         base.setColor(fill);

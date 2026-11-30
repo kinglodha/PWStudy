@@ -16,8 +16,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.view.WindowCompat;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,7 +43,6 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         toolsFromTab = state != null && state.getBoolean("tools_screen", false);
     }
 
@@ -76,6 +73,7 @@ public class MainActivity extends Activity {
         LinearLayout frame = new LinearLayout(this);
         frame.setOrientation(LinearLayout.VERTICAL);
         frame.setBackgroundColor(BACKGROUND);
+        TweakControls.fitSafeArea(this, frame);
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BACKGROUND);
@@ -93,7 +91,7 @@ public class MainActivity extends Activity {
         addBottomNavigation(frame);
 
         setContentView(frame);
-        AppAppearance.apply(this, content);
+        AppAppearance.applyHomeBackground(this, content);
 
     }
 
@@ -106,6 +104,7 @@ public class MainActivity extends Activity {
         LinearLayout frame = new LinearLayout(this);
         frame.setOrientation(LinearLayout.VERTICAL);
         frame.setBackgroundColor(BACKGROUND);
+        TweakControls.fitSafeArea(this, frame);
         ScrollView toolScroll = new ScrollView(this);
         toolScroll.setFillViewport(true);
         LinearLayout body = new LinearLayout(this);
@@ -118,6 +117,7 @@ public class MainActivity extends Activity {
         body.addView(heading);
         toolScroll.addView(body);
         frame.addView(toolScroll, new LinearLayout.LayoutParams(-1,0,1));
+        AppAppearance.applyHomeBackground(this, body);
         addMoreTools(body);
         addBottomNavigation(frame);
         setContentView(frame);
@@ -154,9 +154,9 @@ public class MainActivity extends Activity {
                 () -> open(PdfManagerActivity.class));
         addCard(parent, "＋  Open PDF", "Pick a PDF and start reading instantly", false,
                 () -> choosePdf(PICK_READER_PDF));
-        if (telegram) addCard(parent, "✈  Telegram channels", "Your study channels inside PWStudy", false,
+        if (telegram) addCard(parent, "✈  Telegram channels", "Your study channels in Tweak", false,
                 () -> open(TelegramViewerActivity.class));
-        if (library) addCard(parent, "▣  Offline library", "Downloaded videos and PDFs saved in PWStudy", false,
+        if (library) addCard(parent, "▣  Offline library", "Your saved videos and PDFs", false,
                 () -> open(LibraryActivity.class));
     }
 
@@ -289,19 +289,22 @@ public class MainActivity extends Activity {
         wrapper.setGravity(Gravity.CENTER_VERTICAL);
         boolean compact = HomePreferences.get(this, HomePreferences.COMPACT, false);
         wrapper.setPadding(dp(14), dp(compact ? 10 : 14), dp(13), dp(compact ? 10 : 14));
-        GradientDrawable background = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                prominent ? new int[]{AppAppearance.accentColor(this), 0xFF193C71}
-                        : new int[]{CARD, 0xFF152132});
+        int accent = AppAppearance.accentColor(this);
+        int fill = prominent ? accent : CARD;
+        int edge = AdvancedColours.readableText(accent) == Color.WHITE ? Color.BLACK : Color.WHITE;
+        int end = prominent ? androidx.core.graphics.ColorUtils.blendARGB(accent, edge, .18f) : 0xFF152132;
+        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{fill, end});
         background.setCornerRadius(dp(16));
-        background.setStroke(dp(1), prominent ? 0xFF77A7E6 : 0xFF334760);
+        background.setStroke(dp(1), prominent ? accent : 0xFF334760);
         wrapper.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x337faeff),background,null));
         TextView name = text(title, compact ? 15 : 16, true, Color.WHITE);
+        name.setTextColor(ink(Color.WHITE, fill));
         name.setMaxLines(2);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         wrapper.addView(name);
         if (HomePreferences.get(this, HomePreferences.DETAILS, true) && detail != null) {
             TextView subtitle = text(detail, 12, false, 0xFFD0D8E5);
+            subtitle.setTextColor(ink(0xFFD0D8E5, fill));
             subtitle.setPadding(0, dp(4), 0, 0);
             subtitle.setMaxLines(3);
             wrapper.addView(subtitle);
@@ -324,11 +327,16 @@ public class MainActivity extends Activity {
         parent.addView(secondary, sub);
     }
 
+    private int ink(int normal, int fill) {
+        int chosen = AppAppearance.hasTextColour(this) ? AppAppearance.textColor(this) : normal;
+        return AppAppearance.readableOn(chosen, fill);
+    }
+
     private TextView text(String content, int size, boolean bold, int colour) {
         TextView label = new TextView(this);
         label.setText(content);
         label.setTextSize(size);
-        label.setTextColor(colour);
+        label.setTextColor(ink(colour, AppAppearance.homeBackground(this)));
         label.setGravity(Gravity.CENTER_VERTICAL);
         if (bold) label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return label;
@@ -351,7 +359,10 @@ public class MainActivity extends Activity {
         tab.setGravity(Gravity.CENTER);
         tab.setContentDescription(title.replace("\n", " "));
         boolean active=toolsFromTab?title.endsWith("Tools"):title.endsWith("Home");
-        if(active) { tab.setTextColor(0xff9bc7ff); tab.setBackground(TweakControls.surface(this,0xff223753,0xff39557c,14)); }
+        int fill = active ? AppAppearance.accentColor(this) : 0xFF1A202D;
+        tab.setTextColor(ink(Color.WHITE, fill));
+        tab.setSelected(active);
+        if (active) tab.setBackground(TweakControls.surface(this, fill, Color.TRANSPARENT, 14));
         row.addView(tab, new LinearLayout.LayoutParams(0, -1, 1));
         tab.setOnClickListener(v -> action.run());
     }

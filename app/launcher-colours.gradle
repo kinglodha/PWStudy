@@ -1,0 +1,102 @@
+import groovy.xml.MarkupBuilder
+import org.gradle.api.tasks.CacheableTask
+
+// Android launchers read installed resources. Generate all variants from the same
+// swatches that the picker displays, so the preview and the installed icon agree.
+@CacheableTask
+abstract class GenerateLauncherColours extends DefaultTask {
+    @InputFile @PathSensitive(PathSensitivity.RELATIVE)
+    abstract RegularFileProperty getPaletteFile()
+    @OutputDirectory abstract DirectoryProperty getResDirectory()
+    @OutputFile abstract RegularFileProperty getManifestFile()
+
+    private static void xml(File file, Closure content) {
+        file.parentFile.mkdirs()
+        file.withWriter('UTF-8') { writer -> content(new MarkupBuilder(writer)) }
+    }
+
+    private static boolean useDarkMark(String hex) {
+        def channels = [0, 2, 4].collect { offset ->
+            double c = Integer.parseInt(hex.substring(offset, offset + 2), 16) / 255d
+            c <= 0.04045d ? c / 12.92d : Math.pow((c + 0.055d) / 1.055d, 2.4d)
+        }
+        double y = 0.2126d * channels[0] + 0.7152d * channels[1] + 0.0722d * channels[2]
+        return (y + 0.05d) / 0.05d >= 1.05d / (y + 0.05d)
+    }
+
+    @TaskAction void generate() {
+        def shades = paletteFile.get().asFile.readLines('UTF-8').collect { line ->
+            def pair = line.split('\t', -1)
+            if (pair.size() != 2 || !(pair[0] ==~ /[0-9A-F]{6}/) || pair[1].trim().isEmpty()) {
+                throw new GradleException("Invalid named colour: $line")
+            }
+            [hex: pair[0], label: pair[1], icon: 'tweak_colour_' + pair[0].toLowerCase(Locale.ROOT)]
+        }
+        if (shades.size() != 24 * 5 || shades.hex.toSet().size() != shades.size() ||
+                shades.label.toSet().size() != shades.size()) throw new GradleException('Expected 120 distinct named swatches')
+
+        File res = resDirectory.get().asFile
+        if (res.exists()) res.deleteDir()
+        def ns = ['xmlns:android': 'http://schemas.android.com/apk/res/android']
+        GenerateLauncherColours.xml(new File(res, 'values/named_colours.xml')) { out ->
+            out.resources {
+                shades.each { out.color(name: it.icon, '#' + it.hex) }
+                out.'string-array'(name: 'wheel_names', translatable: 'false') { shades.each { out.item(it.label) } }
+                out.'integer-array'(name: 'wheel_argb') { shades.each { out.item('0xFF' + it.hex) } }
+                out.array(name: 'wheel_icons') { shades.each { out.item('@drawable/' + it.icon) } }
+            }
+        }
+        ['light': '#FFFFFF', 'dark': '#000000'].each { tone, ink ->
+            GenerateLauncherColours.xml(new File(res, "drawable/tweak_mark_${tone}.xml")) { out ->
+                out.vector(ns + ['android:width':'108dp', 'android:height':'108dp',
+                        'android:viewportWidth':'108', 'android:viewportHeight':'108']) {
+                    out.group('android:pivotX':'54', 'android:pivotY':'54', 'android:scaleX':'0.86', 'android:scaleY':'0.86') {
+                        out.path('android:pathData':'@string/tweak_infinity_curve', 'android:strokeColor':ink,
+                                'android:strokeWidth':'6', 'android:strokeLineCap':'round', 'android:strokeLineJoin':'round')
+                    }
+                }
+            }
+        }
+        shades.each { shade ->
+            def mark = '@drawable/tweak_mark_' + (GenerateLauncherColours.useDarkMark(shade.hex) ? 'dark' : 'light')
+            def fill = '@color/' + shade.icon
+            GenerateLauncherColours.xml(new File(res, "drawable/${shade.icon}.xml")) { out ->
+                out.'layer-list'(ns) {
+                    out.item { out.shape('android:shape':'rectangle') { out.solid('android:color':fill); out.corners('android:radius':'20dp') } }
+                    out.item('android:drawable':mark)
+                }
+            }
+            GenerateLauncherColours.xml(new File(res, "drawable-v26/${shade.icon}.xml")) { out ->
+                out.'adaptive-icon'(ns) { out.background('android:drawable':fill); out.foreground('android:drawable':mark) }
+            }
+        }
+        // Android requires a target activity to precede every alias in the merged manifest.
+        String prefix = 'com.study.pwjarvis.'
+        GenerateLauncherColours.xml(manifestFile.get().asFile) { out ->
+            out.manifest(ns) {
+                out.application {
+                    out.activity('android:name':prefix + 'MainActivity')
+                    shades.each { shade ->
+                        def icon = '@drawable/' + shade.icon
+                        out.'activity-alias'('android:name':prefix + 'TweakColour' + shade.hex,
+                                'android:targetActivity':prefix + 'MainActivity', 'android:enabled':'false',
+                                'android:exported':'true', 'android:icon':icon, 'android:roundIcon':icon) {
+                            out.'intent-filter' {
+                                out.action('android:name':'android.intent.action.MAIN')
+                                out.category('android:name':'android.intent.category.LAUNCHER')
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def task = tasks.register("generate${variant.name.capitalize()}LauncherColours", GenerateLauncherColours) {
+        paletteFile.set(layout.projectDirectory.file('named-colours.tsv'))
+    }
+    variant.sources.res.addGeneratedSourceDirectory(task) { it.resDirectory }
+    variant.sources.manifests.addGeneratedManifestFile(task) { it.manifestFile }
+}

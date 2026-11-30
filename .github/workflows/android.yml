@@ -176,7 +176,22 @@ jobs:
           assert enabled_launchers == [prefix+'TweakDefaultLauncher'], enabled_launchers
           assert aliases.get(prefix+'TweakDefaultLauncher') == (prefix+'MainActivity', True, 'true'), aliases
           assert aliases.get(prefix+'TweakInfinityLauncher') == (prefix+'MainActivity', False, 'true'), aliases
-          print('Verified both packaged icon aliases and the sole enabled launcher.')
+          from pathlib import Path
+          swatches = [line.split('\t') for line in Path('app/named-colours.tsv').read_text().splitlines()]
+          assert len(swatches) == 120
+          component_tags = list(app)
+          target = next(i for i, node in enumerate(component_tags) if node.tag == 'activity'
+                        and name(node.get(ns+'name')) == prefix+'MainActivity')
+          icon_ids = set()
+          for rgb, label in swatches:
+              component = prefix+'TweakColour'+rgb
+              assert aliases.get(component) == (prefix+'MainActivity', False, 'true'), label
+              node = next(n for n in app.findall('activity-alias') if name(n.get(ns+'name')) == component)
+              assert component_tags.index(node) > target, label
+              icon = node.get(ns+'icon')
+              assert icon and icon == node.get(ns+'roundIcon') and icon not in icon_ids, label
+              icon_ids.add(icon)
+          print('Verified the default launcher, infinity icon and 120 distinct packaged colour icons.')
           PY
           aapt=$(find "${ANDROID_HOME}/build-tools" -type f -name aapt | sort -V | tail -n 1)
           "$aapt" dump badging "$apk" > build/launcher-badging.txt

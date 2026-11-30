@@ -28,12 +28,18 @@ import android.widget.TextView;
 public class SettingsActivity extends Activity {
     private final int background = Color.rgb(8, 12, 20);
     private final int card = Color.rgb(22, 30, 44);
+    private NamedPalette palette;
+    private TextView iconSummary;
+    private android.widget.ImageView iconPreview;
+    private final ArrayList<TextView> headings = new ArrayList<>();
+    private static final int NAMED_ICON = 404;
     private final ArrayList<View> searchRows = new ArrayList<>();
     private static final int EXPORT_READER = 401, IMPORT_READER = 402, IMPORT_ICON = 403;
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + .5f); }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        palette = new NamedPalette(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(background);
@@ -73,11 +79,13 @@ public class SettingsActivity extends Activity {
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         screen.setFocusableInTouchMode(true);
         screen.requestFocus();
-        addText(root, "Make Tweak comfortable for long study sessions.", 13, 0xFFADB8C8);
-
-        addHeading(root, "APP");
-        addAction(root, "App icon", "Choose the Tweak launcher icon", this::chooseAppIcon);
+        TweakControls.fitSafeArea(this, screen);
+        addHeading(root, "APPEARANCE");
+        addAction(root, "Appearance & colours", "Named colour wheel, text, accent and Home background",
+                () -> startActivity(new Intent(this, CustomizationActivity.class)));
+        addIconRow(root);
         addAction(root, "Custom icon from gallery or device", "Create a Tweak home-screen shortcut using your image", this::pickCustomIcon);
+        addHeading(root, "APP");
         addSwitch(root, "Telegram AMOLED black mode", "Pure black native background and Telegram web theme (where supported)",
                 getSharedPreferences("telegram_controls", MODE_PRIVATE).getBoolean("amoled", true),
                 value -> getSharedPreferences("telegram_controls", MODE_PRIVATE).edit().putBoolean("amoled", value).apply());
@@ -87,8 +95,6 @@ public class SettingsActivity extends Activity {
         addAction(root, "Study presets", "Exam mode, Night owl and Battery saver reader defaults", this::showPresets);
         addAction(root, "Customize Home", "Show or hide cards, grid layout, recent PDFs and quick tools",
                 () -> startActivity(new Intent(this, HomeCustomizationActivity.class)));
-        addAction(root, "Appearance & colours", "Background image, text and accent colours",
-                () -> startActivity(new Intent(this, CustomizationActivity.class)));
         addAction(root, "PDFs on this device", "Open files from Downloads and folders with the built-in viewer",
                 () -> startActivity(new Intent(this, DeviceDocumentsActivity.class)));
         addAction(root, "Offline library", "Manage saved PDFs and videos",
@@ -176,7 +182,8 @@ public class SettingsActivity extends Activity {
         parent.addView(t);
     }
     private void addHeading(LinearLayout parent, String text) {
-        TextView t = title(text, 13, AppAppearance.accentColor(this));
+        TextView t = title(text, 13, AppAppearance.readableOn(AppAppearance.accentColor(this), background));
+        headings.add(t);
         t.setPadding(dp(5), dp(18), 0, dp(8));
         parent.addView(t);
     }
@@ -260,36 +267,54 @@ public class SettingsActivity extends Activity {
             }).setNegativeButton("Cancel", null).show());
     }
 
+    private void addIconRow(LinearLayout parent) {
+        LinearLayout r = row(parent);
+        r.setTag("App icon launcher original Tweak minimal infinity named colour wheel");
+        iconPreview = new android.widget.ImageView(this);
+        iconPreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(dp(38), dp(38));
+        imageParams.rightMargin = dp(12); r.addView(iconPreview, imageParams);
+        LinearLayout labels = textColumn(r, "App icon", null);
+        iconSummary = title("", 13, 0xFFBDC9D9); labels.addView(iconSummary);
+        r.addView(title("›", 26, 0xFF91AACE));
+        r.setOnClickListener(v -> chooseAppIcon()); r.setFocusable(true);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        refreshIcon();
+        for (TextView heading : headings) heading.setTextColor(AppAppearance.readableOn(AppAppearance.accentColor(this), background));
+    }
+
+    private void refreshIcon() {
+        String current = LauncherIcons.current(this);
+        int shade = LauncherIcons.shadeIndex(current, palette);
+        boolean minimal = LauncherIcons.MINIMAL.equals(current);
+        iconSummary.setText(shade >= 0 ? palette.names[shade] : minimal ? "Minimal infinity" : "Original Tweak");
+        iconPreview.setImageResource(shade >= 0 ? palette.icons[shade] : minimal ? R.drawable.tweak_icon_minimal_infinity : R.mipmap.ic_launcher);
+    }
+
     private void chooseAppIcon() {
-        String[] labels = {"Original Tweak", "Minimal infinity"};
-        android.content.pm.PackageManager pm = getPackageManager();
-        android.content.ComponentName[] icons = {
-            new android.content.ComponentName(this, "com.study.pwjarvis.TweakDefaultLauncher"),
-            new android.content.ComponentName(this, "com.study.pwjarvis.TweakInfinityLauncher")
-        };
-        int selected = pm.getComponentEnabledSetting(icons[1]) ==
-                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED ? 1 : 0;
-        new AlertDialog.Builder(this).setTitle("App icon")
-                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
-                    if (which == selected) { dialog.dismiss(); return; }
-                    try {
-                        int enabled = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
-                        int disabled = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
-                        int flags = android.content.pm.PackageManager.DONT_KILL_APP;
-                        if (android.os.Build.VERSION.SDK_INT >= 33) {
-                            pm.setComponentEnabledSettings(java.util.Arrays.asList(
-                                new android.content.pm.PackageManager.ComponentEnabledSetting(icons[which], enabled, flags),
-                                new android.content.pm.PackageManager.ComponentEnabledSetting(icons[1 - which], disabled, flags)));
-                        } else {
-                            pm.setComponentEnabledSetting(icons[which], enabled, flags);
-                            pm.setComponentEnabledSetting(icons[1 - which], disabled, flags);
-                        }
-                        notifyUser("App icon changed. Your launcher may take a moment to refresh.");
-                    } catch (Exception e) {
-                        notifyUser("Could not change the launcher icon.");
-                    }
-                    dialog.dismiss();
-                }).setNegativeButton("Cancel", null).show();
+        String current = LauncherIcons.current(this);
+        int shade = LauncherIcons.shadeIndex(current, palette);
+        String named = shade >= 0 ? "Named colour · " + palette.names[shade] : "Named colour wheel";
+        String[] choices = {"Original Tweak", "Minimal infinity", named, "Image from gallery or device"};
+        int checked = shade >= 0 ? 2 : LauncherIcons.MINIMAL.equals(current) ? 1 : 0;
+        new AlertDialog.Builder(this).setTitle("App icon").setSingleChoiceItems(choices, checked, (dialog, which) -> {
+            dialog.dismiss();
+            if (which == 3) { pickCustomIcon(); return; }
+            if (which == 2) {
+                int initial = shade >= 0 ? palette.colours[shade] : Color.TRANSPARENT;
+                startActivityForResult(ColourWheelActivity.picker(this, "App icon colour", initial, true), NAMED_ICON);
+            } else changeLauncher(which == 0 ? LauncherIcons.ORIGINAL : LauncherIcons.MINIMAL);
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void changeLauncher(String alias) {
+        try {
+            LauncherIcons.select(this, alias); refreshIcon();
+            notifyUser("App icon saved. Your launcher may take a moment to refresh.");
+        } catch (RuntimeException e) { notifyUser("The launcher could not change the app icon."); }
     }
 
     private void pickCustomIcon() {
@@ -341,8 +366,15 @@ public class SettingsActivity extends Activity {
             android.content.pm.ShortcutInfo shortcut = new android.content.pm.ShortcutInfo.Builder(this, "tweak-custom-icon")
                     .setShortLabel("Tweak").setLongLabel("Tweak custom icon")
                     .setIntent(launch).setIcon(android.graphics.drawable.Icon.createWithBitmap(icon)).build();
-            if (manager.isRequestPinShortcutSupported() && manager.requestPinShortcut(shortcut, null))
-                notifyUser("Confirm Add to home screen in your launcher. The original app drawer icon remains unchanged.");
+            for (android.content.pm.ShortcutInfo pinned : manager.getPinnedShortcuts()) {
+                if (shortcut.getId().equals(pinned.getId())) {
+                    boolean updated = manager.updateShortcuts(java.util.Collections.singletonList(shortcut));
+                    notifyUser(updated ? "Home-screen image updated." : "Your launcher could not update the shortcut.");
+                    return;
+                }
+            }
+            if (manager.requestPinShortcut(shortcut, null))
+                notifyUser("Confirm Add to home screen in your launcher.");
             else notifyUser("Your launcher rejected the shortcut request.");
         } catch (Exception | OutOfMemoryError e) {
             notifyUser("Could not use this image. Try a smaller JPG or PNG.");
@@ -378,7 +410,13 @@ public class SettingsActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (result != RESULT_OK || data == null) return;
+        if (request == NAMED_ICON) {
+            int colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
+            if (palette.indexOf(colour) >= 0) changeLauncher(LauncherIcons.named(colour));
+            return;
+        }
+        if (data.getData() == null) return;
         if (request == IMPORT_ICON) {
             pinCustomIcon(data.getData());
         } else if (request == EXPORT_READER) {

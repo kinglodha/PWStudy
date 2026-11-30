@@ -18,6 +18,8 @@ public final class AppAppearance {
     private static final String TEXT = "text_color";
     private static final String ACCENT = "accent_color";
     private static final String IMAGE = "background_uri";
+    private static final String HOME_FILL = "home_fill", USE_IMAGE = "use_background_image";
+    static final int DEFAULT_BACKGROUND = 0xFF05070C;
     public static final int DEFAULT_TEXT = Color.WHITE;
     public static final int DEFAULT_ACCENT = Color.rgb(35, 112, 210);
     public static int textColor(Context c) { return c.getSharedPreferences(PREFS,0).getInt(TEXT,DEFAULT_TEXT); }
@@ -25,12 +27,45 @@ public final class AppAppearance {
     public static String backgroundUri(Context c) { return c.getSharedPreferences(PREFS,0).getString(IMAGE,null); }
     public static void setTextColor(Context c,int color) { c.getSharedPreferences(PREFS,0).edit().putInt(TEXT,color).apply(); }
     public static void setAccentColor(Context c,int color) { c.getSharedPreferences(PREFS,0).edit().putInt(ACCENT,color).apply(); }
-    public static void setBackgroundUri(Context c,String uri) { c.getSharedPreferences(PREFS,0).edit().putString(IMAGE,uri).apply(); }
+    public static void setBackgroundUri(Context c,String uri) {
+        c.getSharedPreferences(PREFS,0).edit().putString(IMAGE,uri).putBoolean(USE_IMAGE,true).apply();
+    }
+    static boolean usesWallpaper(Context c) {
+        return backgroundUri(c) != null && c.getSharedPreferences(PREFS,0).getBoolean(USE_IMAGE,true);
+    }
+    static int homeBackground(Context c) { return c.getSharedPreferences(PREFS,0).getInt(HOME_FILL,DEFAULT_BACKGROUND); }
+    static void setHomeBackground(Context c,int colour) {
+        c.getSharedPreferences(PREFS,0).edit().putInt(HOME_FILL,colour).putBoolean(USE_IMAGE,false).apply();
+    }
+    static boolean hasTextColour(Context c) { return c.getSharedPreferences(PREFS,0).contains(TEXT); }
+    static void reset(Context c) { c.getSharedPreferences(PREFS,0).edit().clear().apply(); }
+
+    static int readableOn(int preferred, int background) {
+        if (AdvancedColours.contrastRatio(preferred, background) >= 4.5) return preferred;
+        int target = AdvancedColours.readableText(background);
+        float low = 0f, high = 1f;
+        for (int i = 0; i < 9; i++) {
+            float mid = (low + high) / 2f;
+            int candidate = androidx.core.graphics.ColorUtils.blendARGB(preferred, target, mid);
+            if (AdvancedColours.contrastRatio(candidate, background) >= 4.5) high = mid;
+            else low = mid;
+        }
+        return androidx.core.graphics.ColorUtils.blendARGB(preferred, target, high);
+    }
     public static void clearBackground(Context c) { c.getSharedPreferences(PREFS,0).edit().remove(IMAGE).apply(); }
 
     public static void apply(Activity activity, View root) {
-        root.setBackgroundColor(Color.rgb(5,7,12));
-        String saved = backgroundUri(activity);
+        applyBackground(activity, root, DEFAULT_BACKGROUND, true);
+        applyText(root, textColor(activity), accentColor(activity), DEFAULT_BACKGROUND);
+    }
+
+    static void applyHomeBackground(Activity activity, View root) {
+        applyBackground(activity, root, homeBackground(activity), usesWallpaper(activity));
+    }
+
+    private static void applyBackground(Activity activity, View root, int fill, boolean allowImage) {
+        root.setBackgroundColor(fill);
+        String saved = allowImage ? backgroundUri(activity) : null;
         if (saved != null) {
             try (java.io.InputStream in = activity.getContentResolver().openInputStream(Uri.parse(saved))) {
                 BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -49,17 +84,23 @@ public final class AppAppearance {
             } catch (Exception ignored) { clearBackground(activity); }
             catch (OutOfMemoryError ignored) { android.util.Log.w("TweakAppearance","Wallpaper too large; using default background"); }
         }
-        applyText(root, textColor(activity), accentColor(activity));
     }
 
-    private static void applyText(View view,int text,int accent) {
+    private static void applyText(View view, int text, int accent, int surface) {
+        if (view.getBackground() instanceof android.graphics.drawable.ColorDrawable) {
+            int fill = ((android.graphics.drawable.ColorDrawable) view.getBackground()).getColor();
+            surface = androidx.core.graphics.ColorUtils.compositeColors(fill, surface);
+        }
         if (view instanceof TextView) {
-            ((TextView)view).setTextColor(text);
-            if (view instanceof Button) ((Button)view).setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
+            ((TextView)view).setTextColor(readableOn(text, surface));
+            if (view instanceof Button) {
+                ((Button)view).setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
+                ((Button)view).setTextColor(readableOn(text, accent));
+            }
         }
         if (view instanceof ViewGroup) {
             ViewGroup group=(ViewGroup)view;
-            for(int i=0;i<group.getChildCount();i++) applyText(group.getChildAt(i),text,accent);
+            for(int i=0;i<group.getChildCount();i++) applyText(group.getChildAt(i), text, accent, surface);
         }
     }
 }

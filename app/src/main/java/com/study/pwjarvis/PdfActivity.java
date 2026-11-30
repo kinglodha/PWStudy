@@ -635,7 +635,7 @@ public class PdfActivity extends Activity {
                 .setView(input)
                 .setNegativeButton("Cancel", (dialog, which) ->
                         showNamedBookmarksFiltered(query))
-                .setPositiveButton("Validate backup", (dialog, which) -> {
+                .setPositiveButton("Validate backup", (dialog, validateButton) -> {
                     String json = input.getText().toString();
                     try {
                         if (json.length() > 200_000)
