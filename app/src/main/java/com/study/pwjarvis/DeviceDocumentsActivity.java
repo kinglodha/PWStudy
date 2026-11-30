@@ -249,10 +249,40 @@ public class DeviceDocumentsActivity extends Activity {
         });
         setContentView(root);
         String saved=getPreferences(MODE_PRIVATE).getString("tree",null);
-        if(saved!=null){rootFolder=DocumentFile.fromTreeUri(this,Uri.parse(saved));currentFolder=rootFolder;}
-        if(rootFolder==null||!rootFolder.canRead()){
+        if (saved != null) {
+            try {
+                Uri savedUri = Uri.parse(saved);
+                boolean hasGrant = false;
+                for (android.content.UriPermission grant :
+                        getContentResolver().getPersistedUriPermissions()) {
+                    if (grant.isReadPermission() && savedUri.equals(grant.getUri())) {
+                        hasGrant = true;
+                        break;
+                    }
+                }
+                if (hasGrant) {
+                    rootFolder = DocumentFile.fromTreeUri(this, savedUri);
+                    currentFolder = rootFolder;
+                } else {
+                    // A revoked grant must never be reused after process restart.
+                    getPreferences(MODE_PRIVATE).edit().remove("tree").apply();
+                }
+            } catch (RuntimeException invalidGrant) {
+                getPreferences(MODE_PRIVATE).edit().remove("tree").apply();
+                rootFolder = null;
+                currentFolder = null;
+            }
+        }
+        boolean readable = false;
+        try {
+            readable = rootFolder != null && rootFolder.canRead();
+        } catch (RuntimeException revoked) {
+            rootFolder = null;
+            currentFolder = null;
+        }
+        if (!readable) {
             location.setText("Tap Open PDF to select a PDF from Downloads or any accessible folder. Use PDF folder to browse a chosen folder.");
-        }else refresh();
+        } else refresh();
     }
 
     @Override protected void onResume(){
@@ -647,6 +677,7 @@ public class DeviceDocumentsActivity extends Activity {
                 currentFolder = selected;
                 if (persisted) getPreferences(MODE_PRIVATE).edit()
                         .putString("tree", uri.toString()).apply();
+                else getPreferences(MODE_PRIVATE).edit().remove("tree").apply();
                 refresh();
                 if (!persisted) Toast.makeText(this,
                         "Folder access is temporary; choose it again after reopening the app",
