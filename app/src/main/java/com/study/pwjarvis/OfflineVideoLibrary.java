@@ -271,13 +271,22 @@ final class OfflineVideoLibrary {
         if (id > 0L) {
             DownloadManager manager = (DownloadManager) activity.getSystemService(
                     Context.DOWNLOAD_SERVICE);
-            if (manager != null) {
-                try {
-                    manager.remove(id);
-                } catch (RuntimeException error) {
+            if (manager == null) {
+                toast(activity, "Android Downloads unavailable; nothing deleted");
+                return;
+            }
+            if (!isCompletedDownload(activity, file)) {
+                toast(activity, "Video status changed; nothing deleted");
+                return;
+            }
+            try {
+                if (manager.remove(id) != 1) {
                     toast(activity, "Android Downloads could not remove this video");
                     return;
                 }
+            } catch (RuntimeException error) {
+                toast(activity, "Android Downloads could not remove this video");
+                return;
             }
         }
         if (file.exists() && !file.delete()) {
@@ -348,7 +357,7 @@ final class OfflineVideoLibrary {
         String name = key.substring(DOWNLOAD_ID_PREFIX.length());
         new AlertDialog.Builder(activity)
                 .setTitle("Remove unfinished download?")
-                .setMessage(name + "\\n\\nAndroid will stop this transfer. "
+                .setMessage(name + "\n\nAndroid will stop this transfer. "
                         + "Only its app-owned incomplete copy will be removed.")
                 .setNegativeButton("Keep", null)
                 .setPositiveButton("Remove transfer", (dialog, which) ->
@@ -376,27 +385,56 @@ final class OfflineVideoLibrary {
             toast(activity, "Android Download Manager is unavailable");
             return;
         }
+        // Never infer an incomplete file from a missing DownloadManager record.
+        // The system can prune history after a completed download.
+        int status;
         try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int statusColumn = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
-                if (statusColumn < 0 || cursor.getInt(statusColumn)
-                        == DownloadManager.STATUS_SUCCESSFUL) {
-                    toast(activity, "Completed downloads must be deleted from the video library");
-                    return;
-                }
+            if (cursor == null || !cursor.moveToFirst()) {
+                toast(activity, "Transfer record unavailable; nothing deleted");
+                return;
             }
+            int statusColumn = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+            if (statusColumn < 0) {
+                toast(activity, "Download status unavailable; nothing deleted");
+                return;
+            }
+            status = cursor.getInt(statusColumn);
         } catch (RuntimeException error) {
             toast(activity, "Could not verify download state");
             return;
         }
-        try { manager.remove(id); }
-        catch (RuntimeException error) {
-            toast(activity, "Android could not stop this download");
+        if (status != DownloadManager.STATUS_PENDING
+                && status != DownloadManager.STATUS_RUNNING
+                && status != DownloadManager.STATUS_PAUSED
+                && status != DownloadManager.STATUS_FAILED) {
+            toast(activity, "Only unfinished transfers can be canceled");
             return;
         }
         File dir = directory(activity);
-        File file = dir == null ? null : new File(dir, name);
-        if (file != null && isOwnedVideo(activity, file) && !file.delete()) {
+        if (dir == null) {
+            toast(activity, "Storage unavailable; transfer was not canceled");
+            return;
+        }
+        File file = new File(dir, name);
+        try {
+            if (!dir.getCanonicalFile().equals(file.getCanonicalFile().getParentFile())) {
+                toast(activity, "Unsafe download destination");
+                return;
+            }
+        } catch (java.io.IOException error) {
+            toast(activity, "Cannot verify download destination");
+            return;
+        }
+        try {
+            if (manager.remove(id) != 1) {
+                toast(activity, "Transfer changed; no local file was removed");
+                return;
+            }
+        } catch (RuntimeException error) {
+            toast(activity, "Android could not stop this download");
+            return;
+        }
+        if (file.isFile() && !file.delete()) {
             toast(activity, "Transfer stopped, but incomplete file could not be removed");
             return;
         }
