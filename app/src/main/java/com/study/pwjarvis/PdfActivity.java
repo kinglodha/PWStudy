@@ -556,12 +556,13 @@ public class PdfActivity extends Activity {
                 matches.add(entry);
             }
         }
-        String[] labels = new String[matches.size() + 2];
+        String[] labels = new String[matches.size() + 3];
         labels[0] = "＋ Save current page " + (pageIndex + 1);
         labels[1] = "⌕ Search bookmarks" + (filter.isEmpty() ? "" : " · " + query);
+        labels[2] = "⇄ Backup / restore bookmarks";
         for (int i = 0; i < matches.size(); i++) {
             PdfBookmarks.Entry entry = matches.get(i);
-            labels[i + 2] = "Page " + (entry.page + 1) + " · " + entry.title;
+            labels[i + 3] = "Page " + (entry.page + 1) + " · " + entry.title;
         }
         new AlertDialog.Builder(this)
                 .setTitle("Named PDF bookmarks (" + matches.size() + " shown)")
@@ -585,11 +586,99 @@ public class PdfActivity extends Activity {
                                         showNamedBookmarksFiltered(searchBox.getText().toString()))
                                 .show();
                     } else {
-                        showNamedBookmarkActions(matches.get(selected - 2), query);
+                        if (selected == 2) showBookmarkBackupOptions(query);
+                        else showNamedBookmarkActions(matches.get(selected - 3), query);
                     }
                 })
                 .setNegativeButton("Close", null)
                 .show();
+    }
+
+    /** Share only bookmark metadata, never the private PDF bytes or access URI. */
+    private void showBookmarkBackupOptions(String query) {
+        if (documentId == null || renderer == null || isFinishing()) return;
+        new AlertDialog.Builder(this).setTitle("Bookmark backup")
+                .setItems(new String[]{"Share bookmark backup", "Restore from pasted JSON"},
+                        (dialog, choice) -> {
+                            if (choice == 0) {
+                                String backup = PdfBookmarks.exportJson(this, documentId);
+                                Intent send = new Intent(Intent.ACTION_SEND);
+                                send.setType("application/json");
+                                send.putExtra(Intent.EXTRA_SUBJECT, "TWEAK PDF bookmarks");
+                                send.putExtra(Intent.EXTRA_TEXT, backup);
+                                try {
+                                    startActivity(Intent.createChooser(send, "Share bookmark backup"));
+                                } catch (android.content.ActivityNotFoundException missing) {
+                                    Toast.makeText(this, "No sharing app available",
+                                            Toast.LENGTH_LONG).show();
+                                }
+                            } else {
+                                restoreNamedBookmarkBackup(query);
+                            }
+                        })
+                .setNegativeButton("Back", (dialog, which) ->
+                        showNamedBookmarksFiltered(query)).show();
+    }
+
+    /** Validate all records and pages before asking to replace existing notes. */
+    private void restoreNamedBookmarkBackup(String query) {
+        if (renderer == null || documentId == null || isFinishing()) return;
+        EditText input = new EditText(this);
+        input.setHint("Paste a TWEAK bookmark JSON backup");
+        input.setMinLines(4);
+        input.setMaxLines(10);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        new AlertDialog.Builder(this).setTitle("Restore named bookmarks")
+                .setMessage("This replaces named bookmarks for the open PDF only. "
+                        + "Your PDF pages and quick bookmarks are unchanged.")
+                .setView(input)
+                .setNegativeButton("Cancel", (dialog, which) ->
+                        showNamedBookmarksFiltered(query))
+                .setPositiveButton("Validate backup", (dialog, which) -> {
+                    String json = input.getText().toString();
+                    try {
+                        if (json.length() > 200_000)
+                            throw new org.json.JSONException("Backup exceeds 200 KB");
+                        org.json.JSONArray array = new org.json.JSONArray(json);
+                        if (array.length() > 500)
+                            throw new org.json.JSONException("Too many bookmarks");
+                        java.util.HashSet<Integer> pages = new java.util.HashSet<>();
+                        for (int i = 0; i < array.length(); i++) {
+                            org.json.JSONObject item = array.getJSONObject(i);
+                            int page = item.getInt("page");
+                            if (page < 0 || page >= renderer.getPageCount()
+                                    || !pages.add(page))
+                                throw new org.json.JSONException("Invalid or duplicate page at entry "
+                                        + (i + 1));
+                        }
+                        new AlertDialog.Builder(this)
+                                .setTitle("Replace named bookmarks?")
+                                .setMessage("Validated " + array.length()
+                                        + " bookmarks. Existing named bookmarks for this PDF "
+                                        + "will be replaced. This cannot be undone.")
+                                .setNegativeButton("Keep existing", (d, which) ->
+                                        showNamedBookmarksFiltered(query))
+                                .setPositiveButton("Restore", (d, which) -> {
+                                    boolean saved;
+                                    try {
+                                        saved = PdfBookmarks.importJson(this, documentId, json);
+                                    } catch (org.json.JSONException invalid) {
+                                        saved = false;
+                                    }
+                                    Toast.makeText(this, saved ? "Bookmarks restored"
+                                            : "Restore failed; check your backup",
+                                            Toast.LENGTH_LONG).show();
+                                    showNamedBookmarksFiltered("");
+                                }).show();
+                    } catch (org.json.JSONException invalid) {
+                        new AlertDialog.Builder(this).setTitle("Invalid bookmark backup")
+                                .setMessage(invalid.getMessage() == null
+                                        ? "Backup could not be parsed" : invalid.getMessage())
+                                .setPositiveButton("OK", (d, which) ->
+                                        restoreNamedBookmarkBackup(query)).show();
+                    }
+                }).show();
     }
 
     private void editNamedBookmark(int pageNumber, String existingTitle, String query) {
