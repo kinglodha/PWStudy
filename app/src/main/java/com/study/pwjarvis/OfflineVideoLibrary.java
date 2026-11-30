@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Environment;
+import android.database.Cursor;
+import android.content.SharedPreferences;
 import android.widget.Toast;
 
 import java.io.File;
@@ -25,6 +27,8 @@ import java.util.Locale;
  */
 final class OfflineVideoLibrary {
     private static final String FOLDER = "PWStudy";
+    private static final String DOWNLOAD_PREFS = "offline_video_downloads";
+    private static final String DOWNLOAD_ID_PREFIX = "download_id:";
     private static final String[] EXTENSIONS = {".mp4", ".m4v", ".webm", ".mkv", ".mov"};
 
     private OfflineVideoLibrary() { }
@@ -35,7 +39,8 @@ final class OfflineVideoLibrary {
             return;
         }
         String host = source.getHost();
-        if (host == null || host.isEmpty() || source.getEncodedAuthority().contains("@")) {
+        String authority = source.getEncodedAuthority();
+        if (host == null || host.isEmpty() || authority == null || authority.contains("@")) {
             toast(activity, "Invalid download URL");
             return;
         }
@@ -60,12 +65,16 @@ final class OfflineVideoLibrary {
             toast(activity, "Offline video storage is unavailable");
             return;
         }
-        File[] files = dir.listFiles(file -> file.isFile() && isVideo(file.getName()));
+        File[] files = dir.listFiles(file -> file.isFile() && isVideo(file.getName())
+                && isCompletedDownload(activity, file));
         if (files == null || files.length == 0) {
             new AlertDialog.Builder(activity)
                     .setTitle("Offline videos")
-                    .setMessage("No downloaded videos yet. Direct HTTPS video downloads will appear here.")
-                    .setPositiveButton("OK", null).show();
+                    .setMessage("No completed videos yet. In-progress downloads are hidden until Android confirms completion.\n\n"
+                            + downloadStatusSummary(activity))
+                    .setNeutralButton("Android Downloads", (dialog, which) -> openSystemDownloads(activity))
+                    .setNegativeButton("Close", null)
+                    .setPositiveButton("Refresh", (dialog, which) -> showSaved(activity)).show();
             return;
         }
         Arrays.sort(files, Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
@@ -81,7 +90,29 @@ final class OfflineVideoLibrary {
                     intent.setData(Uri.fromFile(files[which]));
                     activity.startActivity(intent);
                 })
+                .setNeutralButton("Download status", (dialog, which) -> showDownloadStatus(activity))
                 .setNegativeButton("Close", null).show();
+    }
+
+    /** Show live system download progress without treating partial files as playable. */
+    private static void showDownloadStatus(Activity activity) {
+        new AlertDialog.Builder(activity)
+                .setTitle("Offline lecture downloads")
+                .setMessage(downloadStatusSummary(activity))
+                .setNeutralButton("Android Downloads", (dialog, which) -> openSystemDownloads(activity))
+                .setNegativeButton("Close", null)
+                .setPositiveButton("Refresh", (dialog, which) -> showDownloadStatus(activity))
+                .show();
+    }
+
+    /** Delegate paused and failed transfers to Android's own download manager UI. */
+    private static void openSystemDownloads(Activity activity) {
+        try {
+            Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+            activity.startActivity(intent);
+        } catch (RuntimeException error) {
+            toast(activity, "Android Downloads is unavailable on this device");
+        }
     }
 
     private static void enqueue(Activity activity, Uri source, String name) {
@@ -94,7 +125,7 @@ final class OfflineVideoLibrary {
             toast(activity, "Cannot create offline video folder");
             return;
         }
-        String uniqueName = availableFilename(dir, name);
+        String uniqueName = availableFilename(activity, dir, name);
         try {
             DownloadManager manager =
                     (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
@@ -108,8 +139,10 @@ final class OfflineVideoLibrary {
             request.setAllowedOverRoaming(false);
             request.setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_MOVIES,
                     FOLDER + "/" + uniqueName);
-            manager.enqueue(request);
-            toast(activity, "Download queued. Check system Downloads for progress.");
+            long downloadId = manager.enqueue(request);
+            activity.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE).edit()
+                    .putLong(DOWNLOAD_ID_PREFIX + uniqueName, downloadId).apply();
+            toast(activity, "Download queued. The video appears after completion.");
         } catch (Exception error) {
             toast(activity, "Download could not start: " + error.getMessage());
         }
@@ -120,12 +153,127 @@ final class OfflineVideoLibrary {
         return root == null ? null : new File(root, FOLDER);
     }
 
-    private static String availableFilename(File directory, String name) {
+    /**
+     * DownloadManager may create a destination before transfer completes.
+     * Never expose a partially downloaded lecture as a playable video.
+     * Legacy PWStudy files have no download ID and remain visible.
+     */
+    private static boolean isCompletedDownload(Context context, File file) {
+        SharedPreferences prefs = context.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE);
+        String key = DOWNLOAD_ID_PREFIX + file.getName();
+        if (!prefs.contains(key)) return file.length() > 0L;
+        long id = prefs.getLong(key, -1L);
+        if (id <= 0L) return false;
+        DownloadManager manager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+        if (manager == null) return false;
+        try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
+            if (cursor == null || !cursor.moveToFirst()) return false;
+            int column = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+            if (column < 0) return false;
+            return cursor.getInt(column) == DownloadManager.STATUS_SUCCESSFUL
+                    && file.length() > 0L;
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
+    /**
+     * Provide actionable DownloadManager status without exposing incomplete files
+     * to the video player. Querying a missing ID is safe after the system prunes
+     * its history; it is reported as unavailable instead of as a successful file.
+     */
+    private static String downloadStatusSummary(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE);
+        DownloadManager manager =
+                (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+        int queued = 0, running = 0, paused = 0, failed = 0, unavailable = 0;
+        int completed = 0;
+        StringBuilder details = new StringBuilder();
+        int detailsShown = 0;
+        for (String key : prefs.getAll().keySet()) {
+            if (!key.startsWith(DOWNLOAD_ID_PREFIX)) continue;
+            long id;
+            try {
+                id = prefs.getLong(key, -1L);
+            } catch (ClassCastException error) {
+                unavailable++;
+                continue;
+            }
+            if (id <= 0L || manager == null) {
+                unavailable++;
+                continue;
+            }
+            try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
+                if (cursor == null || !cursor.moveToFirst()) {
+                    unavailable++;
+                    continue;
+                }
+                int column = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                if (column < 0) {
+                    unavailable++;
+                    continue;
+                }
+                int status = cursor.getInt(column);
+                switch (status) {
+                    case DownloadManager.STATUS_PENDING: queued++; break;
+                    case DownloadManager.STATUS_RUNNING: running++; break;
+                    case DownloadManager.STATUS_PAUSED: paused++; break;
+                    case DownloadManager.STATUS_FAILED: failed++; break;
+                    case DownloadManager.STATUS_SUCCESSFUL: completed++; break;
+                    default: unavailable++;
+                }
+                // Bound the dialog for large lecture libraries; unknown totals are -1.
+                if (detailsShown < 8 && status != DownloadManager.STATUS_SUCCESSFUL) {
+                    String name = key.substring(DOWNLOAD_ID_PREFIX.length());
+                    int receivedColumn = cursor.getColumnIndex(
+                            DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR);
+                    int totalColumn = cursor.getColumnIndex(
+                            DownloadManager.COLUMN_TOTAL_SIZE_BYTES);
+                    long received = receivedColumn < 0 ? 0L : cursor.getLong(receivedColumn);
+                    long total = totalColumn < 0 ? -1L : cursor.getLong(totalColumn);
+                    details.append("\n").append(name).append(": ")
+                            .append(downloadStateLabel(status));
+                    if (total > 0L && received >= 0L) {
+                        long percent = Math.min(100L, (long) (100.0 * received / total));
+                        details.append(" (").append(percent).append("%)");
+                    } else if (received > 0L) {
+                        details.append(" (").append(received / 1048576L).append(" MB received)");
+                    }
+                    detailsShown++;
+                }
+            } catch (RuntimeException error) {
+                unavailable++;
+            }
+        }
+        if (queued + running + paused + failed + unavailable == 0)
+            return completed > 0 ? completed + " completed download(s); no active transfers."
+                    : "No pending downloads are recorded.";
+        return "Download status: " + completed + " complete, " + queued + " queued, "
+                + running + " downloading, " + paused + " paused, " + failed
+                + " failed, " + unavailable + " unavailable."
+                + details + (queued + running + paused + failed > detailsShown
+                        ? "\nMore transfers are available in Android Downloads." : "")
+                + "\nOpen Android Downloads to inspect or retry.";
+    }
+
+    private static String downloadStateLabel(int status) {
+        switch (status) {
+            case DownloadManager.STATUS_PENDING: return "queued";
+            case DownloadManager.STATUS_RUNNING: return "downloading";
+            case DownloadManager.STATUS_PAUSED: return "paused";
+            case DownloadManager.STATUS_FAILED: return "failed";
+            default: return "unavailable";
+        }
+    }
+
+    private static String availableFilename(Context context, File directory, String name) {
         int dot = name.lastIndexOf('.');
         String stem = name.substring(0, dot);
         String ext = name.substring(dot);
         String candidate = name;
-        for (int number = 2; new File(directory, candidate).exists(); number++) {
+        SharedPreferences prefs = context.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE);
+        for (int number = 2; new File(directory, candidate).exists()
+                || prefs.contains(DOWNLOAD_ID_PREFIX + candidate); number++) {
             candidate = stem + " (" + number + ")" + ext;
         }
         return candidate;

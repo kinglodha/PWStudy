@@ -72,6 +72,10 @@ public class PdfActivity extends Activity {
     private float offsetX = 0f;
     private float offsetY = 0f;
     private boolean matrixReady = false;
+    private boolean restoreViewport;
+    private float restoreCenterX = 0.5f;
+    private float restoreCenterY = 0.5f;
+    private float restoreZoom = 1f;
     private int activePointerId = MotionEvent.INVALID_POINTER_ID;
     private float lastTouchX;
     private float lastTouchY;
@@ -89,6 +93,16 @@ public class PdfActivity extends Activity {
         savedFitSetting = PdfReaderSettings.fitWidth(this);
         fitWidth = savedFitSetting;
         themeMode = PdfReaderSettings.theme(this);
+        if (state != null && state.containsKey("pdf_viewport_zoom")) {
+            rotation = state.getInt("pdf_rotation", 0);
+            fitWidth = state.getBoolean("pdf_fit_width", fitWidth);
+            restoreZoom = state.getFloat("pdf_viewport_zoom", 1f);
+            restoreCenterX = state.getFloat("pdf_center_x", 0.5f);
+            restoreCenterY = state.getFloat("pdf_center_y", 0.5f);
+            restoreViewport = !Float.isNaN(restoreZoom) && !Float.isInfinite(restoreZoom)
+                    && !Float.isNaN(restoreCenterX) && !Float.isInfinite(restoreCenterX)
+                    && !Float.isNaN(restoreCenterY) && !Float.isInfinite(restoreCenterY);
+        }
         minimalReader=getPreferences(MODE_PRIVATE).getBoolean("minimal_reader",true);
         updateScreenAwake();
         FrameLayout root = new FrameLayout(this);
@@ -502,7 +516,7 @@ public class PdfActivity extends Activity {
     }
     private void quickActions(){
         if(renderer==null)return;
-        String[] actions={"Home","Back to PDF list","First page","Last page","Fit page","Fit width","Bookmark current page","Offline OCR","PDF study tools","Customize controls","Reader settings","Go to page","Rotate page","Fullscreen","Reading theme",minimalReader?"Show classic toolbar":"Use minimal reader"};
+        String[] actions={"Home","Back to PDF list","First page","Last page","Fit page","Fit width","Bookmark current page","Offline OCR","PDF study tools","Customize controls","Reader settings","Go to page","Rotate page","Fullscreen","Reading theme",minimalReader?"Show classic toolbar":"Use minimal reader","Named bookmarks"};
         new AlertDialog.Builder(this).setTitle("Reader actions").setItems(actions,(d,n)->{
             switch(n){
                 case 0:goHome();break;
@@ -521,8 +535,55 @@ public class PdfActivity extends Activity {
                 case 13:toggleFullscreen();break;
                 case 14:showThemeChoices();break;
                 case 15:minimalReader=!minimalReader;getPreferences(MODE_PRIVATE).edit().putBoolean("minimal_reader",minimalReader).apply();pageLabel.setOnClickListener(null);rebuildToolbars();break;
+                case 16:showNamedBookmarks();break;
             }
         }).setNegativeButton("Close",null).show();
+    }
+
+    /** Named bookmarks are separate from legacy quick-toggle bookmarks. */
+    private void showNamedBookmarks() {
+        if (renderer == null || documentId == null) return;
+        List<PdfBookmarks.Entry> entries = PdfBookmarks.list(this, documentId);
+        String[] labels = new String[entries.size() + 1];
+        labels[0] = "＋ Save current page " + (pageIndex + 1);
+        for (int i = 0; i < entries.size(); i++) {
+            PdfBookmarks.Entry entry = entries.get(i);
+            labels[i + 1] = "Page " + (entry.page + 1) + " · " + entry.title;
+        }
+        new AlertDialog.Builder(this).setTitle("Named PDF bookmarks")
+                .setItems(labels, (dialog, selected) -> {
+                    if (selected == 0) {
+                        EditText title = new EditText(this);
+                        title.setSingleLine(true);
+                        title.setHint("Bookmark title");
+                        title.setText("Page " + (pageIndex + 1));
+                        new AlertDialog.Builder(this).setTitle("Save page " + (pageIndex + 1))
+                                .setView(title).setNegativeButton("Cancel", null)
+                                .setPositiveButton("Save", (d, which) -> {
+                                    boolean saved = PdfBookmarks.save(this, documentId,
+                                            pageIndex, title.getText().toString());
+                                    Toast.makeText(this, saved ? "Bookmark saved" :
+                                            "Bookmark limit reached", Toast.LENGTH_SHORT).show();
+                                }).show();
+                    } else {
+                        PdfBookmarks.Entry entry = entries.get(selected - 1);
+                        new AlertDialog.Builder(this).setTitle(entry.title)
+                                .setItems(new String[]{"Go to page", "Delete bookmark"},
+                                        (d, action) -> {
+                                            if (action == 0) {
+                                                if (entry.page < renderer.getPageCount())
+                                                    showPage(entry.page);
+                                                else Toast.makeText(this,
+                                                        "Bookmark page is outside this PDF",
+                                                        Toast.LENGTH_LONG).show();
+                                            } else {
+                                                PdfBookmarks.remove(this, documentId, entry.page);
+                                                Toast.makeText(this, "Bookmark removed",
+                                                        Toast.LENGTH_SHORT).show();
+                                            }
+                                        }).show();
+                    }
+                }).setNegativeButton("Close", null).show();
     }
 
     /** Open offline document tools without changing the existing PDF reader state. */
@@ -610,8 +671,13 @@ public class PdfActivity extends Activity {
         float centerY = preserveCenter ? (oldHeight / 2f - offsetY) / imageScale : drawableHeight / 2f;
         baseScale = Math.min(viewWidth / (float) drawableWidth, viewHeight / (float) drawableHeight);
         if (fitWidth) zoom = viewWidth / (float) drawableWidth / baseScale;
+        else if (restoreViewport) zoom = Math.max(0.5f, Math.min(4f, restoreZoom));
         imageScale = baseScale * zoom;
-        if (preserveCenter) {
+        if (restoreViewport) {
+            offsetX = viewWidth / 2f - restoreCenterX * drawableWidth * imageScale;
+            offsetY = viewHeight / 2f - restoreCenterY * drawableHeight * imageScale;
+            restoreViewport = false;
+        } else if (preserveCenter) {
             offsetX = viewWidth / 2f - centerX * imageScale;
             offsetY = viewHeight / 2f - centerY * imageScale;
         } else {
@@ -759,14 +825,24 @@ public class PdfActivity extends Activity {
         PdfReadingProgress.record(this, documentId, pageIndex, renderer.getPageCount());
     }
 
+    /**
+     * Render a PDF page without sacrificing the currently visible page when a
+     * provider fails, the bitmap is too large, or the device is low on memory.
+     * A smaller bitmap is retried on allocation failure instead of crashing.
+     */
     private void renderPage() {
         if (renderer == null) return;
+        Bitmap next = null;
+        PdfRenderer.Page opened = null;
         try {
-            if (page != null) page.close();
-            page = renderer.openPage(pageIndex);
-            // Bound bitmap allocation for oversized scans and unusually long
-            // pages. The previous unbounded render could crash on large PDFs.
-            float aspect = page.getHeight() / (float) Math.max(1, page.getWidth());
+            if (page != null) {
+                page.close();
+                page = null;
+            }
+            opened = renderer.openPage(pageIndex);
+            float aspect = opened.getHeight() / (float) Math.max(1, opened.getWidth());
+            if (Float.isNaN(aspect) || Float.isInfinite(aspect) || aspect <= 0f)
+                throw new IllegalArgumentException("Invalid PDF page dimensions");
             int desiredWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels * 2);
             int width = Math.max(1, Math.min(3072, Math.min(desiredWidth,
                     (int) Math.sqrt(6000000f / Math.max(.01f, aspect)))));
@@ -775,33 +851,80 @@ public class PdfActivity extends Activity {
                 width = Math.max(1, Math.round(width * (4096f / height)));
                 height = 4096;
             }
-            Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            bitmap.eraseColor(Color.WHITE);
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-            if (rotation != 0) {
-                Matrix matrix = new Matrix();
-                matrix.postRotate(rotation);
-                Bitmap rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
-                if (rotated != bitmap) bitmap.recycle();
-                bitmap = rotated;
+
+            // Retry with smaller allocations on devices with limited heap.
+            // Do not recycle the currently displayed bitmap until replacement
+            // succeeds; an unsuccessful render must leave the reader usable.
+            OutOfMemoryError memoryFailure = null;
+            for (int attempt = 0; attempt < 3 && next == null; attempt++) {
+                Bitmap candidate = null;
+                try {
+                    candidate = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                    candidate.eraseColor(Color.WHITE);
+                    opened.render(candidate, null, null,
+                            PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                    if (rotation != 0) {
+                        Matrix turn = new Matrix();
+                        turn.postRotate(rotation);
+                        Bitmap rotated = Bitmap.createBitmap(candidate, 0, 0,
+                                candidate.getWidth(), candidate.getHeight(), turn, true);
+                        if (rotated != candidate) {
+                            candidate.recycle();
+                            candidate = rotated;
+                        }
+                    }
+                    next = candidate;
+                } catch (OutOfMemoryError error) {
+                    memoryFailure = error;
+                    if (candidate != null && !candidate.isRecycled()) candidate.recycle();
+                    width = Math.max(1, width / 2);
+                    height = Math.max(1, height / 2);
+                } catch (RuntimeException error) {
+                    if (candidate != null && !candidate.isRecycled()) candidate.recycle();
+                    throw error;
+                }
             }
-            image.setImageBitmap(bitmap);
+            if (next == null) {
+                throw new IllegalStateException("Insufficient memory for page", memoryFailure);
+            }
+
             Bitmap previous = renderedBitmap;
-            renderedBitmap = bitmap;
-            if (previous != null && previous != bitmap && !previous.isRecycled())
+            image.setImageBitmap(next);
+            renderedBitmap = next;
+            next = null;
+            if (previous != null && previous != renderedBitmap && !previous.isRecycled())
                 previous.recycle();
             zoom = 1f;
             matrixReady = false;
             updateImageMatrix(0, 0);
             if (pageSeek != null) pageSeek.setProgress(pageIndex);
             updatePageLabel();
-        } catch (Exception e) {
-            Toast.makeText(this, "Page render failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        } catch (RuntimeException | OutOfMemoryError error) {
+            android.util.Log.w("TweakPdf", "Page rendering failed", error);
+            Toast.makeText(this, "Page render failed. Try another page or a smaller PDF.",
+                    Toast.LENGTH_LONG).show();
+        } finally {
+            if (next != null && !next.isRecycled()) next.recycle();
+            if (opened != null) {
+                try { opened.close(); } catch (RuntimeException ignored) {}
+            }
+            page = null;
         }
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putInt("page", pageIndex);
+        out.putInt("pdf_rotation", rotation);
+        out.putBoolean("pdf_fit_width", fitWidth);
+        out.putFloat("pdf_viewport_zoom", zoom);
+        if (matrixReady && image != null && image.getDrawable() != null && imageScale > 0f) {
+            float width = image.getDrawable().getIntrinsicWidth() * imageScale;
+            float height = image.getDrawable().getIntrinsicHeight() * imageScale;
+            out.putFloat("pdf_center_x", Math.max(0f, Math.min(1f,
+                    (image.getWidth() / 2f - offsetX) / Math.max(1f, width))));
+            out.putFloat("pdf_center_y", Math.max(0f, Math.min(1f,
+                    (image.getHeight() / 2f - offsetY) / Math.max(1f, height))));
+        }
         super.onSaveInstanceState(out);
     }
 

@@ -37,6 +37,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.Locale;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 public class TelegramViewerActivity extends Activity {
     private static final int BG = Color.rgb(5, 7, 12);
@@ -59,12 +64,13 @@ public class TelegramViewerActivity extends Activity {
             new StudyChannel("Yakeen 2.0 Alpha", "https://t.me/yakeen_2_aplha_2027", "BATCH"),
             new StudyChannel("Yakeen NEET", "https://t.me/YakeenNeet_3", "BATCH"),
             new StudyChannel("PHYSICS", "https://t.me/+1Us9I5v80jNjNDQ1", "PHYSICS"),
+            new StudyChannel("SALEEM SIR PHYSICS PW", "https://t.me/saleem_sir_phy_pw", "PHYSICS"),
             new StudyChannel("SALEEM SIR PHYSICS", "https://t.me/Saleem_Sir_physics_NEET", "PHYSICS"),
             new StudyChannel("PHYSICAL CHEMISTRY", "https://t.me/+jPzDsZLxVUZmMGVl", "CHEMISTRY"),
             new StudyChannel("INORGANIC CHEMISTRY", "https://t.me/+lVhOzKTDSs84MGJl", "CHEMISTRY"),
+            new StudyChannel("ORGANIC CHEMISTRY", "https://t.me/+zrVWpo5mY5FmNDU1", "CHEMISTRY"),
             new StudyChannel("BOTANY", "https://t.me/+_MYNwUQF1n43YjRl", "BIOLOGY"),
-            new StudyChannel("ZOOLOGY", "https://t.me/+aLgCob6m9bhlYjU1", "BIOLOGY"),
-            new StudyChannel("ORGANIC CHEMISTRY", "https://t.me/+zrVWpo5mY5FmNDU1", "CHEMISTRY")
+            new StudyChannel("ZOOLOGY", "https://t.me/+aLgCob6m9bhlYjU1", "BIOLOGY")
     };
 
     private WebView web;
@@ -76,8 +82,38 @@ public class TelegramViewerActivity extends Activity {
     private boolean manualLandscape;
     private int orientationBeforeFullscreen = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private LinearLayout header;
-    private FrameLayout webContainer;
+    private LinearLayout webContainer;
+    private TextView channelNotice;
+    private long channelNavigationSerial;
+    private String channelListMessage() {
+        return "Choose one of your " + channels.length + " study channels.";
+    }
     private Button studyBackOverlay;
+    private FrameLayout telegramContent;
+    private StudyChannel selectedChannel;
+    private Button retryVideo;
+    private boolean amoled;
+    private int stalledChecks;
+    private double lastVideoTime = -1;
+    private final android.os.Handler monitor = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable videoMonitor = new Runnable() {
+        @Override public void run() {
+            WebView current = web;
+            if (current == null || selectedChannel == null) return;
+            current.evaluateJavascript("(function(){var v=document.querySelector('video');return v&&!v.ended&&(!v.paused||v.error)?[v.currentTime,v.readyState,!!v.error]:null;})()", result -> {
+                if (current != web || selectedChannel == null) return;
+                try {
+                    org.json.JSONArray data = new org.json.JSONArray(result);
+                    double time = data.getDouble(0);
+                    boolean stalled = data.getBoolean(2) || (data.getInt(1) < 3 && Math.abs(time-lastVideoTime)<0.1);
+                    stalledChecks = stalled ? stalledChecks + 1 : 0;
+                    lastVideoTime = time;
+                    retryVideo.setVisibility(stalledChecks >= 4 || data.getBoolean(2) ? View.VISIBLE : View.GONE);
+                } catch (Exception ignored) { stalledChecks=0; lastVideoTime=-1; retryVideo.setVisibility(View.GONE); }
+            });
+            monitor.postDelayed(this, 4000);
+        }
+    };
     private TextView status;
     private LinearLayout channelPanel;
     private ScrollView channelScroll;
@@ -96,7 +132,8 @@ public class TelegramViewerActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         // Keep channel view edge-to-edge inside the app. Pad only the list.
-        root.setBackgroundColor(BG);
+        amoled = getSharedPreferences("telegram_controls", MODE_PRIVATE).getBoolean("amoled", true);
+        root.setBackgroundColor(amoled ? Color.BLACK : BG);
         pageRoot = root;
 
         header = new LinearLayout(this);
@@ -117,7 +154,7 @@ public class TelegramViewerActivity extends Activity {
         root.addView(header);
 
         status = new TextView(this);
-        status.setText("Choose one of your nine study channels.");
+        status.setText(channelListMessage());
         status.setTextColor(0xFFADB8C8);
         status.setTextSize(12);
         status.setPadding(dp(15), dp(4), dp(15), dp(8));
@@ -131,13 +168,120 @@ public class TelegramViewerActivity extends Activity {
         channelScroll.addView(channelPanel);
         root.addView(channelScroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        webContainer = new FrameLayout(this);
+        webContainer = new LinearLayout(this);
+        webContainer.setOrientation(LinearLayout.VERTICAL);
         webContainer.setVisibility(View.GONE);
+        channelNotice = new TextView(this);
+        channelNotice.setTextColor(Color.WHITE);
+        channelNotice.setPadding(dp(12), dp(6), dp(12), dp(6));
+        channelNotice.setVisibility(View.GONE);
+        webContainer.addView(channelNotice, new LinearLayout.LayoutParams(-1, -2));
+        telegramContent = new FrameLayout(this);
+        // Preserve the existing in-app back protection, but cover only the
+        // leading arrow area instead of the wider Telegram search field.
+        Button arrowGuard = new Button(this);
+        studyBackOverlay = arrowGuard;
+        arrowGuard.setText("‹");
+        arrowGuard.setTextSize(25);
+        arrowGuard.setAllCaps(false);
+        arrowGuard.setMinWidth(0);
+        arrowGuard.setMinHeight(0);
+        arrowGuard.setMinimumWidth(0);
+        arrowGuard.setMinimumHeight(0);
+        arrowGuard.setStateListAnimator(null);
+        arrowGuard.setContentDescription("Return to study channels");
+        arrowGuard.setPadding(0, 0, 0, 0);
+        arrowGuard.setOnClickListener(v -> showChannelList());
+        telegramContent.addView(arrowGuard, new FrameLayout.LayoutParams(dp(48), dp(56),
+                Gravity.TOP | Gravity.START));
+        webContainer.addView(telegramContent, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        // Reserve a small bottom control row so rotation never covers search,
+        // messages, or Telegram's own compose and video controls.
+        FrameLayout rotationFooter = new FrameLayout(this);
+        landscapeButton = new Button(this);
+        landscapeButton.setText("⟳");
+        landscapeButton.setAllCaps(false);
+        landscapeButton.setTextSize(26);
+        landscapeButton.setGravity(Gravity.CENTER);
+        landscapeButton.setPadding(0, 0, 0, 0);
+        landscapeButton.setMinWidth(0);
+        landscapeButton.setMinimumWidth(0);
+        landscapeButton.setMinHeight(0);
+        landscapeButton.setMinimumHeight(0);
+        landscapeButton.setStateListAnimator(null);
+        landscapeButton.setContentDescription("Rotate to landscape");
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            landscapeButton.setTooltipText("Rotate to landscape");
+        }
+        landscapeButton.setOnClickListener(v -> toggleTelegramLandscape());
+        boolean right = getSharedPreferences("telegram_controls", MODE_PRIVATE)
+                .getInt("rotation_position", 0) == 1;
+        FrameLayout.LayoutParams rotationParams = new FrameLayout.LayoutParams(
+                dp(48), dp(48), Gravity.BOTTOM | (right ? Gravity.RIGHT : Gravity.LEFT));
+        rotationParams.leftMargin = right ? 0 : dp(8);
+        rotationParams.rightMargin = right ? dp(8) : 0;
+        rotationFooter.addView(landscapeButton, rotationParams);
+        retryVideo = new Button(this);
+        retryVideo.setText("Retry video");
+        retryVideo.setAllCaps(false);
+        retryVideo.setVisibility(View.GONE);
+        retryVideo.setOnClickListener(v -> retryStalledVideo());
+        rotationFooter.addView(retryVideo, new FrameLayout.LayoutParams(-2, dp(48), Gravity.CENTER));
+        webContainer.addView(rotationFooter, new LinearLayout.LayoutParams(-1, dp(48)));
+        root.addView(webContainer, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        FrameLayout outer = new FrameLayout(this);
+        outer.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        fullscreenLayer = new FrameLayout(this);
+        fullscreenLayer.setBackgroundColor(Color.BLACK);
+        fullscreenLayer.setVisibility(View.GONE);
+        outer.addView(fullscreenLayer, new FrameLayout.LayoutParams(-1, -1));
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return insets;
+        });
+        setContentView(outer);
+        updateVideoSystemUi();
+        ViewCompat.requestApplyInsets(root);
+        AppAppearance.apply(this, root);
+        if (amoled) {
+            root.setBackgroundColor(Color.BLACK);
+            webContainer.setBackgroundColor(Color.BLACK);
+            telegramContent.setBackgroundColor(Color.BLACK);
+        }
+        transparentIcon(landscapeButton, false);
+        transparentIcon(studyBackOverlay, true);
+        buildChannelList();
+    }
+
+    private void transparentIcon(Button button, boolean back) {
+        button.setBackgroundTintList(null);
+        android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+        mask.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        mask.setColor(Color.WHITE);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33FFFFFF),
+                new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), mask));
+        button.setTextColor(Color.WHITE);
+        button.setShadowLayer(dp(2), 0, 0, Color.BLACK);
+        button.setElevation(0);
+        button.setTranslationZ(back ? dp(1) : 0);
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void createChannelWebView() {
         web = new WebView(this);
-        web.setBackgroundColor(BG);
+        web.setBackgroundColor(amoled ? Color.BLACK : BG);
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
@@ -203,6 +347,7 @@ public class TelegramViewerActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 super.onPageStarted(view, url, icon);
+                if (view != web || selectedChannel == null) return;
                 pageFailed = false;
                 status.setText("Opening selected study channel…");
             }
@@ -211,9 +356,9 @@ public class TelegramViewerActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request,
                                         WebResourceError error) {
                 super.onReceivedError(view, request, error);
-                if (request.isForMainFrame()) {
+                if (view == web && selectedChannel != null && request.isForMainFrame()) {
                     pageFailed = true;
-                    status.setText("Telegram could not load. Check internet and Android WebView.");
+                    showChannelError("Telegram could not load. Check internet and Android WebView.");
                 }
             }
 
@@ -221,9 +366,9 @@ public class TelegramViewerActivity extends Activity {
             public void onReceivedHttpError(WebView view, WebResourceRequest request,
                                             WebResourceResponse response) {
                 super.onReceivedHttpError(view, request, response);
-                if (request.isForMainFrame() && response.getStatusCode() >= 400) {
+                if (view == web && selectedChannel != null && request.isForMainFrame() && response.getStatusCode() >= 400) {
                     pageFailed = true;
-                    status.setText("Telegram returned HTTP " + response.getStatusCode()
+                    showChannelError("Telegram returned HTTP " + response.getStatusCode()
                             + ". The page may be unavailable.");
                 }
             }
@@ -231,56 +376,52 @@ public class TelegramViewerActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (view != web || selectedChannel == null) return;
                 CookieManager.getInstance().flush();
+                applyTelegramAmoled(view);
                 if (!pageFailed) {
-                    status.setText("Use Back to return to your nine study channels. "
+                    status.setText("Use Back to return to your " + channels.length + " study channels. "
                             + "Telegram may request sign-in if this device has no saved session.");
+                    if (channelNotice != null) channelNotice.setVisibility(View.GONE);
                 }
             }
         });
-        webContainer.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        telegramContent.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+    }
 
-        // Telegram Web is a single-page application. Its own top-left back
-        // arrow can open the unrestricted Telegram inbox instead of PWStudy.
-        // Cover that control with a native button owned by PWStudy.
-        studyBackOverlay = new Button(this);
-        studyBackOverlay.setText("← Channels");
-        studyBackOverlay.setAllCaps(false);
-        studyBackOverlay.setTextSize(13);
-        studyBackOverlay.setTextColor(Color.WHITE);
-        studyBackOverlay.setPadding(0, 0, 0, 0);
-        studyBackOverlay.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(PANEL));
-        studyBackOverlay.setOnClickListener(v -> showChannelList());
-        FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(
-                dp(106), dp(64), Gravity.TOP | Gravity.START);
-        webContainer.addView(studyBackOverlay, overlayParams);
-        // A native orientation control also works when Telegram does not expose
-        // an HTML5 fullscreen button (for example on some embedded players).
-        landscapeButton = new Button(this);
-        landscapeButton.setText("⛶ Landscape");
-        landscapeButton.setAllCaps(false);
-        landscapeButton.setTextSize(12);
-        landscapeButton.setTextColor(Color.WHITE);
-        landscapeButton.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(PANEL));
-        landscapeButton.setOnClickListener(v -> toggleTelegramLandscape());
-        FrameLayout.LayoutParams rotateParams = new FrameLayout.LayoutParams(
-                dp(120), dp(52), Gravity.TOP | Gravity.END);
-        rotateParams.topMargin = dp(6);
-        rotateParams.rightMargin = dp(6);
-        webContainer.addView(landscapeButton, rotateParams);
-        root.addView(webContainer, new LinearLayout.LayoutParams(-1, 0, 1));
+    private void disposeChannelWebView() {
+        monitor.removeCallbacks(videoMonitor);
+        stalledChecks = 0;
+        lastVideoTime = -1;
+        if (retryVideo != null) retryVideo.setVisibility(View.GONE);
+        if (web == null) return;
+        WebView old = web;
+        web = null;
+        old.stopLoading();
+        old.onPause();
+        old.clearHistory();
+        telegramContent.removeView(old);
+        old.destroy();
+    }
 
-        FrameLayout outer = new FrameLayout(this);
-        outer.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        fullscreenLayer = new FrameLayout(this);
-        fullscreenLayer.setBackgroundColor(Color.BLACK);
-        fullscreenLayer.setVisibility(View.GONE);
-        outer.addView(fullscreenLayer, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(outer);
-        AppAppearance.apply(this, root);
-        buildChannelList();
+    private void applyTelegramAmoled(WebView current) {
+        if (!amoled) return;
+        current.evaluateJavascript("(function(){if(document.getElementById('tweak-amoled'))return;"
+                + "var s=document.createElement('style');s.id='tweak-amoled';"
+                + "s.textContent='html,body{color-scheme:dark;background:#000!important}"
+                + ":root{--surface-color:#000;--background-color:#000;--chat-background:#000}"
+                + ".chat-background,.bubbles,.sidebar-left,.sidebar-right,.chat-input,.chat-topbar{background-color:#000!important}';"
+                + "(document.head||document.documentElement).appendChild(s);})()", null);
+    }
+
+    private void retryStalledVideo() {
+        if (web == null) return;
+        web.evaluateJavascript("(function(){var v=document.querySelector('video');"
+                + "if(!v)return false;var t=v.currentTime;"
+                + "if(v.error){v.addEventListener('loadedmetadata',function(){try{v.currentTime=t;v.play().catch(function(){});}catch(e){}},{once:true});v.load();}"
+                + "else{v.play().catch(function(){});}return true;})()", result -> {
+            if ("false".equals(result)) Toast.makeText(this, "Reopen this lecture to retry loading.", Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void buildChannelList() {
@@ -311,13 +452,31 @@ public class TelegramViewerActivity extends Activity {
         }
     }
 
+    private void showChannelError(String message) {
+        status.setText(message);
+        if (channelNotice != null && webContainer.getVisibility() == View.VISIBLE) {
+            channelNotice.setText(message);
+            channelNotice.setVisibility(View.VISIBLE);
+        }
+    }
+
     private void showWebPage(String url, String message) {
         channelScroll.setVisibility(View.GONE);
         header.setVisibility(View.GONE);
         status.setVisibility(View.GONE);
         webContainer.setVisibility(View.VISIBLE);
         status.setText(message);
-        web.loadUrl(url);
+        pageFailed = false;
+        channelNotice.setVisibility(View.GONE);
+        disposeChannelWebView();
+        createChannelWebView();
+        // Force a new document, not only a hash change in the existing SPA.
+        // Cookies and origin-scoped WebView storage remain intact.
+        String destination = url.startsWith(TELEGRAM_WEB + "#")
+                ? TELEGRAM_WEB + "?tweak_channel=" + (++channelNavigationSerial)
+                    + url.substring(TELEGRAM_WEB.length()) : url;
+        web.loadUrl(destination);
+        monitor.postDelayed(videoMonitor, 4000);
     }
 
     private void openChannel(StudyChannel channel) {
@@ -326,27 +485,43 @@ public class TelegramViewerActivity extends Activity {
             status.setText("This channel link is not supported.");
             return;
         }
+        selectedChannel = channel;
         showWebPage(link, "Opening " + channel.name
                 + ". Sign in only if Telegram requests it.");
+    }
+
+    private void updateRotationIcon() {
+        if (landscapeButton == null) return;
+        landscapeButton.setText(manualLandscape ? "⟲" : "⟳");
+        String action = manualLandscape ? "Rotate to portrait" : "Rotate to landscape";
+        landscapeButton.setContentDescription(action);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            landscapeButton.setTooltipText(action);
+        }
     }
 
     private void toggleTelegramLandscape() {
         if (fullscreenVideo != null) return; // HTML5 fullscreen owns rotation.
         manualLandscape = !manualLandscape;
-        landscapeButton.setText(manualLandscape ? "↺ Portrait" : "⛶ Landscape");
+        updateRotationIcon();
         setRequestedOrientation(manualLandscape
                 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
 
     private void updateVideoSystemUi() {
-        getWindow().getDecorView().setSystemUiVisibility(
-                fullscreenVideo == null ? View.SYSTEM_UI_FLAG_VISIBLE
-                        : View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (fullscreenVideo == null) {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            controller.show(WindowInsetsCompat.Type.systemBars());
+            controller.setAppearanceLightStatusBars(false);
+        } else {
+            controller.setSystemBarsBehavior(
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+        }
+        if (pageRoot != null) ViewCompat.requestApplyInsets(pageRoot);
     }
 
     private void exitVideoFullscreen(boolean notifyWeb) {
@@ -368,44 +543,40 @@ public class TelegramViewerActivity extends Activity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         // Keep the existing Telegram WebView and the playing HTML5 video alive.
-        if (fullscreenVideo != null) updateVideoSystemUi();
+        updateVideoSystemUi();
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && fullscreenVideo != null) updateVideoSystemUi();
+        if (hasFocus) updateVideoSystemUi();
     }
 
     private void showChannelList() {
         exitVideoFullscreen(true);
         manualLandscape = false;
-        if (landscapeButton != null) landscapeButton.setText("⛶ Landscape");
+        updateRotationIcon();
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        if (web != null) {
-            web.stopLoading();
-            // Telegram Web is an SPA: leaving its previous channel document
-            // mounted can cause a later channel selection to reopen that one.
-            // Clear only the WebView document, never cookies or login storage.
-            web.loadUrl("about:blank");
-            web.clearHistory();
-        }
+        selectedChannel = null;
+        disposeChannelWebView();
         webContainer.setVisibility(View.GONE);
+        channelNotice.setVisibility(View.GONE);
+        updateVideoSystemUi();
         header.setVisibility(View.VISIBLE);
         status.setVisibility(View.VISIBLE);
         channelScroll.setVisibility(View.VISIBLE);
-        status.setText("Choose one of your nine study channels.");
+        status.setText(channelListMessage());
     }
 
     private boolean handleNavigation(Uri uri) {
-        if (uri == null) return true;
+        if (uri == null || selectedChannel == null || web == null) return true;
         if (isPdfLink(uri)) {
             downloadAndOpenPdf(uri.toString(), web.getSettings().getUserAgentString());
             return true;
         }
         if (isAllowedTelegramUrl(uri)) return false;
         String destination = toTelegramWebLink(uri);
-        if (destination != null) {
+        if (destination != null && destination.equals(toTelegramWebLink(Uri.parse(selectedChannel.url)))) {
             web.loadUrl(destination);
             return true;
         }
@@ -520,7 +691,7 @@ public class TelegramViewerActivity extends Activity {
                 if (handle.length() < 2) return null;
                 deepLink = "tg://join?invite=" + handle.substring(1);
             } else if (handle.matches("[A-Za-z0-9_]{5,32}")) {
-                deepLink = "tg://resolve?domain=" + handle;
+                return TELEGRAM_WEB + "#@" + handle;
             }
         }
         return deepLink == null ? null
@@ -552,11 +723,8 @@ public class TelegramViewerActivity extends Activity {
     protected void onDestroy() {
         exitVideoFullscreen(true);
         pdfWorker.shutdownNow();
-        if (web != null) {
-            web.stopLoading();
-            web.destroy();
-            web = null;
-        }
+        selectedChannel = null;
+        disposeChannelWebView();
         super.onDestroy();
     }
 }
