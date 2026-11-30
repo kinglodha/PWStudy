@@ -29,6 +29,12 @@ final class OfflineVideoLibrary {
     private static final String FOLDER = "PWStudy";
     private static final String DOWNLOAD_PREFS = "offline_video_downloads";
     private static final String DOWNLOAD_ID_PREFIX = "download_id:";
+    private static final String LIBRARY_PREFS = "offline_video_library_ui";
+    private static final String SORT_PREF = "sort_mode";
+    private static final int SORT_NAME = 0;
+    private static final int SORT_NEWEST = 1;
+    private static final int SORT_LARGEST = 2;
+    private static final int SORT_OLDEST = 3;
     private static final String[] EXTENSIONS = {".mp4", ".m4v", ".webm", ".mkv", ".mov"};
 
     private OfflineVideoLibrary() { }
@@ -77,20 +83,80 @@ final class OfflineVideoLibrary {
                     .setPositiveButton("Refresh", (dialog, which) -> showSaved(activity)).show();
             return;
         }
-        Arrays.sort(files, Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
+        sortSavedVideos(activity, files);
         ArrayList<String> labels = new ArrayList<>();
         for (File file : files) {
             long mb = Math.max(1L, (file.length() + 1048575L) / 1048576L);
             labels.add(file.getName() + "  •  " + mb + " MB");
         }
+        long totalBytes = 0L;
+        for (File file : files) {
+            long size = file.length();
+            totalBytes = size > Long.MAX_VALUE - totalBytes ? Long.MAX_VALUE : totalBytes + size;
+        }
+        String totalSize = String.format(Locale.ROOT, "%.1f MB", totalBytes / 1048576.0);
         new AlertDialog.Builder(activity)
                 .setTitle("Offline videos (" + files.length + ")")
+                .setMessage("Completed videos • " + totalSize + " stored")
                 .setItems(labels.toArray(new String[0]), (dialog, which) ->
                         showVideoActions(activity, files[which]))
-                .setNeutralButton("Download status", (dialog, which) -> showDownloadStatus(activity))
-                .setNegativeButton("Close", null).show();
+                .setNeutralButton("Sort", (dialog, which) -> chooseSavedVideoSort(activity))
+                .setNegativeButton("Close", null)
+                .setPositiveButton("Download status", (dialog, which) -> showDownloadStatus(activity))
+                .show();
     }
 
+
+    /**
+     * Sort only the completed files returned by the existing ownership and
+     * DownloadManager checks. Changing the view never moves or renames files.
+     * Stable filename tie-breakers make the order predictable after refresh.
+     */
+    private static void sortSavedVideos(Activity activity, File[] files) {
+        int mode = activity.getSharedPreferences(LIBRARY_PREFS, Context.MODE_PRIVATE)
+                .getInt(SORT_PREF, SORT_NAME);
+        Comparator<File> byName = Comparator.comparing(
+                File::getName, String.CASE_INSENSITIVE_ORDER);
+        Comparator<File> comparator;
+        switch (mode) {
+            case SORT_NEWEST:
+                comparator = Comparator.comparingLong(File::lastModified).reversed()
+                        .thenComparing(byName);
+                break;
+            case SORT_LARGEST:
+                comparator = Comparator.comparingLong(File::length).reversed()
+                        .thenComparing(byName);
+                break;
+            case SORT_OLDEST:
+                comparator = Comparator.comparingLong(File::lastModified)
+                        .thenComparing(byName);
+                break;
+            case SORT_NAME:
+            default:
+                comparator = byName;
+                break;
+        }
+        Arrays.sort(files, comparator);
+    }
+
+    private static void chooseSavedVideoSort(Activity activity) {
+        final String[] options = {
+                "Name (A–Z)", "Newest first", "Largest first", "Oldest first"
+        };
+        int selected = activity.getSharedPreferences(LIBRARY_PREFS, Context.MODE_PRIVATE)
+                .getInt(SORT_PREF, SORT_NAME);
+        if (selected < SORT_NAME || selected > SORT_OLDEST) selected = SORT_NAME;
+        new AlertDialog.Builder(activity)
+                .setTitle("Sort offline videos")
+                .setSingleChoiceItems(options, selected, (dialog, which) -> {
+                    activity.getSharedPreferences(LIBRARY_PREFS, Context.MODE_PRIVATE)
+                            .edit().putInt(SORT_PREF, which).apply();
+                    dialog.dismiss();
+                    showSaved(activity);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
 
     /** Keep deletion inside app-owned storage, never arbitrary device files. */
     private static boolean isOwnedVideo(Context context, File file) {
