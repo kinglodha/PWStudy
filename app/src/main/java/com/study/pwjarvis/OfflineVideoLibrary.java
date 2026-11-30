@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Environment;
+import android.database.Cursor;
+import android.content.SharedPreferences;
 import android.widget.Toast;
 
 import java.io.File;
@@ -25,6 +27,8 @@ import java.util.Locale;
  */
 final class OfflineVideoLibrary {
     private static final String FOLDER = "PWStudy";
+    private static final String DOWNLOAD_PREFS = "offline_video_downloads";
+    private static final String DOWNLOAD_ID_PREFIX = "download_id:";
     private static final String[] EXTENSIONS = {".mp4", ".m4v", ".webm", ".mkv", ".mov"};
 
     private OfflineVideoLibrary() { }
@@ -60,11 +64,12 @@ final class OfflineVideoLibrary {
             toast(activity, "Offline video storage is unavailable");
             return;
         }
-        File[] files = dir.listFiles(file -> file.isFile() && isVideo(file.getName()));
+        File[] files = dir.listFiles(file -> file.isFile() && isVideo(file.getName())
+                && isCompletedDownload(activity, file));
         if (files == null || files.length == 0) {
             new AlertDialog.Builder(activity)
                     .setTitle("Offline videos")
-                    .setMessage("No downloaded videos yet. Direct HTTPS video downloads will appear here.")
+                    .setMessage("No completed videos yet. In-progress downloads are hidden until Android confirms completion.")
                     .setPositiveButton("OK", null).show();
             return;
         }
@@ -94,7 +99,7 @@ final class OfflineVideoLibrary {
             toast(activity, "Cannot create offline video folder");
             return;
         }
-        String uniqueName = availableFilename(dir, name);
+        String uniqueName = availableFilename(activity, dir, name);
         try {
             DownloadManager manager =
                     (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
@@ -108,8 +113,10 @@ final class OfflineVideoLibrary {
             request.setAllowedOverRoaming(false);
             request.setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_MOVIES,
                     FOLDER + "/" + uniqueName);
-            manager.enqueue(request);
-            toast(activity, "Download queued. Check system Downloads for progress.");
+            long downloadId = manager.enqueue(request);
+            activity.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE).edit()
+                    .putLong(DOWNLOAD_ID_PREFIX + uniqueName, downloadId).apply();
+            toast(activity, "Download queued. The video appears after completion.");
         } catch (Exception error) {
             toast(activity, "Download could not start: " + error.getMessage());
         }
@@ -120,12 +127,38 @@ final class OfflineVideoLibrary {
         return root == null ? null : new File(root, FOLDER);
     }
 
-    private static String availableFilename(File directory, String name) {
+    /**
+     * DownloadManager may create a destination before transfer completes.
+     * Never expose a partially downloaded lecture as a playable video.
+     * Legacy PWStudy files have no download ID and remain visible.
+     */
+    private static boolean isCompletedDownload(Context context, File file) {
+        SharedPreferences prefs = context.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE);
+        String key = DOWNLOAD_ID_PREFIX + file.getName();
+        if (!prefs.contains(key)) return file.length() > 0L;
+        long id = prefs.getLong(key, -1L);
+        if (id <= 0L) return false;
+        DownloadManager manager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+        if (manager == null) return false;
+        try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
+            if (cursor == null || !cursor.moveToFirst()) return false;
+            int column = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+            if (column < 0) return false;
+            return cursor.getInt(column) == DownloadManager.STATUS_SUCCESSFUL
+                    && file.length() > 0L;
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
+    private static String availableFilename(Context context, File directory, String name) {
         int dot = name.lastIndexOf('.');
         String stem = name.substring(0, dot);
         String ext = name.substring(dot);
         String candidate = name;
-        for (int number = 2; new File(directory, candidate).exists(); number++) {
+        SharedPreferences prefs = context.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE);
+        for (int number = 2; new File(directory, candidate).exists()
+                || prefs.contains(DOWNLOAD_ID_PREFIX + candidate); number++) {
             candidate = stem + " (" + number + ")" + ext;
         }
         return candidate;
