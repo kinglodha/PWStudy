@@ -34,13 +34,15 @@ jobs:
             app/src/main/java/com/study/pwjarvis/PdfActivity.java \
             app/src/main/java/com/study/pwjarvis/DeviceDocumentsActivity.java
           git restore --source=origin/pwstudy-v3-parallel-video-2026-11-29 -- \
-            app/src/main/java/com/study/pwjarvis/PlayerActivity.java
+            app/src/main/java/com/study/pwjarvis/PlayerActivity.java \
+            app/src/main/java/com/study/pwjarvis/OfflineVideoLibrary.java
           # Confirm every imported file exactly matches its owning worker branch.
           for path in app/src/main/java/com/study/pwjarvis/PdfActivity.java app/src/main/java/com/study/pwjarvis/DeviceDocumentsActivity.java; do
             test "$(git hash-object "$path")" = "$(git rev-parse "origin/pwstudy-v3-parallel-pdf-2026-11-29:$path")"
           done
-          path=app/src/main/java/com/study/pwjarvis/PlayerActivity.java
-          test "$(git hash-object "$path")" = "$(git rev-parse "origin/pwstudy-v3-parallel-video-2026-11-29:$path")"
+          for path in app/src/main/java/com/study/pwjarvis/PlayerActivity.java app/src/main/java/com/study/pwjarvis/OfflineVideoLibrary.java; do
+            test "$(git hash-object "$path")" = "$(git rev-parse "origin/pwstudy-v3-parallel-video-2026-11-29:$path")"
+          done
           git diff --check
           git diff --stat
           echo "### Integrated worker source revisions" >> "$GITHUB_STEP_SUMMARY"
@@ -49,7 +51,8 @@ jobs:
           git add -- \
             app/src/main/java/com/study/pwjarvis/PdfActivity.java \
             app/src/main/java/com/study/pwjarvis/DeviceDocumentsActivity.java \
-            app/src/main/java/com/study/pwjarvis/PlayerActivity.java
+            app/src/main/java/com/study/pwjarvis/PlayerActivity.java \
+            app/src/main/java/com/study/pwjarvis/OfflineVideoLibrary.java
           git diff --cached --quiet && { echo "No worker changes to integrate"; exit 1; }
           git commit -m "CI-only isolated PDF/video integration snapshot"
 
