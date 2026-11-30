@@ -72,7 +72,9 @@ final class OfflineVideoLibrary {
                     .setTitle("Offline videos")
                     .setMessage("No completed videos yet. In-progress downloads are hidden until Android confirms completion.\n\n"
                             + downloadStatusSummary(activity))
-                    .setPositiveButton("OK", null).show();
+                    .setNeutralButton("Android Downloads", (dialog, which) -> openSystemDownloads(activity))
+                    .setNegativeButton("Close", null)
+                    .setPositiveButton("Refresh", (dialog, which) -> showSaved(activity)).show();
             return;
         }
         Arrays.sort(files, Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
@@ -88,7 +90,29 @@ final class OfflineVideoLibrary {
                     intent.setData(Uri.fromFile(files[which]));
                     activity.startActivity(intent);
                 })
+                .setNeutralButton("Download status", (dialog, which) -> showDownloadStatus(activity))
                 .setNegativeButton("Close", null).show();
+    }
+
+    /** Show live system download progress without treating partial files as playable. */
+    private static void showDownloadStatus(Activity activity) {
+        new AlertDialog.Builder(activity)
+                .setTitle("Offline lecture downloads")
+                .setMessage(downloadStatusSummary(activity))
+                .setNeutralButton("Android Downloads", (dialog, which) -> openSystemDownloads(activity))
+                .setNegativeButton("Close", null)
+                .setPositiveButton("Refresh", (dialog, which) -> showDownloadStatus(activity))
+                .show();
+    }
+
+    /** Delegate paused and failed transfers to Android's own download manager UI. */
+    private static void openSystemDownloads(Activity activity) {
+        try {
+            Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+            activity.startActivity(intent);
+        } catch (RuntimeException error) {
+            toast(activity, "Android Downloads is unavailable on this device");
+        }
     }
 
     private static void enqueue(Activity activity, Uri source, String name) {
