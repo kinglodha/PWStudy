@@ -2,6 +2,9 @@ package com.study.pwjarvis;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 /** Shared, persistent reader defaults. App and PDF screens use the same settings. */
 public final class PdfReaderSettings {
@@ -69,26 +72,85 @@ public final class PdfReaderSettings {
             data.getBoolean("remember_page"), data.getBoolean("swipe_navigation"),
             data.getBoolean("keep_awake"), data.getInt("controls_delay"));
     }
+    /**
+     * Stable per-document key. String.hashCode() alone can collide for different
+     * documents (for example, "Aa" and "BB"). A SHA-256 identity prevents one
+     * lecture's saved position from replacing another document's progress.
+     */
     private static String pageKey(String document) {
+        if (document == null || document.isEmpty())
+            throw new IllegalArgumentException("Missing PDF identity");
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(document.getBytes(StandardCharsets.UTF_8));
+            StringBuilder result = new StringBuilder("last_page_v2_");
+            for (byte value : digest) {
+                int unsigned = value & 255;
+                result.append(Character.forDigit(unsigned >>> 4, 16));
+                result.append(Character.forDigit(unsigned & 15, 16));
+            }
+            return result.toString();
+        } catch (NoSuchAlgorithmException impossibleOnAndroid) {
+            throw new IllegalStateException("SHA-256 unavailable", impossibleOnAndroid);
+        }
+    }
+
+    private static String legacyPageKey(String document) {
         return "last_page_" + Integer.toHexString(document.hashCode());
     }
+
+    /** Read the new identity first, then migrate an older reader's saved page. */
     public static int lastPage(Context c, String document) {
-        return document == null ? 0 : Math.max(0, p(c).getInt(pageKey(document), 0));
+        if (document == null || document.isEmpty()) return 0;
+        SharedPreferences preferences = p(c);
+        String modern = pageKey(document);
+        if (preferences.contains(modern))
+            return Math.max(0, preferences.getInt(modern, 0));
+        String legacy = legacyPageKey(document);
+        if (!preferences.contains(legacy)) return 0;
+        int page = Math.max(0, preferences.getInt(legacy, 0));
+        // Retain the legacy key so another document with a colliding old hash
+        // can still migrate its own previous position on first access.
+        preferences.edit().putInt(modern, page).apply();
+        return page;
     }
+
     public static void savePage(Context c, String document, int index) {
-        if (document != null && rememberPage(c)) {
+        if (document != null && !document.isEmpty() && rememberPage(c)) {
             p(c).edit().putInt(pageKey(document), Math.max(0, index)).apply();
         }
     }
-    public static void movePage(Context c,String oldId,String newId) {
-        if(oldId==null||newId==null||oldId.equals(newId))return;
-        SharedPreferences prefs=p(c);
-        if(prefs.contains(pageKey(oldId)))prefs.edit()
-            .putInt(pageKey(newId),lastPage(c,oldId)).remove(pageKey(oldId)).apply();
+
+    /**
+     * Move only when the destination has no existing progress. A failed rename
+     * must not invoke this method; a successful rename must not overwrite an
+     * independently opened document's saved position.
+     */
+    public static void movePage(Context c, String oldId, String newId) {
+        if (oldId == null || oldId.isEmpty() || newId == null || newId.isEmpty()
+                || oldId.equals(newId)) return;
+        SharedPreferences preferences = p(c);
+        String source = pageKey(oldId);
+        String destination = pageKey(newId);
+        if (preferences.contains(destination)) return;
+        if (!preferences.contains(source) && !preferences.contains(legacyPageKey(oldId)))
+            return;
+        int page = lastPage(c, oldId);
+        preferences.edit().putInt(destination, page).remove(source).apply();
     }
-    public static void flushPage(Context c,String document,int index) {
-        if(document!=null&&rememberPage(c))
-            p(c).edit().putInt(pageKey(document),Math.max(0,index)).commit();
+
+    public static void flushPage(Context c, String document, int index) {
+        if (document != null && !document.isEmpty() && rememberPage(c))
+            p(c).edit().putInt(pageKey(document), Math.max(0, index)).commit();
     }
+
+    /** Explicitly discard progress for a single PDF without resetting themes. */
+    public static boolean forgetPage(Context c, String document) {
+        if (document == null || document.isEmpty()) return false;
+        SharedPreferences preferences = p(c);
+        return preferences.edit().remove(pageKey(document))
+                .remove(legacyPageKey(document)).commit();
+    }
+
     public static void reset(Context c) { p(c).edit().clear().apply(); }
 }
