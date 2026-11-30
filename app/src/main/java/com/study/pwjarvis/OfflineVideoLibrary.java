@@ -39,7 +39,8 @@ final class OfflineVideoLibrary {
             return;
         }
         String host = source.getHost();
-        if (host == null || host.isEmpty() || source.getEncodedAuthority().contains("@")) {
+        String authority = source.getEncodedAuthority();
+        if (host == null || host.isEmpty() || authority == null || authority.contains("@")) {
             toast(activity, "Invalid download URL");
             return;
         }
@@ -69,7 +70,8 @@ final class OfflineVideoLibrary {
         if (files == null || files.length == 0) {
             new AlertDialog.Builder(activity)
                     .setTitle("Offline videos")
-                    .setMessage("No completed videos yet. In-progress downloads are hidden until Android confirms completion.")
+                    .setMessage("No completed videos yet. In-progress downloads are hidden until Android confirms completion.\n\n"
+                            + downloadStatusSummary(activity))
                     .setPositiveButton("OK", null).show();
             return;
         }
@@ -149,6 +151,58 @@ final class OfflineVideoLibrary {
         } catch (RuntimeException error) {
             return false;
         }
+    }
+
+    /**
+     * Provide actionable DownloadManager status without exposing incomplete files
+     * to the video player. Querying a missing ID is safe after the system prunes
+     * its history; it is reported as unavailable instead of as a successful file.
+     */
+    private static String downloadStatusSummary(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE);
+        DownloadManager manager =
+                (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+        int queued = 0, running = 0, paused = 0, failed = 0, unavailable = 0;
+        for (String key : prefs.getAll().keySet()) {
+            if (!key.startsWith(DOWNLOAD_ID_PREFIX)) continue;
+            long id;
+            try {
+                id = prefs.getLong(key, -1L);
+            } catch (ClassCastException error) {
+                unavailable++;
+                continue;
+            }
+            if (id <= 0L || manager == null) {
+                unavailable++;
+                continue;
+            }
+            try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
+                if (cursor == null || !cursor.moveToFirst()) {
+                    unavailable++;
+                    continue;
+                }
+                int column = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                if (column < 0) {
+                    unavailable++;
+                    continue;
+                }
+                switch (cursor.getInt(column)) {
+                    case DownloadManager.STATUS_PENDING: queued++; break;
+                    case DownloadManager.STATUS_RUNNING: running++; break;
+                    case DownloadManager.STATUS_PAUSED: paused++; break;
+                    case DownloadManager.STATUS_FAILED: failed++; break;
+                    case DownloadManager.STATUS_SUCCESSFUL: break;
+                    default: unavailable++;
+                }
+            } catch (RuntimeException error) {
+                unavailable++;
+            }
+        }
+        if (queued + running + paused + failed + unavailable == 0)
+            return "No pending downloads are recorded.";
+        return "Download status: " + queued + " queued, " + running + " downloading, "
+                + paused + " paused, " + failed + " failed, "
+                + unavailable + " unavailable. Open Android Downloads to inspect or retry.";
     }
 
     private static String availableFilename(Context context, File directory, String name) {
