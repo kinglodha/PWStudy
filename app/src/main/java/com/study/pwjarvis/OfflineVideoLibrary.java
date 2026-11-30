@@ -85,13 +85,88 @@ final class OfflineVideoLibrary {
         }
         new AlertDialog.Builder(activity)
                 .setTitle("Offline videos (" + files.length + ")")
-                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
-                    Intent intent = new Intent(activity, PlayerActivity.class);
-                    intent.setData(Uri.fromFile(files[which]));
-                    activity.startActivity(intent);
-                })
+                .setItems(labels.toArray(new String[0]), (dialog, which) ->
+                        showVideoActions(activity, files[which]))
                 .setNeutralButton("Download status", (dialog, which) -> showDownloadStatus(activity))
                 .setNegativeButton("Close", null).show();
+    }
+
+
+    /** Keep deletion inside app-owned storage, never arbitrary device files. */
+    private static boolean isOwnedVideo(Context context, File file) {
+        File root = directory(context);
+        if (root == null || file == null || !isVideo(file.getName())) return false;
+        try {
+            return root.getCanonicalFile().equals(file.getCanonicalFile().getParentFile())
+                    && file.isFile();
+        } catch (java.io.IOException error) {
+            return false;
+        }
+    }
+
+    private static void showVideoActions(Activity activity, File file) {
+        if (!isOwnedVideo(activity, file) || !isCompletedDownload(activity, file)) {
+            toast(activity, "This video is no longer available");
+            return;
+        }
+        String size = String.format(Locale.ROOT, "%.1f MB", file.length() / 1048576.0);
+        new AlertDialog.Builder(activity)
+                .setTitle(file.getName())
+                .setMessage("Saved offline • " + size)
+                .setItems(new String[]{"Play video", "Delete offline copy"}, (dialog, which) -> {
+                    if (which == 0) {
+                        Intent intent = new Intent(activity, PlayerActivity.class);
+                        intent.setData(Uri.fromFile(file));
+                        activity.startActivity(intent);
+                    } else {
+                        confirmDelete(activity, file);
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private static void confirmDelete(Activity activity, File file) {
+        new AlertDialog.Builder(activity)
+                .setTitle("Delete offline video?")
+                .setMessage(file.getName() + "\n\nOnly the downloaded copy is deleted.")
+                .setNegativeButton("Keep video", null)
+                .setPositiveButton("Delete copy", (dialog, which) -> deleteOwnedVideo(activity, file))
+                .show();
+    }
+
+    private static void deleteOwnedVideo(Activity activity, File file) {
+        if (!isOwnedVideo(activity, file)) {
+            toast(activity, "File is missing or outside PWStudy storage");
+            return;
+        }
+        SharedPreferences prefs = activity.getSharedPreferences(
+                DOWNLOAD_PREFS, Context.MODE_PRIVATE);
+        String key = DOWNLOAD_ID_PREFIX + file.getName();
+        long id;
+        try {
+            id = prefs.getLong(key, -1L);
+        } catch (ClassCastException error) {
+            id = -1L;
+        }
+        if (id > 0L) {
+            DownloadManager manager = (DownloadManager) activity.getSystemService(
+                    Context.DOWNLOAD_SERVICE);
+            if (manager != null) {
+                try {
+                    manager.remove(id);
+                } catch (RuntimeException error) {
+                    toast(activity, "Android Downloads could not remove this video");
+                    return;
+                }
+            }
+        }
+        if (file.exists() && !file.delete()) {
+            toast(activity, "Unable to delete the offline file");
+            return;
+        }
+        prefs.edit().remove(key).apply();
+        toast(activity, "Offline copy deleted");
+        showSaved(activity);
     }
 
     /** Show live system download progress without treating partial files as playable. */
@@ -161,7 +236,7 @@ final class OfflineVideoLibrary {
     private static boolean isCompletedDownload(Context context, File file) {
         SharedPreferences prefs = context.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE);
         String key = DOWNLOAD_ID_PREFIX + file.getName();
-        if (!prefs.contains(key)) return file.length() > 0L;
+        if (!prefs.contains(key)) return isOwnedVideo(context, file) && file.length() > 0L;
         long id = prefs.getLong(key, -1L);
         if (id <= 0L) return false;
         DownloadManager manager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
