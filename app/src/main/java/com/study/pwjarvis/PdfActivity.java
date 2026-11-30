@@ -541,49 +541,111 @@ public class PdfActivity extends Activity {
     }
 
     /** Named bookmarks are separate from legacy quick-toggle bookmarks. */
+    /** Search and manage offline bookmarks without changing the PDF or toolbar layout. */
     private void showNamedBookmarks() {
-        if (renderer == null || documentId == null) return;
-        List<PdfBookmarks.Entry> entries = PdfBookmarks.list(this, documentId);
-        String[] labels = new String[entries.size() + 1];
-        labels[0] = "＋ Save current page " + (pageIndex + 1);
-        for (int i = 0; i < entries.size(); i++) {
-            PdfBookmarks.Entry entry = entries.get(i);
-            labels[i + 1] = "Page " + (entry.page + 1) + " · " + entry.title;
+        showNamedBookmarksFiltered("");
+    }
+
+    private void showNamedBookmarksFiltered(String query) {
+        if (renderer == null || documentId == null || isFinishing()) return;
+        final String filter = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+        final List<PdfBookmarks.Entry> matches = new java.util.ArrayList<>();
+        for (PdfBookmarks.Entry entry : PdfBookmarks.list(this, documentId)) {
+            if (filter.isEmpty() || entry.title.toLowerCase(java.util.Locale.ROOT).contains(filter)
+                    || String.valueOf(entry.page + 1).contains(filter)) {
+                matches.add(entry);
+            }
         }
-        new AlertDialog.Builder(this).setTitle("Named PDF bookmarks")
+        String[] labels = new String[matches.size() + 2];
+        labels[0] = "＋ Save current page " + (pageIndex + 1);
+        labels[1] = "⌕ Search bookmarks" + (filter.isEmpty() ? "" : " · " + query);
+        for (int i = 0; i < matches.size(); i++) {
+            PdfBookmarks.Entry entry = matches.get(i);
+            labels[i + 2] = "Page " + (entry.page + 1) + " · " + entry.title;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Named PDF bookmarks (" + matches.size() + " shown)")
                 .setItems(labels, (dialog, selected) -> {
                     if (selected == 0) {
-                        EditText title = new EditText(this);
-                        title.setSingleLine(true);
-                        title.setHint("Bookmark title");
-                        title.setText("Page " + (pageIndex + 1));
-                        new AlertDialog.Builder(this).setTitle("Save page " + (pageIndex + 1))
-                                .setView(title).setNegativeButton("Cancel", null)
-                                .setPositiveButton("Save", (d, which) -> {
-                                    boolean saved = PdfBookmarks.save(this, documentId,
-                                            pageIndex, title.getText().toString());
-                                    Toast.makeText(this, saved ? "Bookmark saved" :
-                                            "Bookmark limit reached", Toast.LENGTH_SHORT).show();
-                                }).show();
+                        editNamedBookmark(pageIndex, null, query);
+                    } else if (selected == 1) {
+                        EditText searchBox = new EditText(this);
+                        searchBox.setSingleLine(true);
+                        searchBox.setHint("Title or page number");
+                        searchBox.setText(query);
+                        int padding = (int) (16 * getResources().getDisplayMetrics().density);
+                        searchBox.setPadding(padding, padding, padding, padding);
+                        new AlertDialog.Builder(this).setTitle("Find a bookmark")
+                                .setView(searchBox)
+                                .setNegativeButton("Cancel", (d, which) ->
+                                        showNamedBookmarksFiltered(query))
+                                .setNeutralButton("Show all", (d, which) ->
+                                        showNamedBookmarksFiltered(""))
+                                .setPositiveButton("Search", (d, which) ->
+                                        showNamedBookmarksFiltered(searchBox.getText().toString()))
+                                .show();
                     } else {
-                        PdfBookmarks.Entry entry = entries.get(selected - 1);
-                        new AlertDialog.Builder(this).setTitle(entry.title)
-                                .setItems(new String[]{"Go to page", "Delete bookmark"},
-                                        (d, action) -> {
-                                            if (action == 0) {
-                                                if (entry.page < renderer.getPageCount())
-                                                    showPage(entry.page);
-                                                else Toast.makeText(this,
-                                                        "Bookmark page is outside this PDF",
-                                                        Toast.LENGTH_LONG).show();
-                                            } else {
-                                                PdfBookmarks.remove(this, documentId, entry.page);
-                                                Toast.makeText(this, "Bookmark removed",
-                                                        Toast.LENGTH_SHORT).show();
-                                            }
-                                        }).show();
+                        showNamedBookmarkActions(matches.get(selected - 2), query);
                     }
-                }).setNegativeButton("Close", null).show();
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void editNamedBookmark(int pageNumber, String existingTitle, String query) {
+        if (renderer == null || pageNumber < 0 || pageNumber >= renderer.getPageCount()) {
+            Toast.makeText(this, "Page is unavailable", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        EditText title = new EditText(this);
+        title.setSingleLine(true);
+        title.setHint("Bookmark title");
+        title.setText(existingTitle == null ? "Page " + (pageNumber + 1) : existingTitle);
+        title.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(this)
+                .setTitle((existingTitle == null ? "Save" : "Rename")
+                        + " bookmark · page " + (pageNumber + 1))
+                .setView(title)
+                .setNegativeButton("Cancel", (d, which) -> showNamedBookmarksFiltered(query))
+                .setPositiveButton("Save", (d, which) -> {
+                    boolean saved = PdfBookmarks.save(this, documentId, pageNumber,
+                            title.getText().toString());
+                    Toast.makeText(this, saved ? "Bookmark saved" :
+                            "Unable to save bookmark", Toast.LENGTH_SHORT).show();
+                    showNamedBookmarksFiltered(query);
+                }).show();
+    }
+
+    private void showNamedBookmarkActions(PdfBookmarks.Entry entry, String query) {
+        if (renderer == null || isFinishing()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Page " + (entry.page + 1) + " · " + entry.title)
+                .setItems(new String[]{"Go to page", "Rename bookmark", "Delete bookmark"},
+                        (dialog, action) -> {
+                            if (action == 0) {
+                                if (entry.page < renderer.getPageCount()) showPage(entry.page);
+                                else Toast.makeText(this, "Bookmark page is outside this PDF",
+                                        Toast.LENGTH_LONG).show();
+                            } else if (action == 1) {
+                                editNamedBookmark(entry.page, entry.title, query);
+                            } else {
+                                new AlertDialog.Builder(this)
+                                        .setTitle("Delete bookmark?")
+                                        .setMessage(entry.title + " · Page " + (entry.page + 1)
+                                                + "\\nThe PDF file will not be changed.")
+                                        .setNegativeButton("Keep", (d, which) ->
+                                                showNamedBookmarksFiltered(query))
+                                        .setPositiveButton("Delete", (d, which) -> {
+                                            boolean removed = PdfBookmarks.remove(
+                                                    this, documentId, entry.page);
+                                            Toast.makeText(this, removed ? "Bookmark deleted" :
+                                                    "Bookmark not found", Toast.LENGTH_SHORT).show();
+                                            showNamedBookmarksFiltered(query);
+                                        }).show();
+                            }
+                        })
+                .setNegativeButton("Back", (d, which) -> showNamedBookmarksFiltered(query))
+                .show();
     }
 
     /** Open offline document tools without changing the existing PDF reader state. */
