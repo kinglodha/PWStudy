@@ -71,6 +71,7 @@ public class PlayerActivity extends Activity {
     private FrameLayout playerRoot;
     private static final String PREF_ROTATE_X = "floating_rotate_x";
     private static final String PREF_ROTATE_Y = "floating_rotate_y";
+    private static final long ROTATE_LONG_PRESS_MS = 550L;
     private boolean locked;
     private boolean night;
     private boolean muted;
@@ -273,12 +274,25 @@ public class PlayerActivity extends Activity {
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(48), dp(48));
         params.gravity = Gravity.TOP | Gravity.LEFT;
         root.addView(floatingRotate, params);
-        root.post(() -> positionRotationShortcut(
-                getPreferences(MODE_PRIVATE).getFloat(PREF_ROTATE_X, .88f),
-                getPreferences(MODE_PRIVATE).getFloat(PREF_ROTATE_Y, .72f)));
+        root.post(this::restoreRotationShortcutPosition);
+        root.addOnLayoutChangeListener((v, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != oldRight - oldLeft
+                    || bottom - top != oldBottom - oldTop) {
+                // Preserve the fractional location after system bars, cutouts
+                // and rotation change the usable player surface.
+                root.post(this::restoreRotationShortcutPosition);
+            }
+        });
         floatingRotate.setOnTouchListener(new View.OnTouchListener() {
             private float downRawX, downRawY, downX, downY;
             private boolean dragging;
+            private boolean longPressed;
+            private final Runnable resetOnLongPress = () -> {
+                if (dragging || floatingRotate == null) return;
+                longPressed = true;
+                resetRotationShortcut();
+            };
             @Override public boolean onTouch(View v, MotionEvent event) {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
@@ -287,22 +301,30 @@ public class PlayerActivity extends Activity {
                         downX = v.getX();
                         downY = v.getY();
                         dragging = false;
+                        longPressed = false;
+                        handler.removeCallbacks(resetOnLongPress);
+                        handler.postDelayed(resetOnLongPress, ROTATE_LONG_PRESS_MS);
                         return true;
                     case MotionEvent.ACTION_MOVE:
                         float dx = event.getRawX() - downRawX;
                         float dy = event.getRawY() - downRawY;
-                        if (!dragging && Math.hypot(dx, dy) > dp(9)) dragging = true;
+                        if (!dragging && Math.hypot(dx, dy) > dp(9)) {
+                            dragging = true;
+                            handler.removeCallbacks(resetOnLongPress);
+                        }
                         if (dragging) {
                             v.setX(clamp(downX + dx, 0, Math.max(0, root.getWidth() - v.getWidth())));
                             v.setY(clamp(downY + dy, 0, Math.max(0, root.getHeight() - v.getHeight())));
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
+                        handler.removeCallbacks(resetOnLongPress);
                         if (dragging) saveRotationShortcut();
-                        else v.performClick();
+                        else if (!longPressed) v.performClick();
                         return true;
                     case MotionEvent.ACTION_CANCEL:
-                        if (dragging) saveRotationShortcut();
+                        handler.removeCallbacks(resetOnLongPress);
+                        if (dragging) restoreRotationShortcutPosition();
                         return true;
                     default:
                         return false;
@@ -310,14 +332,30 @@ public class PlayerActivity extends Activity {
             }
         });
         floatingRotate.setOnClickListener(v -> rotate());
+        // performLongClick is also available to accessibility services and
+        // hardware keyboards; touch long-press is handled above because this
+        // custom drag listener consumes the full pointer sequence.
         floatingRotate.setOnLongClickListener(v -> {
-            // Keyboard and accessibility users can reset the floating control
-            // if it was dragged behind another overlay or system inset.
-            positionRotationShortcut(.88f, .72f);
-            saveRotationShortcut();
-            toast("Rotation button position reset");
+            resetRotationShortcut();
             return true;
         });
+    }
+
+    private void resetRotationShortcut() {
+        positionRotationShortcut(.88f, .72f);
+        saveRotationShortcut();
+        if (floatingRotate != null) {
+            floatingRotate.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            floatingRotate.announceForAccessibility("Rotation button position reset");
+        }
+        toast("Rotation button position reset");
+    }
+
+    private void restoreRotationShortcutPosition() {
+        if (playerRoot == null || floatingRotate == null || isFinishing() || isDestroyed()) return;
+        positionRotationShortcut(
+                getPreferences(MODE_PRIVATE).getFloat(PREF_ROTATE_X, .88f),
+                getPreferences(MODE_PRIVATE).getFloat(PREF_ROTATE_Y, .72f));
     }
 
     private static float clamp(float value, float min, float max) {
@@ -805,9 +843,7 @@ public class PlayerActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         enterFullscreen();
-        if (playerRoot != null) playerRoot.post(() -> positionRotationShortcut(
-                getPreferences(MODE_PRIVATE).getFloat(PREF_ROTATE_X, .88f),
-                getPreferences(MODE_PRIVATE).getFloat(PREF_ROTATE_Y, .72f)));
+        if (playerRoot != null) playerRoot.post(this::restoreRotationShortcutPosition);
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
