@@ -294,10 +294,115 @@ final class OfflineVideoLibrary {
         new AlertDialog.Builder(activity)
                 .setTitle("Offline lecture downloads")
                 .setMessage(downloadStatusSummary(activity))
-                .setNeutralButton("Android Downloads", (dialog, which) -> openSystemDownloads(activity))
+                .setNeutralButton("Manage transfers", (dialog, which) -> manageDownloads(activity))
                 .setNegativeButton("Close", null)
                 .setPositiveButton("Refresh", (dialog, which) -> showDownloadStatus(activity))
                 .show();
+    }
+
+    /**
+     * Manage recorded transfers without granting file-manager permissions.
+     * A canceled transfer is removed from DownloadManager first, and only its
+     * app-owned destination is removed. Other downloaded files are untouched.
+     */
+    private static void manageDownloads(Activity activity) {
+        SharedPreferences prefs = activity.getSharedPreferences(
+                DOWNLOAD_PREFS, Context.MODE_PRIVATE);
+        DownloadManager manager = (DownloadManager) activity.getSystemService(
+                Context.DOWNLOAD_SERVICE);
+        if (manager == null) {
+            toast(activity, "Android Download Manager is unavailable");
+            return;
+        }
+        ArrayList<String> keys = new ArrayList<>();
+        ArrayList<String> labels = new ArrayList<>();
+        for (String key : prefs.getAll().keySet()) {
+            if (!key.startsWith(DOWNLOAD_ID_PREFIX)) continue;
+            long id;
+            try { id = prefs.getLong(key, -1L); }
+            catch (ClassCastException invalid) { continue; }
+            if (id <= 0L) continue;
+            int status = -1;
+            try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int column = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                    if (column >= 0) status = cursor.getInt(column);
+                }
+            } catch (RuntimeException ignored) { continue; }
+            if (status == DownloadManager.STATUS_SUCCESSFUL) continue;
+            keys.add(key);
+            labels.add(key.substring(DOWNLOAD_ID_PREFIX.length()) + " • "
+                    + (status < 0 ? "missing from Android Downloads" : downloadStateLabel(status)));
+        }
+        if (keys.isEmpty()) {
+            toast(activity, "No pending or failed transfers to manage");
+            return;
+        }
+        new AlertDialog.Builder(activity).setTitle("Manage unfinished downloads")
+                .setItems(labels.toArray(new String[0]), (dialog, index) ->
+                        confirmCancelDownload(activity, keys.get(index)))
+                .setNegativeButton("Close", null).show();
+    }
+
+    private static void confirmCancelDownload(Activity activity, String key) {
+        String name = key.substring(DOWNLOAD_ID_PREFIX.length());
+        new AlertDialog.Builder(activity)
+                .setTitle("Remove unfinished download?")
+                .setMessage(name + "\\n\\nAndroid will stop this transfer. "
+                        + "Only its app-owned incomplete copy will be removed.")
+                .setNegativeButton("Keep", null)
+                .setPositiveButton("Remove transfer", (dialog, which) ->
+                        cancelDownload(activity, key))
+                .show();
+    }
+
+    private static void cancelDownload(Activity activity, String key) {
+        SharedPreferences prefs = activity.getSharedPreferences(
+                DOWNLOAD_PREFS, Context.MODE_PRIVATE);
+        if (!key.startsWith(DOWNLOAD_ID_PREFIX)) return;
+        String name = key.substring(DOWNLOAD_ID_PREFIX.length());
+        if (name.isEmpty() || !name.equals(new File(name).getName())
+                || !isVideo(name)) {
+            toast(activity, "Invalid saved download name");
+            return;
+        }
+        long id;
+        try { id = prefs.getLong(key, -1L); }
+        catch (ClassCastException invalid) { return; }
+        if (id <= 0L) return;
+        DownloadManager manager = (DownloadManager) activity.getSystemService(
+                Context.DOWNLOAD_SERVICE);
+        if (manager == null) {
+            toast(activity, "Android Download Manager is unavailable");
+            return;
+        }
+        try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int statusColumn = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                if (statusColumn < 0 || cursor.getInt(statusColumn)
+                        == DownloadManager.STATUS_SUCCESSFUL) {
+                    toast(activity, "Completed downloads must be deleted from the video library");
+                    return;
+                }
+            }
+        } catch (RuntimeException error) {
+            toast(activity, "Could not verify download state");
+            return;
+        }
+        try { manager.remove(id); }
+        catch (RuntimeException error) {
+            toast(activity, "Android could not stop this download");
+            return;
+        }
+        File dir = directory(activity);
+        File file = dir == null ? null : new File(dir, name);
+        if (file != null && isOwnedVideo(activity, file) && !file.delete()) {
+            toast(activity, "Transfer stopped, but incomplete file could not be removed");
+            return;
+        }
+        prefs.edit().remove(key).apply();
+        toast(activity, "Unfinished transfer removed");
+        showDownloadStatus(activity);
     }
 
     /** Delegate paused and failed transfers to Android's own download manager UI. */
@@ -477,7 +582,7 @@ final class OfflineVideoLibrary {
     private static String filename(Uri uri) {
         String path = uri.getPath();
         if (path == null) return null;
-        String name = Uri.decode(path.substring(path.lastIndexOf('/') + 1));
+        String name = path.substring(path.lastIndexOf('/') + 1);
         if (!isVideo(name)) return null;
         // A filename must be safe as a single file component on Android.
         name = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
