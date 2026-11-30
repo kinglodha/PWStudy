@@ -533,6 +533,17 @@ public class DeviceDocumentsActivity extends Activity {
         pendingRename = null;
     }
 
+    /** Reject names that SAF providers may interpret as paths or invalid metadata. */
+    private static boolean isValidDocumentName(String name) {
+        if (name == null || name.isEmpty() || ".".equals(name) || "..".equals(name)
+                || name.contains("/") || name.contains("\\")) return false;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (Character.isISOControl(c)) return false;
+        }
+        return true;
+    }
+
     private void showRenameDialog(DocumentFile doc) {
         if (!doc.canWrite()) {
             Toast.makeText(this, "This folder does not allow renaming", Toast.LENGTH_LONG).show();
@@ -553,12 +564,19 @@ public class DeviceDocumentsActivity extends Activity {
                 .setNegativeButton("Cancel", (dialog, which) -> {})
                 .setPositiveButton("Rename", (dialog, which) -> {
                     String name = field.getText().toString().trim();
-                    if (name.isEmpty() || name.contains("/") || name.contains("\\")) {
-                        Toast.makeText(this, "Enter a valid filename", Toast.LENGTH_LONG).show();
+                    if (!isValidDocumentName(name)) {
+                        Toast.makeText(this, "Enter a valid filename without control characters or path separators",
+                                Toast.LENGTH_LONG).show();
                         return;
                     }
                     if (!doc.isDirectory() && oldName.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")
                             && !name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) name += ".pdf";
+                    // Avoid unnecessary provider mutations, especially for
+                    // read-only cloud-backed documents with stale write flags.
+                    if (oldName.equals(name)) {
+                        Toast.makeText(this, "Filename unchanged", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     try {
                         if (!doc.renameTo(name)) Toast.makeText(this, "Rename was refused by storage provider", Toast.LENGTH_LONG).show();
                         else Toast.makeText(this, "Renamed", Toast.LENGTH_SHORT).show();
