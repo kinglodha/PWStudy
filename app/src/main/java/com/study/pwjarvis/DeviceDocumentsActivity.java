@@ -624,12 +624,37 @@ public class DeviceDocumentsActivity extends Activity {
         }
         if(request==PICK_FOLDER&&result==RESULT_OK&&data!=null){
             Uri uri=data.getData();
-            try{
-                int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                getContentResolver().takePersistableUriPermission(uri,flags);
-                getPreferences(MODE_PRIVATE).edit().putString("tree",uri.toString()).apply();
-                rootFolder=DocumentFile.fromTreeUri(this,uri); currentFolder=rootFolder; refresh();
-            }catch(Exception e){Toast.makeText(this,"Folder access failed: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+            // Some document providers grant read-only access. Persist only
+            // granted modes and continue with the live grant if persistence
+            // is unsupported; listing must not require write permission.
+            int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) {
+                Toast.makeText(this, "Folder read access was not granted", Toast.LENGTH_LONG).show();
+                return;
+            }
+            boolean persisted = false;
+            try {
+                getContentResolver().takePersistableUriPermission(uri, flags);
+                persisted = true;
+            } catch (SecurityException | IllegalArgumentException unsupported) {
+                // The current activity can still use the transient URI grant.
+            }
+            try {
+                DocumentFile selected = DocumentFile.fromTreeUri(this, uri);
+                if (selected == null) throw new IllegalArgumentException("Unsupported folder URI");
+                rootFolder = selected;
+                currentFolder = selected;
+                if (persisted) getPreferences(MODE_PRIVATE).edit()
+                        .putString("tree", uri.toString()).apply();
+                refresh();
+                if (!persisted) Toast.makeText(this,
+                        "Folder access is temporary; choose it again after reopening the app",
+                        Toast.LENGTH_LONG).show();
+            } catch (RuntimeException e) {
+                Toast.makeText(this, "Folder access failed: " + e.getMessage(),
+                        Toast.LENGTH_LONG).show();
+            }
         }
     }
 
