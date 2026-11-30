@@ -235,6 +235,12 @@ final class OfflineVideoLibrary {
                 .setMessage("Saved offline • " + size)
                 .setItems(new String[]{"Play video", "Delete offline copy"}, (dialog, which) -> {
                     if (which == 0) {
+                        // A download can disappear while its action dialog is open.
+                        if (!isOwnedVideo(activity, file)
+                                || !isCompletedDownload(activity, file)) {
+                            toast(activity, "Video is no longer ready to play");
+                            return;
+                        }
                         Intent intent = new Intent(activity, PlayerActivity.class);
                         intent.setData(Uri.fromFile(file));
                         activity.startActivity(intent);
@@ -246,6 +252,10 @@ final class OfflineVideoLibrary {
     }
 
     private static void confirmDelete(Activity activity, File file) {
+        if (!isOwnedVideo(activity, file) || !isCompletedDownload(activity, file)) {
+            toast(activity, "Only completed app-owned videos can be deleted");
+            return;
+        }
         new AlertDialog.Builder(activity)
                 .setTitle("Delete offline video?")
                 .setMessage(file.getName() + "\n\nOnly the downloaded copy is deleted.")
@@ -255,8 +265,8 @@ final class OfflineVideoLibrary {
     }
 
     private static void deleteOwnedVideo(Activity activity, File file) {
-        if (!isOwnedVideo(activity, file)) {
-            toast(activity, "File is missing or outside PWStudy storage");
+        if (!isOwnedVideo(activity, file) || !isCompletedDownload(activity, file)) {
+            toast(activity, "File is missing, incomplete or outside PWStudy storage");
             return;
         }
         SharedPreferences prefs = activity.getSharedPreferences(
@@ -288,6 +298,12 @@ final class OfflineVideoLibrary {
                 toast(activity, "Android Downloads could not remove this video");
                 return;
             }
+        }
+        // Recheck ownership after DownloadManager removal. A filesystem entry
+        // may have changed while Android was processing the removal request.
+        if (file.exists() && !isOwnedVideo(activity, file)) {
+            toast(activity, "Destination changed; nothing else deleted");
+            return;
         }
         if (file.exists() && !file.delete()) {
             toast(activity, "Unable to delete the offline file");
@@ -500,8 +516,10 @@ final class OfflineVideoLibrary {
         SharedPreferences prefs = context.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE);
         String key = DOWNLOAD_ID_PREFIX + file.getName();
         if (!prefs.contains(key)) return isOwnedVideo(context, file) && file.length() > 0L;
-        long id = prefs.getLong(key, -1L);
-        if (id <= 0L) return false;
+        long id;
+        try { id = prefs.getLong(key, -1L); }
+        catch (ClassCastException invalid) { return false; }
+        if (id <= 0L || !isOwnedVideo(context, file)) return false;
         DownloadManager manager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
         if (manager == null) return false;
         try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
@@ -621,9 +639,11 @@ final class OfflineVideoLibrary {
         String path = uri.getPath();
         if (path == null) return null;
         String name = path.substring(path.lastIndexOf('/') + 1);
+        // URI paths are decoded by Uri.getPath(). Reject names that would
+        // otherwise become unsafe or ambiguous filesystem components.
         if (!isVideo(name)) return null;
-        // A filename must be safe as a single file component on Android.
         name = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        if (name.equals(".") || name.equals("..") || name.startsWith(".")) return null;
         if (name.length() > 100) {
             int dot = name.lastIndexOf('.');
             name = name.substring(0, 90) + name.substring(dot);
