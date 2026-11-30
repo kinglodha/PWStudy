@@ -187,6 +187,9 @@ final class OfflineVideoLibrary {
         DownloadManager manager =
                 (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
         int queued = 0, running = 0, paused = 0, failed = 0, unavailable = 0;
+        int completed = 0;
+        StringBuilder details = new StringBuilder();
+        int detailsShown = 0;
         for (String key : prefs.getAll().keySet()) {
             if (!key.startsWith(DOWNLOAD_ID_PREFIX)) continue;
             long id;
@@ -210,23 +213,57 @@ final class OfflineVideoLibrary {
                     unavailable++;
                     continue;
                 }
-                switch (cursor.getInt(column)) {
+                int status = cursor.getInt(column);
+                switch (status) {
                     case DownloadManager.STATUS_PENDING: queued++; break;
                     case DownloadManager.STATUS_RUNNING: running++; break;
                     case DownloadManager.STATUS_PAUSED: paused++; break;
                     case DownloadManager.STATUS_FAILED: failed++; break;
-                    case DownloadManager.STATUS_SUCCESSFUL: break;
+                    case DownloadManager.STATUS_SUCCESSFUL: completed++; break;
                     default: unavailable++;
+                }
+                // Bound the dialog for large lecture libraries; unknown totals are -1.
+                if (detailsShown < 8 && status != DownloadManager.STATUS_SUCCESSFUL) {
+                    String name = key.substring(DOWNLOAD_ID_PREFIX.length());
+                    int receivedColumn = cursor.getColumnIndex(
+                            DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR);
+                    int totalColumn = cursor.getColumnIndex(
+                            DownloadManager.COLUMN_TOTAL_SIZE_BYTES);
+                    long received = receivedColumn < 0 ? 0L : cursor.getLong(receivedColumn);
+                    long total = totalColumn < 0 ? -1L : cursor.getLong(totalColumn);
+                    details.append("\n").append(name).append(": ")
+                            .append(downloadStateLabel(status));
+                    if (total > 0L && received >= 0L) {
+                        long percent = Math.min(100L, (long) (100.0 * received / total));
+                        details.append(" (").append(percent).append("%)");
+                    } else if (received > 0L) {
+                        details.append(" (").append(received / 1048576L).append(" MB received)");
+                    }
+                    detailsShown++;
                 }
             } catch (RuntimeException error) {
                 unavailable++;
             }
         }
         if (queued + running + paused + failed + unavailable == 0)
-            return "No pending downloads are recorded.";
-        return "Download status: " + queued + " queued, " + running + " downloading, "
-                + paused + " paused, " + failed + " failed, "
-                + unavailable + " unavailable. Open Android Downloads to inspect or retry.";
+            return completed > 0 ? completed + " completed download(s); no active transfers."
+                    : "No pending downloads are recorded.";
+        return "Download status: " + completed + " complete, " + queued + " queued, "
+                + running + " downloading, " + paused + " paused, " + failed
+                + " failed, " + unavailable + " unavailable."
+                + details + (queued + running + paused + failed > detailsShown
+                        ? "\nMore transfers are available in Android Downloads." : "")
+                + "\nOpen Android Downloads to inspect or retry.";
+    }
+
+    private static String downloadStateLabel(int status) {
+        switch (status) {
+            case DownloadManager.STATUS_PENDING: return "queued";
+            case DownloadManager.STATUS_RUNNING: return "downloading";
+            case DownloadManager.STATUS_PAUSED: return "paused";
+            case DownloadManager.STATUS_FAILED: return "failed";
+            default: return "unavailable";
+        }
     }
 
     private static String availableFilename(Context context, File directory, String name) {
