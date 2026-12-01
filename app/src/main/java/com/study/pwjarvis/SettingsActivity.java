@@ -33,7 +33,8 @@ public class SettingsActivity extends Activity {
     private static final int GOLD = 0xFFB79748;
     private static final int GOLD_BORDER = 0xFF55452C;
     private String section;
-    private int safeAccent() { try { return AppAppearance.readableOn(AppAppearance.accentColor(this), background); } catch (RuntimeException e) { return GOLD; } }
+    private int selectedAccent() { try { return AppAppearance.accentColor(this); } catch (RuntimeException e) { return GOLD; } }
+    private int safeAccent() { return AppAppearance.readableOn(selectedAccent(), background); }
     private NamedPalette palette;
     private TextView iconSummary;
     private android.widget.ImageView iconPreview;
@@ -147,7 +148,7 @@ public class SettingsActivity extends Activity {
         addAction(root, "Appearance & colours", "Named colour wheel, text, accent and Home background",
                 () -> startActivity(new Intent(this, CustomizationActivity.class)));
         addAction(root, "120 named shades", "Choose and apply an accent colour directly",
-                () -> startActivityForResult(ColourWheelActivity.picker(this, "Accent colour", safeAccent(), false), NAMED_ACCENT));
+                () -> startActivityForResult(ColourWheelActivity.picker(this, "Accent colour", selectedAccent(), false), NAMED_ACCENT));
         }
         if ("telegram".equals(section)) {
         addHeading(root, "TELEGRAM");
