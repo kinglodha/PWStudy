@@ -13,23 +13,29 @@ public final class PdfReaderSettings {
     private static SharedPreferences p(Context context) {
         return context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
+    private static int safeInt(SharedPreferences preferences, String key, int fallback) {
+        try { return preferences.getInt(key, fallback); } catch (ClassCastException e) { return fallback; }
+    }
+    private static boolean safeBoolean(SharedPreferences preferences, String key, boolean fallback) {
+        try { return preferences.getBoolean(key, fallback); } catch (ClassCastException e) { return fallback; }
+    }
     public static int theme(Context c) {
-        return Math.max(0, Math.min(2, p(c).getInt("theme", 0)));
+        return Math.max(0, Math.min(2, safeInt(p(c), "theme", 0)));
     }
     public static void setTheme(Context c, int value) {
         p(c).edit().putInt("theme", Math.max(0, Math.min(2, value))).apply();
     }
-    public static boolean fitWidth(Context c) { return p(c).getBoolean("fit_width", false); }
+    public static boolean fitWidth(Context c) { return safeBoolean(p(c), "fit_width", false); }
     public static void setFitWidth(Context c, boolean v) { p(c).edit().putBoolean("fit_width", v).apply(); }
-    public static boolean keepAwake(Context c) { return p(c).getBoolean("keep_awake", false); }
+    public static boolean keepAwake(Context c) { return safeBoolean(p(c), "keep_awake", false); }
     public static void setKeepAwake(Context c, boolean v) { p(c).edit().putBoolean("keep_awake", v).apply(); }
-    public static boolean swipeNavigation(Context c) { return p(c).getBoolean("swipe_navigation", true); }
+    public static boolean swipeNavigation(Context c) { return safeBoolean(p(c), "swipe_navigation", true); }
     public static void setSwipeNavigation(Context c, boolean v) { p(c).edit().putBoolean("swipe_navigation", v).apply(); }
-    public static boolean rememberPage(Context c) { return p(c).getBoolean("remember_page", true); }
+    public static boolean rememberPage(Context c) { return safeBoolean(p(c), "remember_page", true); }
     public static void setRememberPage(Context c, boolean v) { p(c).edit().putBoolean("remember_page", v).apply(); }
     /** 0 disables automatic toolbar hiding. */
     public static int controlsDelay(Context c) {
-        int value = p(c).getInt("controls_delay", 4);
+        int value = safeInt(p(c), "controls_delay", 4);
         return validDelay(value) ? value : 4;
     }
     public static void setControlsDelay(Context c, int seconds) {
@@ -105,10 +111,10 @@ public final class PdfReaderSettings {
         SharedPreferences preferences = p(c);
         String modern = pageKey(document);
         if (preferences.contains(modern))
-            return Math.max(0, preferences.getInt(modern, 0));
+            return Math.max(0, safeInt(preferences, modern, 0));
         String legacy = legacyPageKey(document);
         if (!preferences.contains(legacy)) return 0;
-        int page = Math.max(0, preferences.getInt(legacy, 0));
+        int page = Math.max(0, safeInt(preferences, legacy, 0));
         // Retain the legacy key so another document with a colliding old hash
         // can still migrate its own previous position on first access.
         preferences.edit().putInt(modern, page).apply();
