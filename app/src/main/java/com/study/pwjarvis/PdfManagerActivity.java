@@ -59,7 +59,7 @@ public class PdfManagerActivity extends Activity {
     private final Set<String> favorites=new HashSet<>(), read=new HashSet<>(), recent=new HashSet<>();
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private android.content.SharedPreferences prefs(){return getSharedPreferences("pdf_manager",MODE_PRIVATE);}
-    private Set<String> stored(String key){return new HashSet<>(prefs().getStringSet(key,Collections.emptySet()));}
+    private Set<String> stored(String key){if("recent".equals(key))return new HashSet<>(PdfRecentHistory.ids(this));try{return new HashSet<>(prefs().getStringSet(key,Collections.emptySet()));}catch(ClassCastException e){return new HashSet<>();}}
     private void save(String key,Set<String> set){prefs().edit().putStringSet(key,new HashSet<>(set)).apply();}
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -320,7 +320,7 @@ public class PdfManagerActivity extends Activity {
             if(!mode.equals("Recent")&&!folderOf(f)){int progress=PdfReadingProgress.percent(this,id);if(filter.equals("Unread")&&(read.contains(id)||progress>0))continue;if(filter.equals("In progress")&&(read.contains(id)||progress<=0))continue;if(filter.equals("Completed")&&!read.contains(id))continue;}
             if(!name.toLowerCase(Locale.ROOT).contains(q))continue;
             if(mode.equals("Favorites")&&!favorites.contains(id))continue;
-            if(mode.equals("Recent")&&!recent.contains(id)&&prefs().getLong("recent:"+id,0)==0)continue;
+            if(mode.equals("Recent")&&!recent.contains(id)&&PdfRecentHistory.time(this,id)==0)continue;
             if(mode.equals("Bookmarks")&&PdfStudyStorage.bookmarks(this,id).isEmpty())continue;
             shown.add(f);
         }
@@ -431,7 +431,10 @@ public class PdfManagerActivity extends Activity {
         if("file".equals(f.getUri().getScheme()))i.putExtra("file_path",documentKey(f));
         else i.setData(f.getUri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if(page>=0)i.putExtra("initial_page",page);
-        try{startActivity(i);}catch(Exception e){Toast.makeText(this,"Unable to open PDF: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+        try{
+            if(!f.canRead())throw new java.io.IOException("File unavailable");
+            startActivity(i);
+        }catch(Exception e){android.util.Log.w("TweakRecent","PDF unavailable",e);Toast.makeText(this,"PDF unavailable. Open it again from your device.",Toast.LENGTH_LONG).show();}
     }
     private void loadCover(String key,ImageView view){
         if(closed||failedCovers.contains(key))return;
