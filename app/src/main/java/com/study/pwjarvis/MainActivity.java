@@ -174,7 +174,7 @@ public class MainActivity extends Activity {
                 Intent intent=new Intent(this,PdfActivity.class);
                 if(id.startsWith("/"))intent.putExtra("file_path",id);
                 else intent.setData(Uri.parse(id)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(intent);
+                openRecentPdf(intent, id);
             });
             count++;
         }
@@ -185,12 +185,29 @@ public class MainActivity extends Activity {
             addCard(parent,"📄  "+file.getName(),folder+"  •  Saved PDF",false,()->{
                 Intent intent=new Intent(this,PdfActivity.class);
                 intent.putExtra("file_path",file.getAbsolutePath());
-                startActivity(intent);
+                openRecentPdf(intent, file.getAbsolutePath());
             });
             count++;
         }
         if(count==0)addCard(parent,"No saved PDFs yet","Open a PDF to continue reading here",false,
                 ()->open(PdfManagerActivity.class));
+    }
+
+    private void openRecentPdf(Intent intent, String id) {
+        try {
+            if (id.startsWith("/")) {
+                File file = new File(id);
+                if (!file.isFile() || !file.canRead()) throw new java.io.IOException("File no longer accessible");
+            } else {
+                try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(Uri.parse(id), "r")) {
+                    if (descriptor == null) throw new java.io.IOException("Document unavailable");
+                }
+            }
+            startActivity(intent);
+        } catch (Exception e) {
+            android.util.Log.w("TweakRecent", "Unable to open recent PDF", e);
+            Toast.makeText(this, "PDF unavailable. Open it again from your device.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private List<File> recentPdfs() {
