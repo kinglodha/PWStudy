@@ -233,7 +233,8 @@ public class MainActivity extends Activity {
                 {"Flashcards", "Offline question-answer decks and spaced review"},
                 {"Focus timer", "Focus sessions, breaks and local study history"},
                 {"Offline OCR", "Open a scanned PDF to recognize English or Hindi text"},
-                {"PDF folders", "Manage saved device folders and cover views"}
+                {"PDF folders", "Manage saved device folders and cover views"},
+                {"📁  File manager", "Browse all file types and folders"}
         };
         Runnable[] actions = new Runnable[] {
                 () -> choosePdf(PICK_TOOLS_PDF), () -> choosePdf(PICK_TOOLS_PDF),
@@ -244,7 +245,8 @@ public class MainActivity extends Activity {
                 () -> open(PdfOrganizerActivity.class),
                 () -> open(StudyPlannerActivity.class), () -> open(FlashcardsActivity.class),
                 () -> open(FocusTimerActivity.class),
-                () -> choosePdf(PICK_READER_PDF), () -> open(PdfManagerActivity.class)
+                () -> choosePdf(PICK_READER_PDF), () -> open(PdfManagerActivity.class),
+                () -> open(FileManagerActivity.class)
         };
         if (features.length != actions.length) { parent.addView(text("Tool configuration unavailable",14,false,Color.WHITE)); return; }
         if (!grid) {
