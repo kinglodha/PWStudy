@@ -5,6 +5,9 @@ on:
     branches: [ "pwstudy-v3-integration-preview-2026-11-29", "main", "pwstudy-v1", "pwstudy-telegram-fix", "pwstudy-player-pdf-fix", "pwstudy-pdf-settings-2026-11-16", "pwstudy-pdf-toolbar-custom-2026-11-16", "pwstudy-advanced-pdf-tools-2026-11-16", "pwstudy-pdfs-home-customize-2026-11-17", "pwstudy-admob-test-2026-11-18", "pwstudy-telegram-landscape-2026-11-18", "pwstudy-adfree-2026-11-18", "pwstudy-restore-*", "pwstudy-v3-safe-*", "pwstudy-v3-lecture-resume-*", "pwstudy-v3-icon-option3-*", "pwstudy-v3-settings-recent-crash-fix-*" ]
   workflow_dispatch:
 
+env:
+  TWEAK_VERSION_CODE: ${{ github.run_number }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -53,6 +56,41 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+
+      - name: Configure persistent APK signing
+        env:
+          KEYSTORE_B64: ${{ secrets.TWEAK_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TWEAK_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TWEAK_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.TWEAK_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Start well above the legacy manually assigned version codes.
+          echo "TWEAK_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          if [ -z "$KEYSTORE_B64" ]; then
+            if [ -n "$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]; then
+              echo "::error::Incomplete persistent signing secrets"
+              exit 1
+            fi
+            echo "::warning::Persistent signing key not configured. APKs use temporary debug signing and may not update an installed version."
+            echo "Signing: temporary debug key; upgrades are NOT guaranteed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Incomplete persistent signing secrets"
+            exit 1
+          fi
+          keyfile="$RUNNER_TEMP/tweak-signing.jks"
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keyfile"
+          keytool -list -keystore "$keyfile" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
+          {
+            echo "TWEAK_KEYSTORE_PATH=$keyfile"
+            echo "TWEAK_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "TWEAK_KEY_ALIAS=$KEY_ALIAS"
+            echo "TWEAK_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Signing: persistent private keystore configured." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prevent ad SDK regressions
         run: |
@@ -196,10 +234,55 @@ jobs:
           aapt=$(find "${ANDROID_HOME}/build-tools" -type f -name aapt | sort -V | tail -n 1)
           "$aapt" dump badging "$apk" > build/launcher-badging.txt
           grep -Fx "application-label:'Tweak'" build/launcher-badging.txt
+          grep -F "versionCode='$TWEAK_VERSION_CODE'" build/launcher-badging.txt
 
-      - name: Upload APK
+      - name: Preserve standard APK and verify signature
+        run: |
+          mkdir -p build/distribution
+          cp app/build/outputs/apk/debug/app-debug.apk build/distribution/TWEAK.apk
+          signer=$(find "${ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          "$signer" verify --print-certs build/distribution/TWEAK.apk > build/standard-signature.txt
+          grep 'certificate SHA-256 digest:' build/standard-signature.txt | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload standard APK
         uses: actions/upload-artifact@v4
         with:
-          name: TWEAK-unified-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: PWStudy-debug-apk
+          path: build/distribution/TWEAK.apk
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Build side-by-side preview APK
+        run: |
+          for attempt in 1 2 3 4; do
+            if gradle -PpwstudyPreview assembleDebug --stacktrace; then exit 0; fi
+            if [ "$attempt" -eq 4 ]; then exit 1; fi
+            sleep $((attempt * 30))
+          done
+
+      - name: Verify preview package, launcher and signing identity
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          aapt=$(find "${ANDROID_HOME}/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          signer=$(find "${ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          "$aapt" dump badging "$apk" > build/preview-badging.txt
+          grep -F "package: name='com.study.pwjarvis.preview'" build/preview-badging.txt
+          grep -F "versionCode='$TWEAK_VERSION_CODE'" build/preview-badging.txt
+          grep -Fx "application-label:'Tweak Preview'" build/preview-badging.txt
+          grep -F "launchable-activity: name='com.study.pwjarvis.TweakDefaultLauncher'" build/preview-badging.txt
+          cp "$apk" build/distribution/TWEAK-Preview.apk
+          "$signer" verify --print-certs build/distribution/TWEAK-Preview.apk > build/preview-signature.txt
+          diff <(grep 'certificate SHA-256 digest:' build/standard-signature.txt) <(grep 'certificate SHA-256 digest:' build/preview-signature.txt)
+
+      - name: Upload side-by-side preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PWStudy-preview-apk
+          path: build/distribution/TWEAK-Preview.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove private keystore from runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tweak-signing.jks"
