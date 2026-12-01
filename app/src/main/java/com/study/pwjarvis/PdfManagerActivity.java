@@ -15,7 +15,10 @@ import java.util.concurrent.*;
 
 /** Additive device-PDF browser. Never changes the existing home or video player. */
 public class PdfManagerActivity extends Activity {
-    private static final int PICK_TREE=6211, PICK_PDF=6212;
+    private static final int PICK_TREE=6211, PICK_PDF=6212, STORAGE_ACCESS=6213, LEGACY_ACCESS=6214;
+    private boolean automaticStorage;
+    private String folderFilter;
+    private final Map<String,String> automaticFolders=new LinkedHashMap<>();
     private final ExecutorService coverIo=Executors.newFixedThreadPool(2);
     private final Map<String,FileInfo> metadata=new HashMap<>();
     private final Map<String,ArrayList<java.lang.ref.WeakReference<ImageView>>> pendingCovers=new HashMap<>();
@@ -70,7 +73,7 @@ public class PdfManagerActivity extends Activity {
         favorites.addAll(stored("favorites"));read.addAll(stored("read"));recent.addAll(stored("recent"));
         showHidden=prefs().getBoolean("hidden",false);showCovers=prefs().getBoolean("covers",true);
         hideRead=prefs().getBoolean("hide_read",false);folderPreview=prefs().getBoolean("folder_preview",true);
-        layout=prefs().getString("layout","Book Cover");order=prefs().getString("sort","Name A-Z");light=prefs().getBoolean("light_library",false);
+        layout=prefs().getString("layout","List");order=prefs().getString("sort","Newest");light=prefs().getBoolean("light_library",false);
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(6),dp(6),dp(6),0);screen=root;
         // Keep title and sorting controls below network, clock and display cutout.
         // Also reserve navigation-bar space below the six library tabs.
@@ -83,7 +86,7 @@ public class PdfManagerActivity extends Activity {
             return androidx.core.view.WindowInsetsCompat.CONSUMED;
         });
         header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title=new TextView(this);title.setText("Library");title.setTextSize(24);title.setTypeface(null,Typeface.BOLD);title.setTag("title");
+        TextView title=new TextView(this);title.setText("Documents");title.setTextSize(24);title.setTypeface(null,Typeface.BOLD);title.setTag("title");
         header.addView(title,new LinearLayout.LayoutParams(0,dp(52),1));
         header.addView(tool("⌂","Home",this::goHome),new LinearLayout.LayoutParams(dp(38),dp(48)));
         header.addView(tool("⇅","Sort PDFs",this::sortDialog),new LinearLayout.LayoutParams(dp(38),dp(48)));
@@ -103,7 +106,7 @@ public class PdfManagerActivity extends Activity {
         String[] icons={"⌂","▤","▣","◷","♥","★"};
         String[] names={"Home","Library","Folder","Recent","Favorites","Bookmarks"};
         for(int k=0;k<names.length;k++){
-            String tab=names[k];TextView t=tool(icons[k]+"\n"+tab,tab,()->{if(tab.equals("Home")){goHome();return;}mode=tab;if(tab.equals("Folder"))currentFolder=tree;refresh();});
+            String tab=names[k];TextView t=tool(icons[k]+"\n"+tab,tab,()->{if(tab.equals("Home")){goHome();return;}mode=tab;folderFilter=null;if(tab.equals("Folder"))currentFolder=tree;renderFolderStrip();refresh();});
             t.setTextSize(11);t.setMaxLines(2);t.setEllipsize(TextUtils.TruncateAt.END);tabLabels.add(t);tabs.addView(t,new LinearLayout.LayoutParams(0,dp(56),1));
         }
         search=new EditText(this);search.setSingleLine(true);search.setHint("Search all PDFs");
@@ -147,7 +150,7 @@ public class PdfManagerActivity extends Activity {
                 TextView meta=new TextView(PdfManagerActivity.this);
                 String state=mode.equals("Recent")?"Page "+(PdfReaderSettings.lastPage(PdfManagerActivity.this,document)+1):read.contains(document)?"Completed":progress>=100?"Last page":progress>0?progress+"%":"PDF";
                 String size=android.text.format.Formatter.formatShortFileSize(PdfManagerActivity.this,sizeOf(f));
-                meta.setText(folderOf(f)?"Folder":state+(sizeOf(f)>0?" · "+size:"")+(rowLayout?" · "+dateLabel(f):""));
+                meta.setText(folderOf(f)?"Folder":state+(sizeOf(f)>0?" · "+size:"")+(rowLayout?" · "+dateLabel(f):"")+(rowLayout&&automaticStorage&&info(f)!=null&&info(f).parent!=null?" · "+new java.io.File(info(f).parent).getName():""));
                 meta.setTextSize(11);meta.setTextColor(secondary());LinearLayout actionsRow=new LinearLayout(PdfManagerActivity.this);actionsRow.setGravity(Gravity.CENTER_VERTICAL);
                 if(rowLayout){details.addView(meta);if(progress>0&&!folderOf(f)){ProgressBar indicator=new ProgressBar(PdfManagerActivity.this,null,android.R.attr.progressBarStyleHorizontal);indicator.setMax(100);indicator.setProgress(progress);details.addView(indicator,new LinearLayout.LayoutParams(-1,dp(5)));}}else actionsRow.addView(meta,new LinearLayout.LayoutParams(0,dp(34),1));
                 if(!folderOf(f)){TextView heart=new TextView(PdfManagerActivity.this);heart.setText(favorites.contains(documentKey(f))?"♥":"♡");heart.setTextSize(22);heart.setTextColor(favorites.contains(document)?0xffef8b25:foreground());heart.setGravity(Gravity.CENTER);actionsRow.addView(heart,new LinearLayout.LayoutParams(dp(32),dp(34)));heart.setOnClickListener(v->{String id=documentKey(f);if(!favorites.add(id))favorites.remove(id);save("favorites",favorites);refresh();});}
@@ -176,7 +179,42 @@ public class PdfManagerActivity extends Activity {
         setContentView(root);applyLibraryTheme();setLayout();
         androidx.core.view.ViewCompat.requestApplyInsets(root);
         String saved=shortcuts.active();
-        if(saved!=null)selectFolder(saved);else {renderFolderStrip();status.setText("Add a storage folder to show your PDFs.");}
+        if(hasStorageAccess()) useAutomaticStorage();
+        else if(saved!=null)selectFolder(saved);else {renderFolderStrip();status.setText("Tap All to grant storage access once and discover every PDF folder.");}
+    }
+    private boolean hasStorageAccess(){
+        if(Build.VERSION.SDK_INT>=30)return Environment.isExternalStorageManager();
+        return checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    private void requestStorage(){
+        if(hasStorageAccess()){useAutomaticStorage();return;}
+        new AlertDialog.Builder(this).setTitle("Automatically show PDF folders")
+            .setMessage("Grant shared storage access once. Your existing subject folders and PDFs will appear automatically. Private app folders remain restricted.")
+            .setPositiveButton("Allow access",(d,w)->{
+                if(Build.VERSION.SDK_INT>=30){
+                    try{startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,Uri.parse("package:"+getPackageName())),STORAGE_ACCESS);}
+                    catch(RuntimeException e){try{startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),STORAGE_ACCESS);}catch(RuntimeException unavailable){chooseTree();}}
+                }else requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE},LEGACY_ACCESS);
+            }).setNeutralButton("Choose folder",(d,w)->chooseTree()).setNegativeButton("Cancel",null).show();
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==LEGACY_ACCESS&&hasStorageAccess())useAutomaticStorage();}
+    private void useAutomaticStorage(){
+        automaticStorage=true;folderFilter=null;mode="All PDFs";filter="All files";
+        tree=DocumentFile.fromFile(Environment.getExternalStorageDirectory());currentFolder=tree;
+        renderFolderStrip();scan();
+    }
+    private boolean permittedLocal(DocumentFile doc){
+        if(!"file".equals(doc.getUri().getScheme()))return true;
+        try{java.io.File file=new java.io.File(doc.getUri().getPath());String root=Environment.getExternalStorageDirectory().getCanonicalPath(),path=file.getCanonicalPath();
+            if(!path.equals(root)&&!path.startsWith(root+java.io.File.separator))return false;
+            if(!path.equals(file.getAbsolutePath())&&!path.equals(root))return false;
+            for(String blocked:new String[]{"Android/data","Android/obb"}){String prefix=root+java.io.File.separator+blocked;if(path.equals(prefix)||path.startsWith(prefix+java.io.File.separator))return false;}
+            return true;
+        }catch(Exception e){return false;}
+    }
+    private void addFolderChip(String name,boolean active,Runnable action){
+        Button chip=button(name,action);TweakControls.button(chip,light,active);chip.setSingleLine();chip.setMaxWidth(dp(180));chip.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,dp(40));params.setMargins(dp(3),0,dp(3),0);folderStrip.addView(chip,params);
     }
     private Button button(String label,Runnable run){Button b=new Button(this);b.setText(label);TweakControls.button(b,light,false);b.setOnClickListener(v->run.run());return b;}
     private void goHome(){
@@ -186,10 +224,16 @@ public class PdfManagerActivity extends Activity {
     private void renderFolderStrip(){
         if(folderStrip==null)return;
         folderStrip.removeAllViews();
+        addFolderChip("All",automaticStorage&&folderFilter==null,()->{if(automaticStorage){folderFilter=null;mode="All PDFs";renderFolderStrip();refresh();}else requestStorage();});
+        if(automaticStorage){
+            ArrayList<Map.Entry<String,String>> tabs=new ArrayList<>(automaticFolders.entrySet());
+            tabs.sort((a,b)->a.getValue().compareToIgnoreCase(b.getValue()));
+            for(Map.Entry<String,String> item:tabs){String key=item.getKey();addFolderChip(item.getValue(),key.equals(folderFilter),()->{folderFilter=key;mode="All PDFs";filter="All files";renderFolderStrip();refresh();});}
+        }
         String selected=shortcuts.active();
         for(String uri:shortcuts.all()){
             Button chip=button(shortcuts.label(uri),()->selectFolder(uri));
-            TweakControls.button(chip,light,uri.equals(selected));
+            TweakControls.button(chip,light,!automaticStorage&&uri.equals(selected));
             chip.setMaxWidth(dp(170));chip.setSingleLine();chip.setEllipsize(TextUtils.TruncateAt.END);
             chip.setOnLongClickListener(v->{manageFolders();return true;});
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,dp(40));params.setMargins(dp(3),0,dp(3),0);
@@ -203,6 +247,7 @@ public class PdfManagerActivity extends Activity {
         try{
             DocumentFile selected=DocumentFile.fromTreeUri(this,Uri.parse(uri));
             if(selected==null)throw new IllegalArgumentException("Invalid storage folder");
+            automaticStorage=false;folderFilter=null;automaticFolders.clear();
             shortcuts.activate(uri);tree=selected;currentFolder=tree;mode="All PDFs";filter="All files";
             scanGeneration++;scanning=true;all.clear();metadata.clear();folderCovers.clear();hiddenPaths.clear();
             search.setText("");renderFolderStrip();refresh();scan();
@@ -239,6 +284,7 @@ public class PdfManagerActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==STORAGE_ACCESS){if(hasStorageAccess())useAutomaticStorage();else Toast.makeText(this,"Storage access not granted; you can choose a folder instead.",Toast.LENGTH_LONG).show();return;}
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
         if(request==PICK_PDF){
             Uri uri=data.getData();
@@ -260,34 +306,41 @@ public class PdfManagerActivity extends Activity {
         final int generation=++scanGeneration;scanning=true;
         status.setText("Scanning PDFs…");
         DocumentFile root=tree;
+        final boolean auto=automaticStorage;
         io.execute(()->{
             ArrayList<DocumentFile> found=new ArrayList<>();
             ArrayDeque<DocumentFile> queue=new ArrayDeque<>();queue.add(root);
             HashSet<String> visited=new HashSet<>(), hidden=new HashSet<>();
             HashMap<String,String> previews=new HashMap<>(), parents=new HashMap<>();
             HashMap<String,FileInfo> discovered=new HashMap<>();
+            Map<String,String> pdfFolders=new LinkedHashMap<>();
             int errors=0;
-            try{discovered.put(root.getUri().toString(),new FileInfo(root.getName()==null?"PDF storage":root.getName(),null,true,0,0));if(!root.canRead())errors++;}catch(Exception e){errors++;}
-            while(!queue.isEmpty()&&visited.size()<20000&&!closed&&generation==scanGeneration){
+            try{discovered.put(documentKey(root),new FileInfo(root.getName()==null?"PDF storage":root.getName(),null,true,0,0));if(!root.canRead())errors++;}catch(Exception e){errors++;}
+            while(!queue.isEmpty()&&visited.size()<20000&&found.size()<30000&&!closed&&generation==scanGeneration){
                 DocumentFile dir=queue.removeFirst();
-                if(!visited.add(dir.getUri().toString()))continue;
+                if(!permittedLocal(dir)||!visited.add(documentKey(dir)))continue;
                 try{for(DocumentFile child:dir.listFiles()){
-                    if(closed||generation!=scanGeneration)break;
+                    if(closed||generation!=scanGeneration||found.size()>=30000)break;
+                    if(!permittedLocal(child))continue;
                     String name=child.getName();
                     if(name==null)continue;
-                    String id=child.getUri().toString(),parent=dir.getUri().toString();
+                    String id=documentKey(child),parent=documentKey(dir);
                     if(name.startsWith(".")||hidden.contains(parent))hidden.add(id);
                     boolean directory=child.isDirectory();
                     if(directory||name.toLowerCase(Locale.ROOT).endsWith(".pdf"))discovered.put(id,new FileInfo(name,parent,directory,directory?0:child.length(),child.lastModified()));
                     if(directory){queue.add(child);found.add(child);parents.put(id,parent);}
                     else if(name.toLowerCase(Locale.ROOT).endsWith(".pdf")){
                         found.add(child);
-                        if(!hidden.contains(id)){String ancestor=parent;while(ancestor!=null&&!previews.containsKey(ancestor)){previews.put(ancestor,id);ancestor=parents.get(ancestor);}}
+                        if(!hidden.contains(id)){String ancestor=parent;while(ancestor!=null){
+                            if(!previews.containsKey(ancestor))previews.put(ancestor,child.getUri().toString());
+                            FileInfo folder=discovered.get(ancestor);if(auto&&folder!=null&&!ancestor.equals(documentKey(root)))pdfFolders.put(ancestor,folder.name);
+                            ancestor=parents.get(ancestor);
+                        }}
                     }
                 }}catch(Exception ignored){errors++;}
             }
-            final int failed=errors;final boolean limited=!queue.isEmpty();
-            runOnUiThread(()->{if(closed||generation!=scanGeneration)return;scanning=false;all.clear();all.addAll(found);metadata.clear();metadata.putAll(discovered);folderCovers.clear();folderCovers.putAll(previews);hiddenPaths.clear();hiddenPaths.addAll(hidden);failedCovers.clear();synchronized(thumbs){thumbs.clear();}refresh();if(failed>0||limited)status.append(" • Partial scan; check folder access or scan a smaller folder");});
+            final int failed=errors;final boolean limited=!queue.isEmpty()||found.size()>=30000;
+            runOnUiThread(()->{if(closed||generation!=scanGeneration)return;scanning=false;all.clear();all.addAll(found);metadata.clear();metadata.putAll(discovered);folderCovers.clear();folderCovers.putAll(previews);automaticFolders.clear();if(auto)automaticFolders.putAll(pdfFolders);renderFolderStrip();hiddenPaths.clear();hiddenPaths.addAll(hidden);failedCovers.clear();synchronized(thumbs){thumbs.clear();}refresh();if(failed>0||limited)status.append(" • Partial scan; check folder access or scan a smaller folder");});
         });
     }
     private void refresh(){
@@ -311,10 +364,11 @@ public class PdfManagerActivity extends Activity {
         for(DocumentFile f:candidates){
             String id=documentKey(f),name=nameOf(f);
             if(!showHidden&&(name.startsWith(".")||hiddenPaths.contains(id)))continue;
+            if(automaticStorage&&folderFilter!=null&&(mode.equals("All PDFs")||mode.equals("Library"))){if(!id.startsWith(folderFilter+java.io.File.separator))continue;}
             if(mode.equals("Folder")){
                 FileInfo m=info(f);
                 DocumentFile wanted=currentFolder==null?tree:currentFolder;
-                if(m==null||wanted==null||!wanted.getUri().toString().equals(m.parent))continue;
+                if(m==null||wanted==null||!documentKey(wanted).equals(m.parent))continue;
             }else if(folderOf(f))continue;
             if(!mode.equals("Recent")&&hideRead&&read.contains(id))continue;
             if(!mode.equals("Recent")&&!folderOf(f)){int progress=PdfReadingProgress.percent(this,id);if(filter.equals("Unread")&&(read.contains(id)||progress>0))continue;if(filter.equals("In progress")&&(read.contains(id)||progress<=0))continue;if(filter.equals("Completed")&&!read.contains(id))continue;}
@@ -333,7 +387,7 @@ public class PdfManagerActivity extends Activity {
             String an=nameOf(a),bn=nameOf(b);
             return order.equals("Name Z-A")?bn.compareToIgnoreCase(an):an.compareToIgnoreCase(bn);
         });
-        status.setText(scanning&&!mode.equals("Recent")?"Scanning PDFs…":tree==null&&!mode.equals("Recent")?"Add a storage folder":(mode.equals("Folder")&&currentFolder!=null?nameOf(currentFolder):mode)+" • "+shown.size()+" items • "+layout);
+        status.setText(scanning&&!mode.equals("Recent")?"Scanning PDFs…":tree==null&&!mode.equals("Recent")?"Tap All for automatic storage access":(mode.equals("Folder")&&currentFolder!=null?nameOf(currentFolder):mode)+" • "+shown.size()+" items • "+layout);
         for(TextView t:tabLabels){boolean active=t.getContentDescription().toString().equals(mode)||(mode.equals("All PDFs")&&t.getContentDescription().toString().equals("Library"));t.setTextColor(active?(light?0xffe64b40:0xffffffff):(light?0xff737986:0xffb9c4f2));}
         adapter.notifyDataSetChanged();
     }
@@ -386,9 +440,8 @@ public class PdfManagerActivity extends Activity {
         }).show();
     }
     private void sharePdf(DocumentFile f){
-        Intent send=new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM,f.getUri());
-        send.setClipData(ClipData.newRawUri("PDF",f.getUri()));send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try{startActivity(Intent.createChooser(send,"Share PDF"));}catch(Exception e){Toast.makeText(this,"Sharing unavailable",Toast.LENGTH_SHORT).show();}
+        try{Uri uri=f.getUri();if("file".equals(uri.getScheme())){if(!permittedLocal(f))throw new SecurityException();uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".provider",new java.io.File(uri.getPath()));}
+            Intent send=new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM,uri);send.setClipData(ClipData.newRawUri("PDF",uri));send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(send,"Share PDF"));}catch(Exception e){Toast.makeText(this,"Sharing unavailable",Toast.LENGTH_SHORT).show();}
     }
     private void actions(DocumentFile f){
         if(folderOf(f)){open(f);return;}
@@ -457,7 +510,7 @@ public class PdfManagerActivity extends Activity {
             runOnUiThread(()->{ArrayList<java.lang.ref.WeakReference<ImageView>> targets=pendingCovers.remove(key);if(closed)return;if(ready==null){failedCovers.add(key);return;}synchronized(thumbs){thumbs.put(key,ready);}if(targets!=null)for(java.lang.ref.WeakReference<ImageView> ref:targets){ImageView target=ref.get();if(target!=null&&key.equals(target.getTag()))target.setImageBitmap(ready);}});
         });
     }
-    @Override protected void onResume(){super.onResume();if(grid!=null)refresh();}
-    @Override public void onBackPressed(){if(mode.equals("Folder")&&currentFolder!=null&&tree!=null&&!currentFolder.getUri().equals(tree.getUri())){currentFolder=currentFolder.getParentFile();refresh();}else if(!mode.equals("Library")&&!mode.equals("All PDFs")){mode="Library";refresh();}else super.onBackPressed();}
+    @Override protected void onResume(){super.onResume();if(grid!=null){if(automaticStorage&&!hasStorageAccess()){automaticStorage=false;folderFilter=null;tree=null;currentFolder=null;scanGeneration++;scanning=false;all.clear();metadata.clear();automaticFolders.clear();renderFolderStrip();}refresh();}}
+    @Override public void onBackPressed(){if(folderFilter!=null){folderFilter=null;mode="All PDFs";renderFolderStrip();refresh();return;}if(mode.equals("Folder")&&currentFolder!=null&&tree!=null&&!currentFolder.getUri().equals(tree.getUri())){currentFolder=currentFolder.getParentFile();refresh();}else if(!mode.equals("Library")&&!mode.equals("All PDFs")){mode="Library";refresh();}else super.onBackPressed();}
     @Override protected void onDestroy(){closed=true;scanGeneration++;io.shutdownNow();coverIo.shutdownNow();pendingCovers.clear();super.onDestroy();}
 }
