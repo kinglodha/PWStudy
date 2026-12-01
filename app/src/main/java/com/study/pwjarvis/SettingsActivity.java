@@ -83,8 +83,10 @@ public class SettingsActivity extends Activity {
         addHeading(root, "APPEARANCE");
         addAction(root, "Appearance & colours", "Named colour wheel, text, accent and Home background",
                 () -> startActivity(new Intent(this, CustomizationActivity.class)));
+        addAction(root, "120 named shades", "Open the named colour picker directly",
+                () -> startActivity(new Intent(this, CustomizationActivity.class)));
         addIconRow(root);
-        addAction(root, "Custom icon from gallery or device", "Create a Tweak home-screen shortcut using your image", this::pickCustomIcon);
+        addAction(root, "Custom icon from gallery or device", "Import a photo as a home-screen shortcut (launcher support required)", this::pickCustomIcon);
         addHeading(root, "APP");
         addSwitch(root, "Telegram AMOLED black mode", "Pure black native background and Telegram web theme (where supported)",
                 getSharedPreferences("telegram_controls", MODE_PRIVATE).getBoolean("amoled", true),
@@ -97,6 +99,8 @@ public class SettingsActivity extends Activity {
                 () -> startActivity(new Intent(this, HomeCustomizationActivity.class)));
         addAction(root, "PDFs on this device", "Open files from Downloads and folders with the built-in viewer",
                 () -> startActivity(new Intent(this, DeviceDocumentsActivity.class)));
+        addAction(root, "File manager", "Browse folders, open, rename, share and delete files",
+                () -> startActivity(new Intent(this, FileManagerActivity.class)));
         addAction(root, "Offline library", "Manage saved PDFs and videos",
                 () -> startActivity(new Intent(this, LibraryActivity.class)));
 
@@ -274,7 +278,7 @@ public class SettingsActivity extends Activity {
         iconPreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(dp(38), dp(38));
         imageParams.rightMargin = dp(12); r.addView(iconPreview, imageParams);
-        LinearLayout labels = textColumn(r, "App icon", null);
+        LinearLayout labels = textColumn(r, "Change app icon", null);
         iconSummary = title("", 13, 0xFFBDC9D9); labels.addView(iconSummary);
         r.addView(title("›", 26, 0xFF91AACE));
         r.setOnClickListener(v -> chooseAppIcon()); r.setFocusable(true);
