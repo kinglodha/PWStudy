@@ -2,17 +2,43 @@ plugins {
     id 'com.android.application'
 }
 
+// CI injects the same private keystore for every upgradeable APK.
+// Never commit a signing key or its passwords to the repository.
+def signingPath = System.getenv('TWEAK_KEYSTORE_PATH')
+def signingStorePassword = System.getenv('TWEAK_KEYSTORE_PASSWORD')
+def signingAlias = System.getenv('TWEAK_KEY_ALIAS')
+def signingKeyPassword = System.getenv('TWEAK_KEY_PASSWORD')
+def ciVersion = System.getenv('TWEAK_VERSION_CODE')
+def isPreview = project.hasProperty('pwstudyPreview')
+if (signingPath && (!file(signingPath).isFile() || !signingStorePassword || !signingAlias || !signingKeyPassword)) {
+    throw new GradleException('Incomplete TWEAK persistent signing configuration')
+}
 android {
+    signingConfigs {
+        if (signingPath) {
+            persistent {
+                storeFile file(signingPath)
+                storePassword signingStorePassword
+                keyAlias signingAlias
+                keyPassword signingKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (signingPath) signingConfig signingConfigs.persistent
+        }
+    }
     namespace 'com.study.pwjarvis'
     compileSdk 35
 
     defaultConfig {
-        applicationId = project.hasProperty('pwstudyPreview') ? 'com.study.pwjarvis.preview' : 'com.study.pwjarvis'
-        manifestPlaceholders = [appLabel: 'Tweak']
+        applicationId = isPreview ? 'com.study.pwjarvis.preview' : 'com.study.pwjarvis'
+        manifestPlaceholders = [appLabel: isPreview ? 'Tweak Preview' : 'Tweak']
         minSdk 23
         targetSdk 35
-        versionCode 15
-        versionName '0.15-gold-settings-auto-pdfs'
+        versionCode ciVersion ? Integer.parseInt(ciVersion) : 16
+        versionName '0.16-dual-apk-upgrade'
     }
 }
 
