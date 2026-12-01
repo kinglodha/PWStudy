@@ -32,7 +32,7 @@ public class SettingsActivity extends Activity {
     private TextView iconSummary;
     private android.widget.ImageView iconPreview;
     private final ArrayList<TextView> headings = new ArrayList<>();
-    private static final int NAMED_ICON = 404;
+    private static final int NAMED_ICON = 404, NAMED_ACCENT = 405;
     private final ArrayList<View> searchRows = new ArrayList<>();
     private static final int EXPORT_READER = 401, IMPORT_READER = 402, IMPORT_ICON = 403;
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + .5f); }
@@ -83,8 +83,8 @@ public class SettingsActivity extends Activity {
         addHeading(root, "APPEARANCE");
         addAction(root, "Appearance & colours", "Named colour wheel, text, accent and Home background",
                 () -> startActivity(new Intent(this, CustomizationActivity.class)));
-        addAction(root, "120 named shades", "Open the named colour picker directly",
-                () -> startActivity(new Intent(this, CustomizationActivity.class)));
+        addAction(root, "120 named shades", "Choose and apply an accent colour directly",
+                () -> startActivityForResult(ColourWheelActivity.picker(this, "Accent colour", AppAppearance.accentColor(this), false), NAMED_ACCENT));
         addIconRow(root);
         addAction(root, "Custom icon from gallery or device", "Import a photo as a home-screen shortcut (launcher support required)", this::pickCustomIcon);
         addHeading(root, "APP");
@@ -415,6 +415,15 @@ public class SettingsActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null) return;
+        if (request == NAMED_ACCENT) {
+            int colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
+            if (palette.indexOf(colour) >= 0) {
+                AppAppearance.setAccentColor(this, colour);
+                notifyUser("Accent colour saved");
+                recreate();
+            }
+            return;
+        }
         if (request == NAMED_ICON) {
             int colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
             if (palette.indexOf(colour) >= 0) changeLauncher(LauncherIcons.named(colour));
