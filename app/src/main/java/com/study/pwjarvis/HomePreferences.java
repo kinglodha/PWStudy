@@ -20,13 +20,13 @@ public final class HomePreferences {
         return c.getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
     public static boolean get(Context c, String key, boolean fallback) {
-        return prefs(c).getBoolean(key, fallback);
+        try { return prefs(c).getBoolean(key, fallback); } catch (ClassCastException e) { return fallback; }
     }
     public static void set(Context c, String key, boolean value) {
         prefs(c).edit().putBoolean(key, value).apply();
     }
     public static int recentCount(Context c) {
-        return prefs(c).getInt(RECENT_COUNT, 3);
+        try { return Math.max(0, Math.min(30, prefs(c).getInt(RECENT_COUNT, 3))); } catch (ClassCastException e) { return 3; }
     }
     public static void setRecentCount(Context c, int value) {
         prefs(c).edit().putInt(RECENT_COUNT, value).apply();
