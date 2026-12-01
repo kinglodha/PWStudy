@@ -63,6 +63,8 @@ public class PdfManagerActivity extends Activity {
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private android.content.SharedPreferences prefs(){return getSharedPreferences("pdf_manager",MODE_PRIVATE);}
     private Set<String> stored(String key){if("recent".equals(key))return new HashSet<>(PdfRecentHistory.ids(this));try{return new HashSet<>(prefs().getStringSet(key,Collections.emptySet()));}catch(ClassCastException e){return new HashSet<>();}}
+    private boolean safeBoolean(String key,boolean fallback){try{return prefs().getBoolean(key,fallback);}catch(ClassCastException e){return fallback;}}
+    private String safeString(String key,String fallback){try{String value=prefs().getString(key,fallback);return value==null?fallback:value;}catch(ClassCastException e){return fallback;}}
     private void save(String key,Set<String> set){prefs().edit().putStringSet(key,new HashSet<>(set)).apply();}
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -71,9 +73,9 @@ public class PdfManagerActivity extends Activity {
         getWindow().setStatusBarColor(0xff39489e);getWindow().setNavigationBarColor(0xff39489e);
         shortcuts=new PdfFolderShortcuts(this);
         favorites.addAll(stored("favorites"));read.addAll(stored("read"));recent.addAll(stored("recent"));
-        showHidden=prefs().getBoolean("hidden",false);showCovers=prefs().getBoolean("covers",true);
-        hideRead=prefs().getBoolean("hide_read",false);folderPreview=prefs().getBoolean("folder_preview",true);
-        layout=prefs().getString("layout","List");order=prefs().getString("sort","Newest");light=prefs().getBoolean("light_library",false);
+        showHidden=safeBoolean("hidden",false);showCovers=safeBoolean("covers",true);
+        hideRead=safeBoolean("hide_read",false);folderPreview=safeBoolean("folder_preview",true);
+        layout=safeString("layout","List");order=safeString("sort","Newest");light=safeBoolean("light_library",false);
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(6),dp(6),dp(6),0);screen=root;
         // Keep title and sorting controls below network, clock and display cutout.
         // Also reserve navigation-bar space below the six library tabs.
@@ -427,6 +429,10 @@ public class PdfManagerActivity extends Activity {
     }
     private String dateLabel(DocumentFile f){
         long time=modifiedOf(f);if(time<=0)return "Unknown date";
+        java.text.SimpleDateFormat day=new java.text.SimpleDateFormat("yyyyMMdd",Locale.ROOT);
+        String value=day.format(new Date(time));java.util.Calendar today=java.util.Calendar.getInstance();
+        if(value.equals(day.format(today.getTime())))return "Today";today.add(java.util.Calendar.DATE,-1);
+        if(value.equals(day.format(today.getTime())))return "Yesterday";
         return new java.text.SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(new Date(time));
     }
     private void filters(){
