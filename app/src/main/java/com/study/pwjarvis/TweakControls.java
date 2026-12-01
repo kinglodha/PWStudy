@@ -21,11 +21,17 @@ public final class TweakControls {
         androidx.core.view.WindowInsetsControllerCompat bars = androidx.core.view.WindowCompat.getInsetsController(activity.getWindow(), root);
         bars.setAppearanceLightStatusBars(false);
         bars.setAppearanceLightNavigationBars(false);
+        final int left=root.getPaddingLeft(),top=root.getPaddingTop(),right=root.getPaddingRight(),bottom=root.getPaddingBottom();
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             androidx.core.graphics.Insets safe = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()
                     | androidx.core.view.WindowInsetsCompat.Type.displayCutout() | androidx.core.view.WindowInsetsCompat.Type.ime());
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            view.setPadding(left+safe.left, top+safe.top, right+safe.right, bottom+safe.bottom);
             return insets;
+        });
+        if (androidx.core.view.ViewCompat.isAttachedToWindow(root)) androidx.core.view.ViewCompat.requestApplyInsets(root);
+        else root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View view){view.removeOnAttachStateChangeListener(this);androidx.core.view.ViewCompat.requestApplyInsets(view);}
+            public void onViewDetachedFromWindow(View view){}
         });
     }
 
