@@ -154,6 +154,8 @@ public class MainActivity extends Activity {
                 () -> open(PdfManagerActivity.class));
         addCard(parent, "＋  Open PDF", "Pick a PDF and start reading instantly", false,
                 () -> choosePdf(PICK_READER_PDF));
+        addCard(parent, "📁  File manager", "Browse internal storage and all documents", false,
+                () -> open(FileManagerActivity.class));
         if (telegram) addCard(parent, "✈  Telegram channels", "Your study channels in Tweak", false,
                 () -> open(TelegramViewerActivity.class));
         if (library) addCard(parent, "▣  Offline library", "Your saved videos and PDFs", false,
