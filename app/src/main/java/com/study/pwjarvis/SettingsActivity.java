@@ -44,11 +44,11 @@ public class SettingsActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         section = getIntent().getStringExtra("section");
-        if (section == null || section.isEmpty()) { showDashboard(); return; }
+        if (section == null || section.isEmpty()) { showDashboardSafely(); return; }
         try { buildDetail(); } catch (RuntimeException e) {
             android.util.Log.e("TweakSettings", "Section failed: " + section, e);
             headings.clear(); searchRows.clear(); iconPreview = null; iconSummary = null;
-            showDashboard(); notifyUser("A settings section could not load. Other settings remain available.");
+            showDashboardSafely(); notifyUser("A settings section could not load. Other settings remain available.");
         }
     }
 
@@ -123,7 +123,9 @@ public class SettingsActivity extends Activity {
         }
         if ("storage".equals(section)) {
         addHeading(root, "FILES & STORAGE");
-        addAction(root, "PDFs on this device", "Open files from Downloads and folders with the built-in viewer",
+        addAction(root, "PDFs on this device", "Automatically discover shared storage PDFs",
+                () -> startActivity(new Intent(this, PdfManagerActivity.class)));
+        addAction(root, "Choose device folder", "Open the original device document browser",
                 () -> startActivity(new Intent(this, DeviceDocumentsActivity.class)));
         addAction(root, "File manager", "Browse folders, open, rename, share and delete files",
                 () -> startActivity(new Intent(this, FileManagerActivity.class)));
@@ -205,6 +207,19 @@ public class SettingsActivity extends Activity {
     private void openSection(String name) {
         startActivity(new Intent(this, SettingsActivity.class).putExtra("section", name));
     }
+    private void showDashboardSafely() {
+        try { showDashboard(); }
+        catch (RuntimeException e) {
+            android.util.Log.e("TweakSettings", "Dashboard initialization failed", e);
+            LinearLayout fallback=new LinearLayout(this);fallback.setOrientation(1);fallback.setPadding(dp(16),dp(24),dp(16),dp(16));
+            fallback.setBackgroundColor(background);
+            TextView title=title("TWEAK settings — safe mode",22,Color.WHITE);fallback.addView(title);
+            String[] names={"Custom app icon","Import image from gallery","Themes & interface","Home","PDF viewer","Telegram","Documents & storage","Backup & restore","Back"};
+            Runnable[] actions={()->openSection("appearance"),this::pickCustomIcon,()->openSection("appearance"),()->openSection("home"),()->openSection("pdf"),()->openSection("telegram"),()->openSection("storage"),()->openSection("backup"),this::finish};
+            for(int i=0;i<names.length;i++){final Runnable action=actions[i];Button b=new Button(this);b.setAllCaps(false);b.setText(names[i]);b.setOnClickListener(v->{try{action.run();}catch(RuntimeException error){notifyUser("This option could not open");}});fallback.addView(b);}
+            ScrollView scroll=new ScrollView(this);scroll.addView(fallback);setContentView(scroll);
+        }
+    }
     private void showDashboard() {
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL); screen.setBackgroundColor(background);
@@ -228,6 +243,7 @@ public class SettingsActivity extends Activity {
         final ArrayList<View> items = new ArrayList<>();
         dashboardCard(cards,items,"✦","TWEAK","PDFs, lectures and study tools • "+version(),"version about",this::showAbout);
         dashboardCard(cards,items,"◈","Custom app icon","Original, infinity, 120 named shades and gallery image","launcher icon gallery device photo",()->openSection("appearance"));
+        dashboardCard(cards,items,"▧","Import icon from gallery","Choose a custom image for your home-screen shortcut","custom icon gallery photo device",this::pickCustomIcon);
         dashboardCard(cards,items,"▧","Themes & interface","Colours, text, background and app appearance","120 named shades accent colour wheel",()->openSection("appearance"));
         dashboardCard(cards,items,"⌂","Home","Customize your dashboard and study presets","recent pdf cards grid exam mode",()->openSection("home"));
         dashboardCard(cards,items,"▤","PDF viewer","Reading theme, page gestures, toolbar and reading progress","fit page width remember last page swipe keep awake reset reader",()->openSection("pdf"));
