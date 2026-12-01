@@ -93,6 +93,11 @@ def check_entrypoints():
             "Home customization settings link missing")
     require("PdfToolbarEditorActivity.class" in settings,
             "PDF toolbar settings link missing")
+    for symbol in ("Custom app icon", "Import icon from gallery", "pickCustomIcon", "pinCustomIcon", "showDashboardSafely", "Deep search"):
+        require(symbol in settings, "Settings/icon regression: " + symbol)
+    manager = source("PdfManagerActivity")
+    for symbol in ("useAutomaticStorage", "automaticFolders", "hasStorageAccess", "addFolderChip", "folderFilter"):
+        require(symbol in manager, "Automatic PDF folders regression: " + symbol)
     pdf = source("PdfActivity")
     for symbol in ("PdfRenderer", "ScaleGestureDetector", "updateImageMatrix"):
         require(symbol in pdf, "PDF feature entry missing: " + symbol)
