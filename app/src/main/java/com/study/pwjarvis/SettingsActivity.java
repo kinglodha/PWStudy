@@ -39,7 +39,8 @@ public class SettingsActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        palette = new NamedPalette(this);
+        try { palette = new NamedPalette(this); }
+        catch (RuntimeException e) { android.util.Log.e("TweakSettings", "Colour palette unavailable", e); }
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(background);
@@ -81,12 +82,12 @@ public class SettingsActivity extends Activity {
         screen.requestFocus();
         TweakControls.fitSafeArea(this, screen);
         addHeading(root, "APPEARANCE");
+        addIconRow(root);
+        addAction(root, "Custom icon from gallery or device", "Import a photo as a home-screen shortcut (launcher support required)", this::pickCustomIcon);
         addAction(root, "Appearance & colours", "Named colour wheel, text, accent and Home background",
                 () -> startActivity(new Intent(this, CustomizationActivity.class)));
         addAction(root, "120 named shades", "Choose and apply an accent colour directly",
                 () -> startActivityForResult(ColourWheelActivity.picker(this, "Accent colour", AppAppearance.accentColor(this), false), NAMED_ACCENT));
-        addIconRow(root);
-        addAction(root, "Custom icon from gallery or device", "Import a photo as a home-screen shortcut (launcher support required)", this::pickCustomIcon);
         addHeading(root, "APP");
         addSwitch(root, "Telegram AMOLED black mode", "Pure black native background and Telegram web theme (where supported)",
                 getSharedPreferences("telegram_controls", MODE_PRIVATE).getBoolean("amoled", true),
@@ -231,7 +232,7 @@ public class SettingsActivity extends Activity {
         TextView chevron = title("›", 26, 0xFF91AACE);
         chevron.setPadding(dp(12), 0, 0, 0);
         r.addView(chevron);
-        r.setOnClickListener(v -> action.run());
+        r.setOnClickListener(v -> { try { action.run(); } catch (RuntimeException e) { android.util.Log.e("TweakSettings", "Cannot open " + heading, e); notifyUser("Unable to open this option."); } });
         r.setContentDescription(heading);
     }
     private interface OnToggle { void change(boolean v); }
@@ -281,18 +282,18 @@ public class SettingsActivity extends Activity {
         LinearLayout labels = textColumn(r, "Change app icon", null);
         iconSummary = title("", 13, 0xFFBDC9D9); labels.addView(iconSummary);
         r.addView(title("›", 26, 0xFF91AACE));
-        r.setOnClickListener(v -> chooseAppIcon()); r.setFocusable(true);
+        r.setOnClickListener(v -> { try { chooseAppIcon(); } catch (RuntimeException e) { android.util.Log.e("TweakSettings", "Icon chooser failed", e); notifyUser("Unable to open icon chooser."); } }); r.setFocusable(true);
     }
 
     @Override protected void onResume() {
         super.onResume();
-        refreshIcon();
+        try { refreshIcon(); } catch (RuntimeException e) { android.util.Log.e("TweakSettings", "Icon preview failed", e); if (iconSummary != null) iconSummary.setText("Tap to change app icon"); }
         for (TextView heading : headings) heading.setTextColor(AppAppearance.readableOn(AppAppearance.accentColor(this), background));
     }
 
     private void refreshIcon() {
         String current = LauncherIcons.current(this);
-        int shade = LauncherIcons.shadeIndex(current, palette);
+        int shade = palette == null ? -1 : LauncherIcons.shadeIndex(current, palette);
         boolean minimal = LauncherIcons.MINIMAL.equals(current);
         iconSummary.setText(shade >= 0 ? palette.names[shade] : minimal ? "Minimal infinity" : "Original Tweak");
         iconPreview.setImageResource(shade >= 0 ? palette.icons[shade] : minimal ? R.drawable.tweak_icon_minimal_infinity : R.mipmap.ic_launcher);
@@ -300,13 +301,14 @@ public class SettingsActivity extends Activity {
 
     private void chooseAppIcon() {
         String current = LauncherIcons.current(this);
-        int shade = LauncherIcons.shadeIndex(current, palette);
+        int shade = palette == null ? -1 : LauncherIcons.shadeIndex(current, palette);
         String named = shade >= 0 ? "Named colour · " + palette.names[shade] : "Named colour wheel";
         String[] choices = {"Original Tweak", "Minimal infinity", named, "Image from gallery or device"};
         int checked = shade >= 0 ? 2 : LauncherIcons.MINIMAL.equals(current) ? 1 : 0;
         new AlertDialog.Builder(this).setTitle("App icon").setSingleChoiceItems(choices, checked, (dialog, which) -> {
             dialog.dismiss();
             if (which == 3) { pickCustomIcon(); return; }
+            if (which == 2 && palette == null) { notifyUser("Colour palette unavailable. Other icons are still available."); return; }
             if (which == 2) {
                 int initial = shade >= 0 ? palette.colours[shade] : Color.TRANSPARENT;
                 startActivityForResult(ColourWheelActivity.picker(this, "App icon colour", initial, true), NAMED_ICON);
@@ -426,7 +428,7 @@ public class SettingsActivity extends Activity {
         }
         if (request == NAMED_ICON) {
             int colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
-            if (palette.indexOf(colour) >= 0) changeLauncher(LauncherIcons.named(colour));
+            if (palette != null && palette.indexOf(colour) >= 0) changeLauncher(LauncherIcons.named(colour));
             return;
         }
         if (data.getData() == null) return;
