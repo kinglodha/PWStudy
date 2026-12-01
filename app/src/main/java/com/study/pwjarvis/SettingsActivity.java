@@ -48,12 +48,50 @@ public class SettingsActivity extends Activity {
         try { buildDetail(); } catch (RuntimeException e) {
             android.util.Log.e("TweakSettings", "Section failed: " + section, e);
             headings.clear(); searchRows.clear(); iconPreview = null; iconSummary = null;
-            showDashboardSafely(); notifyUser("A settings section could not load. Other settings remain available.");
+            showSectionError(e);
+        }
+    }
+
+    private void showSectionError(RuntimeException error) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), dp(20), dp(20), dp(20));
+        panel.setBackgroundColor(background);
+        panel.addView(title(sectionTitle(), 24, Color.WHITE));
+        addText(panel, "This section could not initialize. Your saved preferences have not been reset.", 15, 0xFFADB8C8);
+        addText(panel, "Diagnostic: " + error.getClass().getSimpleName(), 13, 0xFFADB8C8);
+        Button retry = new Button(this); retry.setText("Retry"); retry.setOnClickListener(v -> recreate()); panel.addView(retry);
+        Button back = new Button(this); back.setText("Back to settings"); back.setOnClickListener(v -> finish()); panel.addView(back);
+        ScrollView scroll = new ScrollView(this); scroll.addView(panel); attachScreen(scroll);
+    }
+
+    private String sectionTitle() {
+        if ("appearance".equals(section)) return "Appearance";
+        if ("icon".equals(section)) return "App icon";
+        if ("home".equals(section)) return "Home screen";
+        if ("pdf".equals(section)) return "PDF viewer";
+        if ("telegram".equals(section)) return "Telegram";
+        if ("storage".equals(section)) return "Documents & storage";
+        if ("backup".equals(section)) return "Backup & restore";
+        return "Settings";
+    }
+
+    private void attachScreen(View screen) {
+        // Attach content before accessing the window inset controller.
+        setContentView(screen);
+        try {
+            TweakControls.fitSafeArea(this, screen);
+            androidx.core.view.ViewCompat.requestApplyInsets(screen);
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakSettings", "Window inset setup unavailable", error);
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(screen, null);
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         }
     }
 
     private void buildDetail() {
-        if ("appearance".equals(section)) try { palette = new NamedPalette(this); }
+        headings.clear(); searchRows.clear(); iconPreview = null; iconSummary = null;
+        if ("appearance".equals(section) || "icon".equals(section)) try { palette = new NamedPalette(this); }
         catch (RuntimeException e) { android.util.Log.e("TweakSettings", "Colour palette unavailable", e); }
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -77,7 +115,7 @@ public class SettingsActivity extends Activity {
         back.setBackgroundColor(Color.TRANSPARENT);
         header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(52)));
         back.setOnClickListener(v -> finish());
-        TextView heading = title("TWEAK settings", 24, Color.WHITE);
+        TextView heading = title(sectionTitle(), 24, Color.WHITE);
         header.addView(heading, new LinearLayout.LayoutParams(0, dp(52), 1));
         screen.addView(header);
         EditText search = new EditText(this);
@@ -94,13 +132,14 @@ public class SettingsActivity extends Activity {
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         screen.setFocusableInTouchMode(true);
         screen.requestFocus();
-        TweakControls.fitSafeArea(this, screen);
-        setContentView(screen);
-        androidx.core.view.ViewCompat.requestApplyInsets(screen);
-        if ("appearance".equals(section)) {
-        addHeading(root, "THEMES & INTERFACE");
+        attachScreen(screen);
+        if ("icon".equals(section)) {
+        addHeading(root, "LAUNCHER ICON");
         addIconRow(root);
         addAction(root, "Custom icon from gallery or device", "Import a photo as a home-screen shortcut (launcher support required)", this::pickCustomIcon);
+        }
+        if ("appearance".equals(section)) {
+        addHeading(root, "THEMES & INTERFACE");
         addAction(root, "Appearance & colours", "Named colour wheel, text, accent and Home background",
                 () -> startActivity(new Intent(this, CustomizationActivity.class)));
         addAction(root, "120 named shades", "Choose and apply an accent colour directly",
@@ -215,7 +254,7 @@ public class SettingsActivity extends Activity {
             fallback.setBackgroundColor(background);
             TextView title=title("TWEAK settings — safe mode",22,Color.WHITE);fallback.addView(title);
             String[] names={"Custom app icon","Import image from gallery","Themes & interface","Home","PDF viewer","Telegram","Documents & storage","Backup & restore","Back"};
-            Runnable[] actions={()->openSection("appearance"),this::pickCustomIcon,()->openSection("appearance"),()->openSection("home"),()->openSection("pdf"),()->openSection("telegram"),()->openSection("storage"),()->openSection("backup"),this::finish};
+            Runnable[] actions={()->openSection("icon"),this::pickCustomIcon,()->openSection("appearance"),()->openSection("home"),()->openSection("pdf"),()->openSection("telegram"),()->openSection("storage"),()->openSection("backup"),this::finish};
             for(int i=0;i<names.length;i++){final Runnable action=actions[i];Button b=new Button(this);b.setAllCaps(false);b.setText(names[i]);b.setOnClickListener(v->{try{action.run();}catch(RuntimeException error){notifyUser("This option could not open");}});fallback.addView(b);}
             ScrollView scroll=new ScrollView(this);scroll.addView(fallback);setContentView(scroll);
         }
@@ -223,8 +262,7 @@ public class SettingsActivity extends Activity {
     private void showDashboard() {
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL); screen.setBackgroundColor(background);
-        setContentView(screen); TweakControls.fitSafeArea(this, screen);
-        androidx.core.view.ViewCompat.requestApplyInsets(screen);
+        attachScreen(screen);
         LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = title("‹", 30, Color.WHITE); back.setGravity(Gravity.CENTER);
         back.setContentDescription("Back"); back.setOnClickListener(v -> finish());
@@ -241,19 +279,23 @@ public class SettingsActivity extends Activity {
         android.widget.CheckBox deep = new android.widget.CheckBox(this); deep.setText("Deep search"); deep.setTextColor(0xFFCDD0D6); body.addView(deep);
         LinearLayout cards = new LinearLayout(this); cards.setOrientation(1); body.addView(cards);
         final ArrayList<View> items = new ArrayList<>();
-        dashboardCard(cards,items,"✦","TWEAK","PDFs, lectures and study tools • "+version(),"version about",this::showAbout);
-        dashboardCard(cards,items,"◈","Custom app icon","Original, infinity, 120 named shades and gallery image","launcher icon gallery device photo",()->openSection("appearance"));
+        final ArrayList<View> groups = new ArrayList<>();
+        dashboardHeading(cards, groups, "Personalization");
+        dashboardCard(cards,items,"◈","Custom app icon","Original, infinity, 120 named shades and gallery image","launcher icon gallery device photo",()->openSection("icon"));
         dashboardCard(cards,items,"▧","Import icon from gallery","Choose a custom image for your home-screen shortcut","custom icon gallery photo device",this::pickCustomIcon);
         dashboardCard(cards,items,"▧","Themes & interface","Colours, text, background and app appearance","120 named shades accent colour wheel",()->openSection("appearance"));
+        dashboardHeading(cards, groups, "Study tools");
         dashboardCard(cards,items,"⌂","Home","Customize your dashboard and study presets","recent pdf cards grid exam mode",()->openSection("home"));
         dashboardCard(cards,items,"▤","PDF viewer","Reading theme, page gestures, toolbar and reading progress","fit page width remember last page swipe keep awake reset reader",()->openSection("pdf"));
         dashboardCard(cards,items,"▷","Video player","Open your saved videos and playback screen","offline videos library player",()->startActivity(new Intent(this,LibraryActivity.class)));
         dashboardCard(cards,items,"➤","Telegram","AMOLED black mode and rotation controls","telegram rotation landscape",()->openSection("telegram"));
+        dashboardHeading(cards, groups, "Storage and maintenance");
         dashboardCard(cards,items,"▣","Documents & storage","Browse device files and offline library","file manager folders downloads pdf",()->openSection("storage"));
         dashboardCard(cards,items,"☁","Backup & restore","Export and import reader preferences","json backup restore export import",()->openSection("backup"));
-        dashboardCard(cards,items,"⟳","Updates & about","Installed version and project information","version build update",this::showAbout);
+        dashboardCard(cards,items,"⟳","Updates & about","Installed version · "+version(),"version build update",this::showAbout);
         Runnable apply = () -> {
             String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            for (View group : groups) group.setVisibility(q.isEmpty() ? View.VISIBLE : View.GONE);
             for (View item : items) {
                 String[] terms = (String[]) item.getTag();
                 String haystack = (terms[0]+(deep.isChecked()?" "+terms[1]:"")).toLowerCase(Locale.ROOT);
@@ -275,16 +317,22 @@ public class SettingsActivity extends Activity {
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("About TWEAK").setMessage("Installed version: "+version()+"\n\nLocal study tools. Project: kinglodha/PWStudy.").setPositiveButton("OK",null).show();
     }
+    private void dashboardHeading(LinearLayout parent, ArrayList<View> groups, String name) {
+        TextView label = title(name, 13, safeAccent());
+        label.setPadding(dp(12), dp(24), dp(12), dp(6));
+        parent.addView(label); groups.add(label);
+    }
     private void dashboardCard(LinearLayout parent, ArrayList<View> items, String symbol, String name, String detail, String keywords, Runnable action) {
-        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(12),dp(14),dp(12),dp(14));
-        row.setBackground(TweakControls.surface(this,card,GOLD_BORDER,20));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);params.topMargin=dp(10);parent.addView(row,params);
-        TextView icon = title(symbol,24,0xFFF4D37C); icon.setGravity(Gravity.CENTER);
-        icon.setBackground(TweakControls.surface(this,0xFF30281D,GOLD_BORDER,16));
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(48),dp(48));ip.rightMargin=dp(14);row.addView(icon,ip);
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(12),dp(10),dp(12),dp(10));
+        row.setMinimumHeight(dp(64));
+        row.setBackground(TweakControls.surface(this,0xFF161A20,Color.TRANSPARENT,8));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);params.topMargin=dp(2);parent.addView(row,params);
+        TextView icon = title(symbol,22,safeAccent()); icon.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(32),dp(36));ip.rightMargin=dp(12);row.addView(icon,ip);
         LinearLayout labels = new LinearLayout(this);labels.setOrientation(1);row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-        labels.addView(title(name,19,Color.WHITE));
-        TextView desc = new TextView(this);desc.setText(detail);desc.setTextSize(14);desc.setTextColor(0xFFBDBEC2);labels.addView(desc);
+        labels.addView(title(name,16,Color.WHITE));
+        TextView desc = new TextView(this);desc.setText(detail);desc.setTextSize(13);desc.setTextColor(0xFFBDBEC2);labels.addView(desc);
+        TextView arrow = title("›", 24, 0xFFADB8C8); arrow.setPadding(dp(10),0,0,0); row.addView(arrow);
         row.setTag(new String[]{name+" "+detail,keywords});items.add(row);
         row.setContentDescription(name);row.setFocusable(true);row.setOnClickListener(v->{try{action.run();}catch(RuntimeException e){android.util.Log.e("TweakSettings",name,e);notifyUser("Unable to open "+name);}});
     }
@@ -318,12 +366,11 @@ public class SettingsActivity extends Activity {
         result.setPadding(dp(12), dp(9), dp(12), dp(9));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(card);
-        bg.setCornerRadius(dp(18));
-        bg.setStroke(dp(1), GOLD_BORDER);
+        bg.setCornerRadius(dp(8));
         result.setMinimumHeight(dp(48));
         result.setBackground(bg);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.bottomMargin = dp(8);
+        p.bottomMargin = dp(2);
         parent.addView(result, p);
         searchRows.add(result);
         return result;
