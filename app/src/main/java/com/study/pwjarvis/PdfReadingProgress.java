@@ -13,7 +13,7 @@ public final class PdfReadingProgress {
         int percent=(int)Math.round(100.0*(page+1)/total);
         prefs(c).edit().putInt(id,Math.max(1,Math.min(100,percent))).apply();
     }
-    public static int percent(Context c,String id){return Math.max(0,Math.min(100,prefs(c).getInt(id,0)));}
+    public static int percent(Context c,String id){try{return Math.max(0,Math.min(100,prefs(c).getInt(id,0)));}catch(ClassCastException e){return 0;}}
     public static void move(Context c,String oldId,String newId){
         if(!oldId.equals(newId)&&prefs(c).contains(oldId))
             prefs(c).edit().putInt(newId,percent(c,oldId)).remove(oldId).apply();
