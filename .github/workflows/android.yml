@@ -270,7 +270,58 @@ jobs:
           grep -F "package: name='com.study.pwjarvis.preview'" build/preview-badging.txt
           grep -F "versionCode='$TWEAK_VERSION_CODE'" build/preview-badging.txt
           grep -Fx "application-label:'Tweak Preview'" build/preview-badging.txt
-          grep -F "launchable-activity: name='com.study.pwjarvis.TweakDefaultLauncher'" build/preview-badging.txt
+          # Verify the actual compiled manifest rather than AAPT's alias summary.
+          analyzer=$(command -v apkanalyzer || find "${ANDROID_HOME}/cmdline-tools" -type f -name apkanalyzer | sort -V | tail -n 1)
+          test -x "$analyzer"
+          "$analyzer" manifest print "$apk" > build/preview-manifest.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('build/preview-manifest.xml').getroot()
+          ns = '{http://schemas.android.com/apk/res/android}'
+          app = root.find('application')
+          package = root.get('package')
+          assert package == 'com.study.pwjarvis.preview', package
+          def name(value):
+              if value.startswith('.'):
+                  return package + value
+              return value if '.' in value else package + '.' + value
+          aliases = {}
+          enabled_launchers = []
+          for node in app:
+              if node.tag not in ('activity', 'activity-alias'):
+                  continue
+              for intent in node.findall('intent-filter'):
+                  actions = {x.get(ns+'name') for x in intent.findall('action')}
+                  categories = {x.get(ns+'name') for x in intent.findall('category')}
+                  if 'android.intent.action.MAIN' not in actions or 'android.intent.category.LAUNCHER' not in categories:
+                      continue
+                  component = name(node.get(ns+'name'))
+                  enabled = node.get(ns+'enabled', 'true') != 'false'
+                  if enabled:
+                      enabled_launchers.append(component)
+                  if node.tag == 'activity-alias':
+                      aliases[component] = (name(node.get(ns+'targetActivity')), enabled, node.get(ns+'exported'))
+          prefix = 'com.study.pwjarvis.'
+          assert enabled_launchers == [prefix+'TweakDefaultLauncher'], enabled_launchers
+          assert aliases.get(prefix+'TweakDefaultLauncher') == (prefix+'MainActivity', True, 'true'), aliases
+          assert aliases.get(prefix+'TweakInfinityLauncher') == (prefix+'MainActivity', False, 'true'), aliases
+          from pathlib import Path
+          swatches = [line.split('\t') for line in Path('app/named-colours.tsv').read_text().splitlines()]
+          assert len(swatches) == 120
+          component_tags = list(app)
+          target = next(i for i, node in enumerate(component_tags) if node.tag == 'activity'
+                        and name(node.get(ns+'name')) == prefix+'MainActivity')
+          icon_ids = set()
+          for rgb, label in swatches:
+              component = prefix+'TweakColour'+rgb
+              assert aliases.get(component) == (prefix+'MainActivity', False, 'true'), label
+              node = next(n for n in app.findall('activity-alias') if name(n.get(ns+'name')) == component)
+              assert component_tags.index(node) > target, label
+              icon = node.get(ns+'icon')
+              assert icon and icon == node.get(ns+'roundIcon') and icon not in icon_ids, label
+              icon_ids.add(icon)
+          print('Verified the default launcher, infinity icon and 120 distinct packaged colour icons.')
+          PY
           cp "$apk" build/distribution/TWEAK-Preview.apk
           "$signer" verify --print-certs build/distribution/TWEAK-Preview.apk > build/preview-signature.txt
           diff <(grep 'certificate SHA-256 digest:' build/standard-signature.txt) <(grep 'certificate SHA-256 digest:' build/preview-signature.txt)
