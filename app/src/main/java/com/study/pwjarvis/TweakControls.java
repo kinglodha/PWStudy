@@ -18,9 +18,6 @@ public final class TweakControls {
 
     static void fitSafeArea(android.app.Activity activity, View root) {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(activity.getWindow(), false);
-        androidx.core.view.WindowInsetsControllerCompat bars = androidx.core.view.WindowCompat.getInsetsController(activity.getWindow(), root);
-        bars.setAppearanceLightStatusBars(false);
-        bars.setAppearanceLightNavigationBars(false);
         final int left=root.getPaddingLeft(),top=root.getPaddingTop(),right=root.getPaddingRight(),bottom=root.getPaddingBottom();
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             androidx.core.graphics.Insets safe = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()
@@ -28,11 +25,26 @@ public final class TweakControls {
             view.setPadding(left+safe.left, top+safe.top, right+safe.right, bottom+safe.bottom);
             return insets;
         });
-        if (androidx.core.view.ViewCompat.isAttachedToWindow(root)) androidx.core.view.ViewCompat.requestApplyInsets(root);
-        else root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-            public void onViewAttachedToWindow(View view){view.removeOnAttachStateChangeListener(this);androidx.core.view.ViewCompat.requestApplyInsets(view);}
-            public void onViewDetachedFromWindow(View view){}
-        });
+        if (androidx.core.view.ViewCompat.isAttachedToWindow(root)) {
+            applySystemBars(activity, root);
+        } else {
+            root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {
+                    view.removeOnAttachStateChangeListener(this);
+                    applySystemBars(activity, view);
+                }
+                @Override public void onViewDetachedFromWindow(View view) {}
+            });
+        }
+    }
+
+    private static void applySystemBars(android.app.Activity activity, View root) {
+        // On Android 15 the window cannot provide an insets controller until its decor exists.
+        androidx.core.view.WindowInsetsControllerCompat bars =
+                androidx.core.view.WindowCompat.getInsetsController(activity.getWindow(), root);
+        bars.setAppearanceLightStatusBars(false);
+        bars.setAppearanceLightNavigationBars(false);
+        androidx.core.view.ViewCompat.requestApplyInsets(root);
     }
 
     public static RippleDrawable surface(Context c, int fill, int border, int radius) {

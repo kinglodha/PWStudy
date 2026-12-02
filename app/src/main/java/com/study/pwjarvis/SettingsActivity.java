@@ -37,6 +37,7 @@ public class SettingsActivity extends Activity {
     private int safeAccent() { return AppAppearance.readableOn(selectedAccent(), background); }
     private NamedPalette palette;
     private TextView iconSummary;
+    private TextView photoSummary;
     private android.widget.ImageView iconPreview;
     private final ArrayList<TextView> headings = new ArrayList<>();
     private static final int NAMED_ICON = 404, NAMED_ACCENT = 405;
@@ -139,9 +140,12 @@ public class SettingsActivity extends Activity {
         screen.requestFocus();
         attachScreen(screen);
         if ("icon".equals(section)) {
-        addHeading(root, "LAUNCHER ICON");
-        addIconRow(root);
-        addAction(root, "Custom icon from gallery or device", "Import a photo as a home-screen shortcut (launcher support required)", this::pickCustomIcon);
+            addHeading(root, "LAUNCHER ICON");
+            iconPreview = new android.widget.ImageView(this);
+            iconSummary = addIconChoice(root, "Change app icon", "app drawer original infinity named colour wheel",
+                    iconPreview, this::chooseAppIcon);
+            photoSummary = addIconChoice(root, "Photo shortcut on home screen", "custom icon gallery photo files device",
+                    null, this::pickCustomIcon);
         }
         if ("appearance".equals(section)) {
         addHeading(root, "THEMES & INTERFACE");
@@ -334,7 +338,7 @@ public class SettingsActivity extends Activity {
         final ArrayList<View> items = new ArrayList<>();
         final ArrayList<View> groups = new ArrayList<>();
         dashboardHeading(cards, groups, "Personalization");
-        dashboardCard(cards,items,"◈","Custom app icon","Original, infinity, 120 named shades and gallery image","launcher icon gallery device photo",()->openSection("icon"));
+        dashboardCard(cards,items,"◈","Custom app icon","Change the app drawer icon or create a photo shortcut","launcher icon gallery device photo",()->openSection("icon"));
         dashboardCard(cards,items,"▧","Import icon from gallery","Choose a custom image for your home-screen shortcut","custom icon gallery photo device",this::pickCustomIcon);
         dashboardCard(cards,items,"▧","Themes & interface","Colours, text, background and app appearance","120 named shades accent colour wheel",()->openSection("appearance"));
         dashboardHeading(cards, groups, "Study tools");
@@ -510,17 +514,29 @@ public class SettingsActivity extends Activity {
             }).setNegativeButton("Cancel", null).show());
     }
 
-    private void addIconRow(LinearLayout parent) {
-        LinearLayout r = row(parent);
-        r.setTag("App icon launcher original Tweak minimal infinity named colour wheel");
-        iconPreview = new android.widget.ImageView(this);
-        iconPreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(dp(38), dp(38));
-        imageParams.rightMargin = dp(12); r.addView(iconPreview, imageParams);
-        LinearLayout labels = textColumn(r, "Change app icon", null);
-        iconSummary = title("Original, infinity, colour or gallery", 13, 0xFFBDC9D9); labels.addView(iconSummary);
-        r.addView(title("›", 26, 0xFF91AACE));
-        r.setOnClickListener(v -> { try { chooseAppIcon(); } catch (RuntimeException e) { android.util.Log.e("TweakSettings", "Icon chooser failed", e); notifyUser("Unable to open icon chooser."); } }); r.setFocusable(true);
+    private TextView addIconChoice(LinearLayout parent, String heading, String keywords,
+                                   android.widget.ImageView image, Runnable choose) {
+        LinearLayout item = row(parent);
+        item.setTag(heading + " " + keywords);
+        if (image != null) {
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(38), dp(38));
+            size.rightMargin = dp(12);
+            item.addView(image, size);
+        }
+        TextView status = title("", 13, 0xFFBDC9D9);
+        textColumn(item, heading, null).addView(status);
+        item.addView(title("›", 26, 0xFF91AACE));
+        item.setFocusable(true);
+        item.setOnClickListener(v -> {
+            try {
+                choose.run();
+            } catch (RuntimeException e) {
+                android.util.Log.e("TweakSettings", heading, e);
+                notifyUser("Unable to open the icon chooser.");
+            }
+        });
+        return status;
     }
 
     @Override protected void onResume() {
@@ -534,17 +550,27 @@ public class SettingsActivity extends Activity {
         int shade = palette == null ? -1 : LauncherIcons.shadeIndex(current, palette);
         boolean minimal = LauncherIcons.MINIMAL.equals(current);
         if (iconSummary == null || iconPreview == null) return;
-        iconSummary.setText(shade >= 0 ? palette.names[shade] : minimal ? "Minimal infinity" : "Original Tweak");
+        String name = shade >= 0 ? palette.names[shade] : minimal ? "Minimal infinity" : "Original Tweak";
+        iconSummary.setText("App drawer · " + name);
         iconPreview.setImageResource(shade >= 0 ? palette.icons[shade] : minimal ? R.drawable.tweak_icon_minimal_infinity : R.mipmap.ic_launcher);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && photoSummary != null) {
+            photoSummary.setText(PhotoShortcutDialog.isPinned(this)
+                    ? "Photo shortcut pinned · tap to change the image or pin it here"
+                    : "Choose an image from your gallery or files");
+        }
     }
 
     private void chooseAppIcon() {
         String current = LauncherIcons.current(this);
         int shade = palette == null ? -1 : LauncherIcons.shadeIndex(current, palette);
         String named = shade >= 0 ? "Named colour · " + palette.names[shade] : "Named colour wheel";
-        String[] choices = {"Original Tweak", "Minimal infinity", named, "Image from gallery or device"};
+        String[] choices = {"Original Tweak", "Minimal infinity", named, "Photo shortcut on home screen"};
         int checked = shade >= 0 ? 2 : LauncherIcons.MINIMAL.equals(current) ? 1 : 0;
-        new AlertDialog.Builder(this).setTitle("App icon").setSingleChoiceItems(choices, checked, (dialog, which) -> {
+        new AlertDialog.Builder(this).setTitle("Change app icon").setSingleChoiceItems(choices, checked, (dialog, which) -> {
             dialog.dismiss();
             if (which == 3) { pickCustomIcon(); return; }
             if (which == 2 && palette == null) { notifyUser("Colour palette unavailable. Other icons are still available."); return; }
@@ -557,9 +583,19 @@ public class SettingsActivity extends Activity {
 
     private void changeLauncher(String alias) {
         try {
-            LauncherIcons.select(this, alias); refreshIcon();
-            notifyUser("App icon saved. Your launcher may take a moment to refresh.");
-        } catch (RuntimeException e) { notifyUser("The launcher could not change the app icon."); }
+            LauncherIcons.select(this, alias);
+            refreshIcon();
+            notifyUser("App drawer icon changed.");
+        } catch (RuntimeException e) {
+            android.util.Log.e("TweakSettings", "Changing launcher icon " + alias, e);
+            notifyUser("Could not change the app drawer icon. Try again.");
+            return;
+        }
+        try {
+            PhotoShortcutDialog.followLauncher(this, alias);
+        } catch (RuntimeException e) {
+            android.util.Log.w("TweakSettings", "Could not relink the existing photo shortcut", e);
+        }
     }
 
     private void pickCustomIcon() {
@@ -567,63 +603,33 @@ public class SettingsActivity extends Activity {
             notifyUser("Custom home-screen icons require Android 8 or later.");
             return;
         }
-        android.content.pm.ShortcutManager manager = getSystemService(android.content.pm.ShortcutManager.class);
-        if (manager == null || !manager.isRequestPinShortcutSupported()) {
-            notifyUser("Your current launcher does not support custom pinned shortcuts.");
+        if (!PhotoShortcutDialog.canUseShortcut(this)) {
+            notifyUser("Your home app does not support pinning a photo shortcut.");
             return;
         }
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("image/*");
-        try { startActivityForResult(pick, IMPORT_ICON); }
-        catch (android.content.ActivityNotFoundException e) { notifyUser("Image picker unavailable."); }
+        new AlertDialog.Builder(this).setTitle("Choose a shortcut photo")
+                .setItems(new String[]{"Gallery", "Browse files"}, (d, which) -> openIconPicker(which == 0))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void openIconPicker(boolean gallery) {
+        String action = Intent.ACTION_OPEN_DOCUMENT;
+        if (gallery) {
+            action = android.os.Build.VERSION.SDK_INT >= 33
+                    ? android.provider.MediaStore.ACTION_PICK_IMAGES : Intent.ACTION_GET_CONTENT;
+        }
+        Intent pick = new Intent(action).setType("image/*");
+        if (!gallery) pick.addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            startActivityForResult(pick, IMPORT_ICON);
+        } catch (android.content.ActivityNotFoundException e) {
+            if (gallery) openIconPicker(false);
+            else notifyUser("No image picker is available.");
+        }
     }
 
     private void pinCustomIcon(android.net.Uri uri) {
-        if (android.os.Build.VERSION.SDK_INT < 26) return;
-        try {
-            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            try (InputStream in = getContentResolver().openInputStream(uri)) {
-                android.graphics.BitmapFactory.decodeStream(in, null, bounds);
-            }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new java.io.IOException("Invalid image");
-            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-            options.inSampleSize = 1;
-            while (Math.max(bounds.outWidth, bounds.outHeight) / options.inSampleSize > 1024)
-                options.inSampleSize *= 2;
-            android.graphics.Bitmap decoded;
-            try (InputStream in = getContentResolver().openInputStream(uri)) {
-                decoded = android.graphics.BitmapFactory.decodeStream(in, null, options);
-            }
-            if (decoded == null) throw new java.io.IOException("Image could not decode");
-            int side = Math.min(decoded.getWidth(), decoded.getHeight());
-            android.graphics.Bitmap square = android.graphics.Bitmap.createBitmap(decoded,
-                    (decoded.getWidth()-side)/2, (decoded.getHeight()-side)/2, side, side);
-            android.content.pm.ShortcutManager manager = getSystemService(android.content.pm.ShortcutManager.class);
-            if (manager == null || !manager.isRequestPinShortcutSupported()) {
-                notifyUser("Your launcher does not support custom shortcuts."); return;
-            }
-            int size = Math.max(48, Math.min(256, Math.min(manager.getIconMaxWidth(), manager.getIconMaxHeight())));
-            android.graphics.Bitmap icon = android.graphics.Bitmap.createScaledBitmap(square, size, size, true);
-            Intent launch = new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            android.content.pm.ShortcutInfo shortcut = new android.content.pm.ShortcutInfo.Builder(this, "tweak-custom-icon")
-                    .setShortLabel("Tweak").setLongLabel("Tweak custom icon")
-                    .setIntent(launch).setIcon(android.graphics.drawable.Icon.createWithBitmap(icon)).build();
-            for (android.content.pm.ShortcutInfo pinned : manager.getPinnedShortcuts()) {
-                if (shortcut.getId().equals(pinned.getId())) {
-                    boolean updated = manager.updateShortcuts(java.util.Collections.singletonList(shortcut));
-                    notifyUser(updated ? "Home-screen image updated." : "Your launcher could not update the shortcut.");
-                    return;
-                }
-            }
-            if (manager.requestPinShortcut(shortcut, null))
-                notifyUser("Confirm Add to home screen in your launcher.");
-            else notifyUser("Your launcher rejected the shortcut request.");
-        } catch (Exception | OutOfMemoryError e) {
-            notifyUser("Could not use this image. Try a smaller JPG or PNG.");
-        }
+        PhotoShortcutDialog.forImage(uri).show(getFragmentManager(), "photo-shortcut");
     }
 
     private void showPresets() {
@@ -670,10 +676,17 @@ public class SettingsActivity extends Activity {
             if (palette != null && palette.indexOf(colour) >= 0) changeLauncher(LauncherIcons.named(colour));
             return;
         }
-        if (data.getData() == null) return;
         if (request == IMPORT_ICON) {
-            pinCustomIcon(data.getData());
-        } else if (request == EXPORT_READER) {
+            android.net.Uri image = data.getData();
+            if (image == null && data.getClipData() != null && data.getClipData().getItemCount() == 1) {
+                image = data.getClipData().getItemAt(0).getUri();
+            }
+            if (image != null) pinCustomIcon(image);
+            else notifyUser("The picker did not return a photo.");
+            return;
+        }
+        if (data.getData() == null) return;
+        if (request == EXPORT_READER) {
             try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
                 if (out == null) throw new java.io.IOException("Cannot open destination");
                 out.write(PdfReaderSettings.exportDefaults(this).toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));

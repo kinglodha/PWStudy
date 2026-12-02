@@ -60,5 +60,9 @@ final class LauncherIcons {
             if (!alreadyEnabled) pm.setComponentEnabledSetting(target, on, flags);
             for (ComponentName old : previous) pm.setComponentEnabledSetting(old, off, flags);
         }
+        List<ComponentName> active = enabled(context);
+        if (active.size() != 1 || !target.equals(active.get(0))) {
+            throw new IllegalStateException("Launcher component did not switch to " + target);
+        }
     }
 }
