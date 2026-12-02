@@ -89,6 +89,14 @@ public final class PdfRecentHistory {
     public static void rename(Context c, String oldId, String newId, String name) {
         if (oldId == null || newId == null || oldId.isEmpty() || newId.isEmpty()) return;
         SharedPreferences p = prefs(c);
+        // A metadata-only rename can keep the same URI. Removing and re-adding
+        // the same preference keys would otherwise erase its existing title.
+        if (oldId.equals(newId)) {
+            if (name != null && !name.trim().isEmpty()) {
+                p.edit().putString("recent_name:" + oldId, name).apply();
+            }
+            return;
+        }
         Set<String> ids = new HashSet<>(ids(c));
         if (!ids.remove(oldId) && !ids.contains(newId)) return;
         ids.add(newId);
