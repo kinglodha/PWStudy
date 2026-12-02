@@ -265,7 +265,9 @@ public class SettingsActivity extends Activity {
             String[] names={"Custom app icon","Import image from gallery","Themes & interface","Home","PDF viewer","Telegram","Documents & storage","Backup & restore","Back"};
             Runnable[] actions={()->openSection("icon"),this::pickCustomIcon,()->openSection("appearance"),()->openSection("home"),()->openSection("pdf"),()->openSection("telegram"),()->openSection("storage"),()->openSection("backup"),this::finish};
             for(int i=0;i<names.length;i++){final Runnable action=actions[i];Button b=new Button(this);b.setAllCaps(false);b.setText(names[i]);b.setOnClickListener(v->{try{action.run();}catch(RuntimeException error){notifyUser("This option could not open");}});fallback.addView(b);}
-            ScrollView scroll=new ScrollView(this);scroll.addView(fallback);setContentView(scroll);
+            ScrollView scroll=new ScrollView(this);scroll.addView(fallback);
+            // Keep status/navigation bars accessible even when dashboard recovery is shown.
+            attachScreen(scroll);
         }
     }
     private void showDashboard() {
