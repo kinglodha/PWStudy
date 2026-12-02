@@ -13,6 +13,18 @@ public final class PdfRecentHistory {
         return c.getSharedPreferences("pdf_manager", Context.MODE_PRIVATE);
     }
 
+    /** Accept device-local paths and document URIs, never arbitrary URL schemes. */
+    private static boolean validId(String id) {
+        if (id == null || id.isEmpty()) return false;
+        if (id.startsWith("/")) return true;
+        try {
+            String scheme = Uri.parse(id).getScheme();
+            return "content".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme);
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
     /** Ignore malformed historical entries without discarding the saved history. */
     public static List<String> ids(Context c) {
         Map<String, ?> saved;
@@ -30,7 +42,7 @@ public final class PdfRecentHistory {
                 String id = (String) value;
                 if (id.isEmpty()) continue;
                 try {
-                    if (id.startsWith("/") || "content".equals(Uri.parse(id).getScheme())) ids.add(id);
+                    if (validId(id)) ids.add(id);
                 } catch (RuntimeException error) {
                     Log.w("TweakRecentPdf", "Skipping malformed PDF identifier", error);
                 }
@@ -72,7 +84,7 @@ public final class PdfRecentHistory {
     }
 
     public static void record(Context c, String id, String name) {
-        if (id == null || id.isEmpty()) return;
+        if (!validId(id)) return;
         SharedPreferences p = prefs(c);
         Set<String> ids = new HashSet<>(ids(c));
         ids.add(id);
@@ -87,7 +99,7 @@ public final class PdfRecentHistory {
     }
 
     public static void rename(Context c, String oldId, String newId, String name) {
-        if (oldId == null || newId == null || oldId.isEmpty() || newId.isEmpty()) return;
+        if (!validId(oldId) || !validId(newId)) return;
         SharedPreferences p = prefs(c);
         // A metadata-only rename can keep the same URI. Removing and re-adding
         // the same preference keys would otherwise erase its existing title.
