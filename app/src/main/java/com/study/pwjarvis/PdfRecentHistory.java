@@ -97,17 +97,23 @@ public final class PdfRecentHistory {
 
     public static void record(Context c, String id, String name) {
         if (!validId(id)) return;
-        SharedPreferences p = prefs(c);
-        Set<String> ids = new HashSet<>(ids(c));
-        ids.add(id);
-        // A caller may know the URI before its display name has loaded. Do not
-        // erase an earlier useful title when that asynchronous lookup is empty.
-        SharedPreferences.Editor edit = p.edit().putStringSet("recent", ids)
-            .putLong("recent:" + id, System.currentTimeMillis());
-        if (name != null && !name.trim().isEmpty()) {
-            edit.putString("recent_name:" + id, name);
+        try {
+            SharedPreferences p = prefs(c);
+            Set<String> ids = new HashSet<>(ids(c));
+            ids.add(id);
+            // A caller may know the URI before its display name has loaded. Do not
+            // erase an earlier useful title when that asynchronous lookup is empty.
+            SharedPreferences.Editor edit = p.edit().putStringSet("recent", ids)
+                .putLong("recent:" + id, System.currentTimeMillis());
+            if (name != null && !name.trim().isEmpty()) {
+                edit.putString("recent_name:" + id, name);
+            }
+            edit.apply();
+        } catch (RuntimeException error) {
+            // History is optional: a failed preferences write must not interrupt
+            // opening a PDF or crash the reader on a damaged storage state.
+            Log.w("TweakRecentPdf", "Could not record PDF history", error);
         }
-        edit.apply();
     }
 
     public static void rename(Context c, String oldId, String newId, String name) {
