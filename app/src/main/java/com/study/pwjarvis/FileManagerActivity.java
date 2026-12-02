@@ -193,6 +193,23 @@ public final class FileManagerActivity extends Activity {
             return false;
         } catch (IOException | SecurityException e) { return true; }
     }
+    /** Never mutate Android-managed directories through broad storage access. */
+    private boolean protectedMutation(DocumentFile document) {
+        if (document == null) return true;
+        Uri uri = document.getUri();
+        if (!"file".equals(uri.getScheme())) return false; // SAF provider enforces its grant.
+        String path = uri.getPath();
+        if (path == null) return true;
+        try {
+            File target = new File(path);
+            String root = Environment.getExternalStorageDirectory().getCanonicalPath();
+            String canonical = target.getCanonicalPath();
+            String android = root + File.separator + "Android";
+            return isProtected(target) || canonical.equals(root)
+                    || canonical.equals(android) || canonical.startsWith(android + File.separator);
+        } catch (IOException | SecurityException error) { return true; }
+    }
+
     private boolean documentName(String name) {
         int dot = name.lastIndexOf('.');
         return dot >= 0 && DOCUMENT_TYPES.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
@@ -335,6 +352,10 @@ public final class FileManagerActivity extends Activity {
         return androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".provider",f);
     }
     private void showActions(Entry e) {
+        if (protectedMutation(e.doc)) {
+            message("Android-managed or protected files cannot be changed here");
+            return;
+        }
         String[] options = e.directory ? new String[]{"Rename","Details","Delete"} :
             new String[]{"Rename","Details","Delete","Share"};
         new AlertDialog.Builder(this).setTitle(e.name).setItems(options,(d,n) -> {
@@ -360,6 +381,9 @@ public final class FileManagerActivity extends Activity {
     private void editName(Entry e) {
         DocumentFile folder = current();
         if (folder == null || busy) { message("Select a folder first"); return; }
+        if (e != null && protectedMutation(e.doc)) {
+            message("Protected files cannot be renamed"); return;
+        }
         EditText name = new EditText(this); name.setSingleLine(true);
         if (e != null) { name.setText(e.name); name.selectAll(); }
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(e==null?"New folder":"Rename")
