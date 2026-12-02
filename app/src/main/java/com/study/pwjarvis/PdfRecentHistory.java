@@ -76,9 +76,14 @@ public final class PdfRecentHistory {
         SharedPreferences p = prefs(c);
         Set<String> ids = new HashSet<>(ids(c));
         ids.add(id);
-        p.edit().putStringSet("recent", ids)
-            .putString("recent_name:" + id, name)
-            .putLong("recent:" + id, System.currentTimeMillis()).apply();
+        // A caller may know the URI before its display name has loaded. Do not
+        // erase an earlier useful title when that asynchronous lookup is empty.
+        SharedPreferences.Editor edit = p.edit().putStringSet("recent", ids)
+            .putLong("recent:" + id, System.currentTimeMillis());
+        if (name != null && !name.trim().isEmpty()) {
+            edit.putString("recent_name:" + id, name);
+        }
+        edit.apply();
     }
 
     public static void rename(Context c, String oldId, String newId, String name) {
@@ -88,8 +93,22 @@ public final class PdfRecentHistory {
         if (!ids.remove(oldId) && !ids.contains(newId)) return;
         ids.add(newId);
         long last = Math.max(time(c, oldId), time(c, newId));
-        p.edit().remove("recent_name:" + oldId).remove("recent:" + oldId)
-            .putStringSet("recent", ids).putString("recent_name:" + newId, name)
-            .putLong("recent:" + newId, last).apply();
+        // Preserve a known display name if a file move/rename callback supplies
+        // no title. Never discard the newer URI's existing name unnecessarily.
+        String displayName = name;
+        if (displayName == null || displayName.trim().isEmpty()) {
+            Object current = p.getAll().get("recent_name:" + newId);
+            if (!(current instanceof String) || ((String) current).isEmpty()) {
+                current = p.getAll().get("recent_name:" + oldId);
+            }
+            displayName = current instanceof String ? (String) current : null;
+        }
+        SharedPreferences.Editor edit = p.edit().remove("recent_name:" + oldId)
+            .remove("recent:" + oldId).putStringSet("recent", ids)
+            .putLong("recent:" + newId, last);
+        if (displayName != null && !displayName.trim().isEmpty()) {
+            edit.putString("recent_name:" + newId, displayName);
+        }
+        edit.apply();
     }
 }
