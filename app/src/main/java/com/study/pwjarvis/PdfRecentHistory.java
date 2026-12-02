@@ -18,8 +18,20 @@ public final class PdfRecentHistory {
         if (id == null || id.isEmpty()) return false;
         if (id.startsWith("/")) return true;
         try {
-            String scheme = Uri.parse(id).getScheme();
-            return "content".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme);
+            Uri uri = Uri.parse(id);
+            String scheme = uri.getScheme();
+            if ("content".equalsIgnoreCase(scheme)) {
+                return uri.getAuthority() != null && !uri.getAuthority().isEmpty();
+            }
+            if ("file".equalsIgnoreCase(scheme)) {
+                // Local PDF history must never accept remote file authorities or
+                // relative paths masquerading as device files.
+                String authority = uri.getAuthority();
+                String path = uri.getPath();
+                return (authority == null || authority.isEmpty())
+                    && path != null && path.startsWith("/");
+            }
+            return false;
         } catch (RuntimeException error) {
             return false;
         }
