@@ -110,7 +110,10 @@ public final class PdfRecentHistory {
             return;
         }
         Set<String> ids = new HashSet<>(ids(c));
-        if (!ids.remove(oldId) && !ids.contains(newId)) return;
+        // Ignore stale callbacks for documents that are no longer in history.
+        // In particular, do not overwrite an existing destination entry with
+        // metadata from an unrelated or previously removed source document.
+        if (!ids.remove(oldId)) return;
         ids.add(newId);
         long last = Math.max(time(c, oldId), time(c, newId));
         // Preserve a known display name if a file move/rename callback supplies
