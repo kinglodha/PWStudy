@@ -104,6 +104,10 @@ public final class PdfRecentHistory {
         // A metadata-only rename can keep the same URI. Removing and re-adding
         // the same preference keys would otherwise erase its existing title.
         if (oldId.equals(newId)) {
+            // Ignore late metadata callbacks after this PDF was removed from history.
+            // Otherwise an unrelated future entry using the same URI could inherit
+            // a stale display name despite the earlier removal.
+            if (!ids(c).contains(oldId)) return;
             if (name != null && !name.trim().isEmpty()) {
                 p.edit().putString("recent_name:" + oldId, name).apply();
             }
