@@ -486,23 +486,18 @@ public class SettingsActivity extends Activity {
         s.setChecked(current);
         s.setMinHeight(dp(48));
         s.setContentDescription(heading);
-        // A damaged preference store or unavailable provider must not close Settings.
-        // Restore the visible state if saving a change fails, without recursively
-        // invoking the listener while rolling the switch back.
+        // A failed preference write should not close Settings or leave a false
+        // visual indication that the change was saved.
+        final boolean[] rollingBack = {false};
         s.setOnCheckedChangeListener((button, checked) -> {
+            if (rollingBack[0]) return;
             try {
                 action.change(checked);
             } catch (RuntimeException error) {
                 android.util.Log.e("TweakSettings", "Unable to save " + heading, error);
-                s.setOnCheckedChangeListener(null);
-                s.setChecked(!checked);
-                s.setOnCheckedChangeListener((ignored, restored) -> {
-                    try { action.change(restored); }
-                    catch (RuntimeException retryError) {
-                        android.util.Log.e("TweakSettings", "Unable to save " + heading, retryError);
-                        notifyUser("Could not save this setting");
-                    }
-                });
+                rollingBack[0] = true;
+                try { s.setChecked(!checked); }
+                finally { rollingBack[0] = false; }
                 notifyUser("Could not save this setting");
             }
         });
