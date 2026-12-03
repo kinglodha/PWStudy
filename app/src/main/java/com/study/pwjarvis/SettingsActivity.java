@@ -708,8 +708,19 @@ public class SettingsActivity extends Activity {
             if (image == null && data.getClipData() != null && data.getClipData().getItemCount() == 1) {
                 image = data.getClipData().getItemAt(0).getUri();
             }
-            if (image != null) pinCustomIcon(image);
-            else notifyUser("The picker did not return a photo.");
+            if (image == null) {
+                notifyUser("The picker did not return a photo.");
+            } else {
+                try {
+                    pinCustomIcon(image);
+                } catch (SecurityException e) {
+                    android.util.Log.w("TweakSettings", "Selected image access denied", e);
+                    notifyUser("Cannot read that photo. Choose another image or use Browse files.");
+                } catch (RuntimeException e) {
+                    android.util.Log.e("TweakSettings", "Photo shortcut could not open", e);
+                    notifyUser("Could not prepare the photo shortcut.");
+                }
+            }
             return;
         }
         if (data.getData() == null) return;
