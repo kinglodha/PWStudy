@@ -27,13 +27,13 @@ abstract class GenerateLauncherColours extends DefaultTask {
     @TaskAction void generate() {
         def shades = paletteFile.get().asFile.readLines('UTF-8').collect { line ->
             def pair = line.split('\t', -1)
-            if (pair.size() != 2 || !(pair[0] ==~ /[0-9A-F]{6}/) || pair[1].trim().isEmpty()) {
+            if (pair.size() != 2 || !(pair[0] ==~ /[0-9A-F]{6}/) || pair[1].trim().isEmpty() || pair[1] != pair[1].trim()) {
                 throw new GradleException("Invalid named colour: $line")
             }
             [hex: pair[0], label: pair[1], icon: 'tweak_colour_' + pair[0].toLowerCase(Locale.ROOT)]
         }
         if (shades.size() != 24 * 5 || shades.hex.toSet().size() != shades.size() ||
-                shades.label.toSet().size() != shades.size()) throw new GradleException('Expected 120 distinct named swatches')
+                shades.label.collect { it.toLowerCase(Locale.ROOT) }.toSet().size() != shades.size()) throw new GradleException('Expected 120 distinct named swatches')
 
         File res = resDirectory.get().asFile
         if (res.exists()) res.deleteDir()
