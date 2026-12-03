@@ -42,7 +42,19 @@ public final class ColourWheelActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        palette = new NamedPalette(this);
+        // Resource generation errors must not crash Settings when a shade picker opens.
+        try {
+            palette = new NamedPalette(this);
+        } catch (RuntimeException error) {
+            android.util.Log.e("TweakPalette", "Unable to load named shades", error);
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Colour shades unavailable")
+                    .setMessage("The colour resources could not be loaded. Your saved theme and icon are unchanged.")
+                    .setPositiveButton("Back to settings", (dialog, which) -> finish())
+                    .setOnCancelListener(dialog -> finish())
+                    .show();
+            return;
+        }
         iconMode = getIntent().getBooleanExtra(ICON, false);
         selected = palette.indexOf(saved == null ? getIntent().getIntExtra(COLOUR, Color.TRANSPARENT)
                 : saved.getInt(COLOUR, Color.TRANSPARENT));
