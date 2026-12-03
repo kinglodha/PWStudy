@@ -118,7 +118,8 @@ public final class PdfRecentHistory {
 
     public static void rename(Context c, String oldId, String newId, String name) {
         if (!validId(oldId) || !validId(newId)) return;
-        SharedPreferences p = prefs(c);
+        try {
+            SharedPreferences p = prefs(c);
         // A metadata-only rename can keep the same URI. Removing and re-adding
         // the same preference keys would otherwise erase its existing title.
         if (oldId.equals(newId)) {
@@ -155,5 +156,10 @@ public final class PdfRecentHistory {
             edit.putString("recent_name:" + newId, displayName);
         }
         edit.apply();
+        } catch (RuntimeException error) {
+            // History metadata is optional; a failed rename must not interrupt
+            // the underlying document operation or crash the file manager.
+            Log.w("TweakRecentPdf", "Could not rename PDF history", error);
+        }
     }
 }
