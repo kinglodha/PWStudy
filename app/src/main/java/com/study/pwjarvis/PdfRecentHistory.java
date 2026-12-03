@@ -99,7 +99,16 @@ public final class PdfRecentHistory {
         if (!validId(id)) return;
         try {
             SharedPreferences p = prefs(c);
-            Set<String> ids = new HashSet<>(ids(c));
+            // Read the stored set directly. ids(c) intentionally returns an empty
+            // list on read errors; using that fallback here could silently replace
+            // the user's entire Recent PDFs history after a transient failure.
+            Set<String> stored = p.getStringSet("recent", Collections.emptySet());
+            Set<String> ids = new HashSet<>();
+            if (stored != null) {
+                for (String savedId : stored) {
+                    if (validId(savedId)) ids.add(savedId);
+                }
+            }
             ids.add(id);
             // A caller may know the URI before its display name has loaded. Do not
             // erase an earlier useful title when that asynchronous lookup is empty.
