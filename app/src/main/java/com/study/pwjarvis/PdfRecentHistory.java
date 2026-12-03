@@ -103,12 +103,10 @@ public final class PdfRecentHistory {
             // list on read errors; using that fallback here could silently replace
             // the user's entire Recent PDFs history after a transient failure.
             Set<String> stored = p.getStringSet("recent", Collections.emptySet());
-            Set<String> ids = new HashSet<>();
-            if (stored != null) {
-                for (String savedId : stored) {
-                    if (validId(savedId)) ids.add(savedId);
-                }
-            }
+            // Preserve historical entries verbatim on writes. ids() filters invalid
+            // identifiers for display, but recording a new PDF must not erase
+            // older entries that may be recoverable after a provider change.
+            Set<String> ids = stored == null ? new HashSet<>() : new HashSet<>(stored);
             ids.add(id);
             // A caller may know the URI before its display name has loaded. Do not
             // erase an earlier useful title when that asynchronous lookup is empty.
