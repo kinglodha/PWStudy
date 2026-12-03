@@ -704,9 +704,20 @@ public class SettingsActivity extends Activity {
             return;
         }
         if (request == IMPORT_ICON) {
-            android.net.Uri image = data.getData();
-            if (image == null && data.getClipData() != null && data.getClipData().getItemCount() == 1) {
-                image = data.getClipData().getItemAt(0).getUri();
+            android.net.Uri image;
+            try {
+                image = data.getData();
+                // Some OEM pickers return a ClipData item instead of data.getData().
+                // Malformed result parcelables must not crash Settings before the
+                // photo shortcut's existing error handling gets a chance to run.
+                android.content.ClipData clips = image == null ? data.getClipData() : null;
+                if (clips != null && clips.getItemCount() == 1 && clips.getItemAt(0) != null) {
+                    image = clips.getItemAt(0).getUri();
+                }
+            } catch (RuntimeException e) {
+                android.util.Log.w("TweakSettings", "Image picker returned invalid data", e);
+                notifyUser("The image picker returned an unreadable photo. Try Browse files.");
+                return;
             }
             if (image == null) {
                 notifyUser("The picker did not return a photo.");
