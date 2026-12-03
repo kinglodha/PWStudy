@@ -16,10 +16,24 @@ final class NamedPalette {
         Resources res = context.getResources();
         names = res.getStringArray(R.array.wheel_names);
         colours = res.getIntArray(R.array.wheel_argb);
-        icons = new int[names.length];
+        // Generated palette resources must stay aligned: otherwise a colour can
+        // select the wrong launcher alias or an absent icon on some builds.
+        int expected = SECTORS * RINGS;
+        if (names.length != expected || colours.length != expected) {
+            throw new IllegalStateException("Named palette size mismatch: names="
+                    + names.length + ", colours=" + colours.length + ", expected=" + expected);
+        }
+        icons = new int[expected];
         TypedArray ids = res.obtainTypedArray(R.array.wheel_icons);
         try {
-            for (int i = 0; i < icons.length; i++) icons[i] = ids.getResourceId(i, 0);
+            if (ids.length() != expected) {
+                throw new IllegalStateException("Named palette icon count=" + ids.length()
+                        + ", expected=" + expected);
+            }
+            for (int i = 0; i < icons.length; i++) {
+                icons[i] = ids.getResourceId(i, 0);
+                if (icons[i] == 0) throw new IllegalStateException("Missing palette icon at " + i);
+            }
         } finally { ids.recycle(); }
     }
 
