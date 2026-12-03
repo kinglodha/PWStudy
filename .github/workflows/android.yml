@@ -43,6 +43,9 @@ jobs:
       - name: Verify TWEAK preview safety guards
         run: python3 tools/check_tweak_preview.py
 
+      - name: Run named shade regression tests
+        run: python3 -m unittest discover -s tools -p 'test_named_colours.py' -v
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
