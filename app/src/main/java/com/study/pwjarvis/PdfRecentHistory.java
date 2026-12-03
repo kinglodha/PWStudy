@@ -153,14 +153,19 @@ public final class PdfRecentHistory {
         // metadata from an unrelated or previously removed source document.
         if (!ids.remove(oldId)) return;
         ids.add(newId);
-        long last = Math.max(time(c, oldId), time(c, newId));
+        // Read both timestamps and titles from one snapshot. If preferences
+        // cannot be read, abort rather than overwriting saved metadata with
+        // the zero-time fallback used by the read-only time() helper.
+        Map<String, ?> metadata = p.getAll();
+        long last = Math.max(timestamp(metadata.get("recent:" + oldId)),
+            timestamp(metadata.get("recent:" + newId)));
         // Preserve a known display name if a file move/rename callback supplies
         // no title. Never discard the newer URI's existing name unnecessarily.
         String displayName = name;
         if (displayName == null || displayName.trim().isEmpty()) {
-            Object current = p.getAll().get("recent_name:" + newId);
+            Object current = metadata.get("recent_name:" + newId);
             if (!(current instanceof String) || ((String) current).isEmpty()) {
-                current = p.getAll().get("recent_name:" + oldId);
+                current = metadata.get("recent_name:" + oldId);
             }
             displayName = current instanceof String ? (String) current : null;
         }
