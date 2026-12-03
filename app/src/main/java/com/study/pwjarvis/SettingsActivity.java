@@ -629,19 +629,28 @@ public class SettingsActivity extends Activity {
     }
 
     private void openIconPicker(boolean gallery) {
-        String action = Intent.ACTION_OPEN_DOCUMENT;
-        if (gallery) {
-            action = android.os.Build.VERSION.SDK_INT >= 33
-                    ? android.provider.MediaStore.ACTION_PICK_IMAGES : Intent.ACTION_GET_CONTENT;
+        // Some Android 13–15 builds do not expose a system photo picker.
+        // Try the gallery contract, then the standard image picker, then SAF.
+        String[] actions = gallery
+                ? (android.os.Build.VERSION.SDK_INT >= 33
+                    ? new String[]{android.provider.MediaStore.ACTION_PICK_IMAGES,
+                        Intent.ACTION_GET_CONTENT, Intent.ACTION_OPEN_DOCUMENT}
+                    : new String[]{Intent.ACTION_GET_CONTENT, Intent.ACTION_OPEN_DOCUMENT})
+                : new String[]{Intent.ACTION_OPEN_DOCUMENT};
+        for (String action : actions) {
+            Intent pick = new Intent(action).setType("image/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (Intent.ACTION_OPEN_DOCUMENT.equals(action)) {
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+            }
+            try {
+                startActivityForResult(pick, IMPORT_ICON);
+                return;
+            } catch (android.content.ActivityNotFoundException e) {
+                android.util.Log.w("TweakSettings", "Image picker unavailable: " + action, e);
+            }
         }
-        Intent pick = new Intent(action).setType("image/*");
-        if (!gallery) pick.addCategory(Intent.CATEGORY_OPENABLE);
-        try {
-            startActivityForResult(pick, IMPORT_ICON);
-        } catch (android.content.ActivityNotFoundException e) {
-            if (gallery) openIconPicker(false);
-            else notifyUser("No image picker is available.");
-        }
+        notifyUser("No image picker is available.");
     }
 
     private void pinCustomIcon(android.net.Uri uri) {
