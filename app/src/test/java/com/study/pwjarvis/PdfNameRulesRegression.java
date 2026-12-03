@@ -29,6 +29,14 @@ public final class PdfNameRulesRegression {
         invalid("folder/name.pdf");
         invalid(" ");
         invalid("a|b.pdf");
+        invalid("nested\\\\folder.pdf");
+        invalid("line\nfeed.pdf");
+        invalid("a:b.pdf");
+        invalid("..\\\\secret.pdf");
+        // UTF-8 length, not Java char count, governs safe device filenames.
+        invalid("अ".repeat(81) + ".pdf");
+        equal("नाम.pdf", PdfNameRules.validatedName("नाम"));
+        equal("Chapter.PDF", PdfNameRules.validatedName("Chapter.PDF"));
         equal("Physics", PdfNameRules.subject("Kinematics.pdf", null));
         equal("Chemistry", PdfNameRules.subject("Mole Concept.pdf", null));
         equal("Biology", PdfNameRules.subject("Genetics.pdf", null));
