@@ -129,19 +129,25 @@ public final class PdfRecentHistory {
         if (!validId(oldId) || !validId(newId)) return;
         try {
             SharedPreferences p = prefs(c);
+        // Read the stored set directly: ids(c) returns an empty list on a
+        // preferences read failure, which must never become a destructive write.
+        Set<String> stored = p.getStringSet("recent", Collections.emptySet());
+        Set<String> ids = new HashSet<>();
+        if (stored != null) {
+            for (String savedId : stored) {
+                if (validId(savedId)) ids.add(savedId);
+            }
+        }
         // A metadata-only rename can keep the same URI. Removing and re-adding
         // the same preference keys would otherwise erase its existing title.
         if (oldId.equals(newId)) {
             // Ignore late metadata callbacks after this PDF was removed from history.
-            // Otherwise an unrelated future entry using the same URI could inherit
-            // a stale display name despite the earlier removal.
-            if (!ids(c).contains(oldId)) return;
+            if (!ids.contains(oldId)) return;
             if (name != null && !name.trim().isEmpty()) {
                 p.edit().putString("recent_name:" + oldId, name).apply();
             }
             return;
         }
-        Set<String> ids = new HashSet<>(ids(c));
         // Ignore stale callbacks for documents that are no longer in history.
         // In particular, do not overwrite an existing destination entry with
         // metadata from an unrelated or previously removed source document.
