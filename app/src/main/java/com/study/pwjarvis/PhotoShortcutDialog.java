@@ -97,14 +97,9 @@ public final class PhotoShortcutDialog extends DialogFragment {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton(pinned ? "Update photo" : "Add to home screen", null);
         ShortcutManager manager = activity.getSystemService(ShortcutManager.class);
-        boolean offerPinHere = pinned && manager != null && manager.isRequestPinShortcutSupported();
-        if (offerPinHere) {
-            builder.setNeutralButton("Pin here", null);
-        }
         AlertDialog dialog = builder.create();
         dialog.setOnShowListener(ignored -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            if (offerPinHere) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
             new Thread(() -> {
                 Bitmap icon;
                 try {
@@ -123,22 +118,17 @@ public final class PhotoShortcutDialog extends DialogFragment {
                     if (!isAdded() || getDialog() != dialog) return;
                     preview.setImageBitmap(icon);
                     dialog.setMessage(pinned ? "Update the photo on your pinned shortcut."
-                            : "This photo opens TWEAK from your home screen.");
+                            : "Add a separate home-screen shortcut that opens TWEAK.");
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v ->
-                            publish(activity, manager, icon, !pinned));
-                    if (offerPinHere) {
-                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
-                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v ->
-                                publish(activity, manager, icon, true));
-                    }
+                            publish(activity, manager, icon, pinned));
                 });
             }, "TweakShortcutPhoto").start();
         });
         return dialog;
     }
 
-    private void publish(Activity activity, ShortcutManager manager, Bitmap icon, boolean pinHere) {
+    private void publish(Activity activity, ShortcutManager manager, Bitmap icon, boolean updating) {
         try {
             Intent launch = new Intent(activity, MainActivity.class).setAction(Intent.ACTION_VIEW)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -148,18 +138,15 @@ public final class PhotoShortcutDialog extends DialogFragment {
                     .setActivity(new ComponentName(activity, LauncherIcons.current(activity)))
                     .setShortLabel(appName).setLongLabel(appName + " photo shortcut")
                     .setIntent(launch).setIcon(Icon.createWithBitmap(icon)).build();
-            boolean exists = isPinned(activity);
-            if (exists && !manager.updateShortcuts(Collections.singletonList(shortcut))) {
-                message(activity, "The launcher could not update the photo. Try again shortly.");
-                return;
-            }
-            if (!exists || pinHere) {
-                if (!manager.requestPinShortcut(shortcut, null)) {
-                    message(activity, "Your home app could not open the pin request.");
+            if (updating || isPinned(activity)) {
+                if (!manager.updateShortcuts(Collections.singletonList(shortcut))) {
+                    message(activity, "The launcher could not update the photo. Try again shortly.");
                     return;
                 }
-            } else {
                 message(activity, "Home-screen shortcut photo updated.");
+            } else if (!manager.requestPinShortcut(shortcut, null)) {
+                message(activity, "Your home app could not open the pin request.");
+                return;
             }
             dismiss();
         } catch (RuntimeException e) {

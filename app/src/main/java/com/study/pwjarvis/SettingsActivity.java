@@ -37,7 +37,6 @@ public class SettingsActivity extends Activity {
     private int safeAccent() { return AppAppearance.readableOn(selectedAccent(), background); }
     private NamedPalette palette;
     private TextView iconSummary;
-    private TextView photoSummary;
     private android.widget.ImageView iconPreview;
     private final ArrayList<TextView> headings = new ArrayList<>();
     private static final int NAMED_ICON = 404, NAMED_ACCENT = 405;
@@ -144,8 +143,6 @@ public class SettingsActivity extends Activity {
             iconPreview = new android.widget.ImageView(this);
             iconSummary = addIconChoice(root, "Change app icon", "app drawer original infinity named colour wheel",
                     iconPreview, this::chooseAppIcon);
-            photoSummary = addIconChoice(root, "Photo shortcut on home screen", "custom icon gallery photo files device",
-                    null, this::pickCustomIcon);
         }
         if ("appearance".equals(section)) {
         addHeading(root, "THEMES & INTERFACE");
@@ -262,8 +259,8 @@ public class SettingsActivity extends Activity {
             LinearLayout fallback=new LinearLayout(this);fallback.setOrientation(1);fallback.setPadding(dp(16),dp(24),dp(16),dp(16));
             fallback.setBackgroundColor(background);
             TextView title=title("TWEAK settings — safe mode",22,Color.WHITE);fallback.addView(title);
-            String[] names={"Custom app icon","Import image from gallery","Themes & interface","Home","PDF viewer","Telegram","Documents & storage","Backup & restore","Back"};
-            Runnable[] actions={()->openSection("icon"),this::pickCustomIcon,()->openSection("appearance"),()->openSection("home"),()->openSection("pdf"),()->openSection("telegram"),()->openSection("storage"),()->openSection("backup"),this::finish};
+            String[] names={"App icon","Home-screen photo shortcut","Themes & interface","Home","PDF viewer","Telegram","Documents & storage","Backup & restore","Back"};
+            Runnable[] actions={()->openSection("icon"),this::pickShortcutPhoto,()->openSection("appearance"),()->openSection("home"),()->openSection("pdf"),()->openSection("telegram"),()->openSection("storage"),()->openSection("backup"),this::finish};
             for(int i=0;i<names.length;i++){final Runnable action=actions[i];Button b=new Button(this);b.setAllCaps(false);b.setText(names[i]);b.setOnClickListener(v->{try{action.run();}catch(RuntimeException error){notifyUser("This option could not open");}});fallback.addView(b);}
             ScrollView scroll=new ScrollView(this);scroll.addView(fallback);
             // Keep status/navigation bars accessible even when dashboard recovery is shown.
@@ -340,8 +337,8 @@ public class SettingsActivity extends Activity {
         final ArrayList<View> items = new ArrayList<>();
         final ArrayList<View> groups = new ArrayList<>();
         dashboardHeading(cards, groups, "Personalization");
-        dashboardCard(cards,items,"◈","Custom app icon","Change the app drawer icon or create a photo shortcut","launcher icon gallery device photo",()->openSection("icon"));
-        dashboardCard(cards,items,"▧","Import icon from gallery","Choose a custom image for your home-screen shortcut","custom icon gallery photo device",this::pickCustomIcon);
+        dashboardCard(cards,items,"◈","App icon","Choose the main launcher icon for TWEAK","custom app icon launcher infinity colour",()->openSection("icon"));
+        dashboardCard(cards,items,"▧","Home-screen photo shortcut","Add a separate shortcut with a gallery photo","gallery photo files device shortcut",this::pickShortcutPhoto);
         dashboardCard(cards,items,"▧","Themes & interface","Colours, text, background and app appearance","120 named shades accent colour wheel",()->openSection("appearance"));
         dashboardHeading(cards, groups, "Study tools");
         dashboardCard(cards,items,"⌂","Home","Customize your dashboard and study presets","recent pdf cards grid exam mode",()->openSection("home"));
@@ -571,24 +568,14 @@ public class SettingsActivity extends Activity {
         iconPreview.setImageResource(shade >= 0 ? palette.icons[shade] : minimal ? R.drawable.tweak_icon_minimal_infinity : R.mipmap.ic_launcher);
     }
 
-    @Override public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && photoSummary != null) {
-            photoSummary.setText(PhotoShortcutDialog.isPinned(this)
-                    ? "Photo shortcut pinned · tap to change the image or pin it here"
-                    : "Choose an image from your gallery or files");
-        }
-    }
-
     private void chooseAppIcon() {
         String current = LauncherIcons.current(this);
         int shade = palette == null ? -1 : LauncherIcons.shadeIndex(current, palette);
         String named = shade >= 0 ? "Named colour · " + palette.names[shade] : "Named colour wheel";
-        String[] choices = {"Original Tweak", "Minimal infinity", named, "Photo shortcut on home screen"};
+        String[] choices = {"Original Tweak", "Minimal infinity", named};
         int checked = shade >= 0 ? 2 : LauncherIcons.MINIMAL.equals(current) ? 1 : 0;
         new AlertDialog.Builder(this).setTitle("Change app icon").setSingleChoiceItems(choices, checked, (dialog, which) -> {
             dialog.dismiss();
-            if (which == 3) { pickCustomIcon(); return; }
             if (which == 2 && palette == null) { notifyUser("Colour palette unavailable. Other icons are still available."); return; }
             if (which == 2) {
                 int initial = shade >= 0 ? palette.colours[shade] : Color.TRANSPARENT;
@@ -614,9 +601,9 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private void pickCustomIcon() {
+    private void pickShortcutPhoto() {
         if (android.os.Build.VERSION.SDK_INT < 26) {
-            notifyUser("Custom home-screen icons require Android 8 or later.");
+            notifyUser("Photo shortcuts require Android 8 or later.");
             return;
         }
         if (!PhotoShortcutDialog.canUseShortcut(this)) {
@@ -653,10 +640,6 @@ public class SettingsActivity extends Activity {
             }
         }
         notifyUser("No image picker is available.");
-    }
-
-    private void pinCustomIcon(android.net.Uri uri) {
-        PhotoShortcutDialog.forImage(uri).show(getFragmentManager(), "photo-shortcut");
     }
 
     private void showPresets() {
@@ -712,7 +695,7 @@ public class SettingsActivity extends Activity {
                 notifyUser("The picker did not return a photo.");
             } else {
                 try {
-                    pinCustomIcon(image);
+                    PhotoShortcutDialog.forImage(image).show(getFragmentManager(), "photo-shortcut");
                 } catch (SecurityException e) {
                     android.util.Log.w("TweakSettings", "Selected image access denied", e);
                     notifyUser("Cannot read that photo. Choose another image or use Browse files.");

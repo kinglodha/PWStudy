@@ -43,7 +43,7 @@ def check_manifest():
         "CustomizationActivity", "PdfActivity", "PlayerActivity",
         "TelegramViewerActivity", "PdfManagerActivity", "PdfOrganizerActivity",
         "PdfStudyToolsActivity", "PdfToolbarEditorActivity",
-        "DeviceDocumentsActivity", "LibraryActivity", "ExternalPdfActivity",
+        "DeviceDocumentsActivity", "FileManagerActivity", "LibraryActivity", "ExternalPdfActivity",
         "FocusTimerActivity", "StudyPlannerActivity", "FlashcardsActivity",
     }
     require(required <= declared, "Missing advanced activities: " + str(required - declared))
@@ -85,6 +85,7 @@ def check_entrypoints():
         "settings": "open(SettingsActivity.class)",
         "offline library": "open(LibraryActivity.class)",
         "PDF manager": "open(PdfManagerActivity.class)",
+        "File manager": "open(FileManagerActivity.class)",
     }
     for feature, symbol in entries.items():
         require(symbol in home, "Missing home entry: " + feature)
@@ -93,7 +94,7 @@ def check_entrypoints():
             "Home customization settings link missing")
     require("PdfToolbarEditorActivity.class" in settings,
             "PDF toolbar settings link missing")
-    for symbol in ("Custom app icon", "Import icon from gallery", "pickCustomIcon", "pinCustomIcon", "showDashboardSafely", "Deep search"):
+    for symbol in ("LauncherIcons.select(this, alias)", "Home-screen photo shortcut", "pickShortcutPhoto", "PhotoShortcutDialog.forImage", "showDashboardSafely", "Deep search"):
         require(symbol in settings, "Settings/icon regression: " + symbol)
     manager = source("PdfManagerActivity")
     for symbol in ("useAutomaticStorage", "automaticFolders", "hasStorageAccess", "addFolderChip", "folderFilter"):
