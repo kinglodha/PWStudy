@@ -522,11 +522,18 @@ public class SettingsActivity extends Activity {
         r.setContentDescription(heading + ": " + choices[current[0]]);
         r.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(heading)
             .setSingleChoiceItems(choices, current[0], (dialog, position) -> {
-                current[0] = position;
-                action.choose(position);
-                active.setText(choices[position]);
-                r.setContentDescription(heading + ": " + choices[position]);
-                dialog.dismiss();
+                try {
+                    // Do not show an unsaved value if a preference write fails.
+                    action.choose(position);
+                    current[0] = position;
+                    active.setText(choices[position]);
+                    r.setContentDescription(heading + ": " + choices[position]);
+                    dialog.dismiss();
+                } catch (RuntimeException error) {
+                    android.util.Log.e("TweakSettings", "Unable to save " + heading, error);
+                    dialog.dismiss();
+                    notifyUser("Could not save this setting");
+                }
             }).setNegativeButton("Cancel", null).show());
     }
 
