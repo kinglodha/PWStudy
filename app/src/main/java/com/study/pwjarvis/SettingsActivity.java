@@ -646,7 +646,9 @@ public class SettingsActivity extends Activity {
             try {
                 startActivityForResult(pick, IMPORT_ICON);
                 return;
-            } catch (android.content.ActivityNotFoundException e) {
+            } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                // OEM gallery providers can reject the launch despite advertising the intent.
+                // Continue to a document picker rather than crashing Settings.
                 android.util.Log.w("TweakSettings", "Image picker unavailable: " + action, e);
             }
         }
