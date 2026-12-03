@@ -21,14 +21,21 @@ class NamedColoursRegression(unittest.TestCase):
         for index, row in enumerate(self.rows):
             with self.subTest(shade=index):
                 self.assertEqual(2, len(row), "Expected HEX<TAB>NAME")
-                self.assertRegex(row[0], r"^[0-9A-Fa-f]{6}$")
+                self.assertRegex(row[0], r"^[0-9A-F]{6}$", "Gradle generator accepts uppercase RGB only")
                 self.assertTrue(row[1].strip(), "Shade label must not be blank")
+                self.assertEqual(row[1], row[1].strip(), "No leading/trailing label whitespace")
 
     def test_unique_names_and_colours(self):
         names = [row[1].strip().casefold() for row in self.rows]
         colours = [row[0].upper() for row in self.rows]
         self.assertEqual(len(names), len(set(names)), "Duplicate shade labels")
         self.assertEqual(len(colours), len(set(colours)), "Duplicate shade RGB values")
+
+    def test_generated_android_resource_identifiers_are_unique(self):
+        icons = ["tweak_colour_" + row[0].lower() for row in self.rows]
+        aliases = ["com.study.pwjarvis.TweakColour" + row[0] for row in self.rows]
+        self.assertEqual(120, len(set(icons)), "Duplicate drawable identifiers")
+        self.assertEqual(120, len(set(aliases)), "Duplicate launcher aliases")
 
 
 if __name__ == "__main__":
