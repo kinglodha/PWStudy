@@ -151,7 +151,11 @@ public final class PdfRecentHistory {
         // Ignore stale callbacks for documents that are no longer in history.
         // In particular, do not overwrite an existing destination entry with
         // metadata from an unrelated or previously removed source document.
-        if (!ids.remove(oldId)) return;
+        if (!ids.contains(oldId)) return;
+        // A stale rename callback must not overwrite an independently tracked
+        // destination PDF or its reading position and display name.
+        if (ids.contains(newId)) return;
+        ids.remove(oldId);
         ids.add(newId);
         // Read both timestamps and titles from one snapshot. If preferences
         // cannot be read, abort rather than overwriting saved metadata with
