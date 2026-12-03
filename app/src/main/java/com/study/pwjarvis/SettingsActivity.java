@@ -574,9 +574,16 @@ public class SettingsActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus && photoSummary != null) {
-            photoSummary.setText(PhotoShortcutDialog.isPinned(this)
-                    ? "Photo shortcut pinned · tap to change the image or pin it here"
-                    : "Choose an image from your gallery or files");
+            try {
+                photoSummary.setText(PhotoShortcutDialog.isPinned(this)
+                        ? "Photo shortcut pinned · tap to change the image or pin it here"
+                        : "Choose an image from your gallery or files");
+            } catch (RuntimeException error) {
+                // Launcher shortcut queries may fail on OEM launchers during focus changes.
+                // Keep Settings usable even when shortcut status cannot be determined.
+                android.util.Log.w("TweakSettings", "Unable to read photo shortcut status", error);
+                photoSummary.setText("Photo shortcut status unavailable · tap to choose an image");
+            }
         }
     }
 
