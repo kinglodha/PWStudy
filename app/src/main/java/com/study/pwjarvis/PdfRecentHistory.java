@@ -130,12 +130,10 @@ public final class PdfRecentHistory {
         // Read the stored set directly: ids(c) returns an empty list on a
         // preferences read failure, which must never become a destructive write.
         Set<String> stored = p.getStringSet("recent", Collections.emptySet());
-        Set<String> ids = new HashSet<>();
-        if (stored != null) {
-            for (String savedId : stored) {
-                if (validId(savedId)) ids.add(savedId);
-            }
-        }
+        // Preserve historical identifiers even when their provider is currently
+        // unavailable. The read-only ids() view filters invalid entries; rename
+        // must not erase unrelated saved history as a side effect.
+        Set<String> ids = stored == null ? new HashSet<>() : new HashSet<>(stored);
         // A metadata-only rename can keep the same URI. Removing and re-adding
         // the same preference keys would otherwise erase its existing title.
         if (oldId.equals(newId)) {
