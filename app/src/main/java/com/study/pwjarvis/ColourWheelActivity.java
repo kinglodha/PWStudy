@@ -246,7 +246,12 @@ public final class ColourWheelActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        if (selected >= 0) out.putInt(COLOUR, palette.colours[selected]);
+        // Palette initialization may fail before the picker views are created.
+        // Android can still request saved state while the error dialog is visible.
+        if (palette == null || search == null || wheelScroll == null || wheel == null) return;
+        if (selected >= 0 && selected < palette.colours.length) {
+            out.putInt(COLOUR, palette.colours[selected]);
+        }
         out.putBoolean("names", namesMode); out.putString("query", search.getText().toString());
         out.putInt("scroll", wheelScroll.getScrollY()); out.putBoolean("zoomed", wheel.isZoomed());
     }
