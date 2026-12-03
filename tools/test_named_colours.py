@@ -38,5 +38,25 @@ class NamedColoursRegression(unittest.TestCase):
         self.assertEqual(120, len(set(aliases)), "Duplicate launcher aliases")
 
 
+    def test_generator_wires_resources_and_manifest_for_every_variant(self):
+        generator = (PALETTE.parent / "launcher-colours.gradle").read_text(encoding="utf-8")
+        self.assertIn("variant.sources.res.addGeneratedSourceDirectory(task)", generator)
+        self.assertIn("variant.sources.manifests.addGeneratedManifestFile(task)", generator)
+        self.assertIn("shades.each { shade ->", generator)
+        self.assertIn("out.'activity-alias'", generator)
+        self.assertIn("'android:enabled':'false'", generator)
+        self.assertIn("'android:targetActivity':prefix + 'MainActivity'", generator)
+        self.assertIn("'android.intent.category.LAUNCHER'", generator)
+
+    def test_generator_preserves_palette_order_for_names_colours_and_icons(self):
+        generator = (PALETTE.parent / "launcher-colours.gradle").read_text(encoding="utf-8")
+        for declaration in (
+            "shades.each { out.item(it.label) }",
+            "shades.each { out.item('0xFF' + it.hex) }",
+            "shades.each { out.item('@drawable/' + it.icon) }",
+        ):
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, generator)
+
 if __name__ == "__main__":
     unittest.main()
