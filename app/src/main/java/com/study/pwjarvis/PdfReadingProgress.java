@@ -15,7 +15,14 @@ public final class PdfReadingProgress {
     }
     public static int percent(Context c,String id){try{return Math.max(0,Math.min(100,prefs(c).getInt(id,0)));}catch(ClassCastException e){return 0;}}
     public static void move(Context c,String oldId,String newId){
-        if(!oldId.equals(newId)&&prefs(c).contains(oldId))
-            prefs(c).edit().putInt(newId,percent(c,oldId)).remove(oldId).apply();
+        if(oldId==null||oldId.isEmpty()||newId==null||newId.isEmpty()||oldId.equals(newId))return;
+        try {
+            SharedPreferences p=prefs(c);
+            if(!p.contains(oldId)||p.contains(newId))return;
+            int progress=p.getInt(oldId,0);
+            p.edit().putInt(newId,Math.max(0,Math.min(100,progress))).remove(oldId).apply();
+        } catch(RuntimeException error) {
+            android.util.Log.w("TweakPdfProgress","Could not migrate PDF reading progress",error);
+        }
     }
 }
