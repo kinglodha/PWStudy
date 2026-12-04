@@ -28,6 +28,12 @@ public final class PdfNameRules {
             if (Character.isHighSurrogate(cleaned.charAt(end - 1))) end--;
             cleaned = cleaned.substring(0, end).trim();
         }
+        // Android document providers commonly enforce byte-length filename limits.
+        // Reserve space for the extension and truncate at Unicode code-point boundaries.
+        int byteLimit = 240 - ".pdf".getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        while (cleaned.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > byteLimit) {
+            cleaned = cleaned.substring(0, cleaned.offsetByCodePoints(cleaned.length(), -1));
+        }
         if (cleaned.isEmpty() || cleaned.equals(".") || cleaned.equals("..")) {
             cleaned = "Unnamed";
         }
