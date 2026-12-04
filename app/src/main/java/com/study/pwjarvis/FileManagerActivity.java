@@ -441,7 +441,9 @@ public final class FileManagerActivity extends Activity {
             }).setNegativeButton("Cancel",null).show();
     }
     private void open(Uri uri,String mime,String name) {
-        String lower = name.toLowerCase(Locale.ROOT);
+        // Some document providers return no DISPLAY_NAME. MIME-only PDFs and
+        // videos must still open instead of failing with a null-name exception.
+        String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
         if (mime == null || mime.isEmpty() || "application/octet-stream".equals(mime)) {
             int dot = lower.lastIndexOf('.');
             if (dot >= 0) mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(lower.substring(dot + 1));
