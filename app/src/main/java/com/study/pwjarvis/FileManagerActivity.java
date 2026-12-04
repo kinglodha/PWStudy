@@ -4,11 +4,15 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.UriPermission;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Build;
 import android.os.Environment;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.content.pm.PackageManager;
 import java.io.File;
@@ -34,7 +38,7 @@ public final class FileManagerActivity extends Activity {
     private EditText search;
     private volatile int generation;
     private int sort;
-    private boolean busy, allDocuments, automaticRoot, waitingForAccess;
+    private boolean busy, allDocuments, automaticRoot, pendingDocuments;
     private static final int STORAGE_ACCESS = 6103, LEGACY_ACCESS = 6104;
     private static final int MAX_DOCUMENTS = 5000, MAX_VISITED = 100000;
     private static final Set<String> DOCUMENT_TYPES = new HashSet<>(Arrays.asList("pdf","doc","docx","xls","xlsx","ppt","pptx","txt","rtf","odt","ods","odp","csv","epub","md","html","htm","xml","json","log","tex","djvu","xps"));
@@ -49,6 +53,11 @@ public final class FileManagerActivity extends Activity {
             directory = d.isDirectory(); mime = d.getType();
             size = d.length(); modified = d.lastModified();
         }
+        Entry(DocumentFile doc, String name, String mime, long size, long modified) {
+            this.doc = doc; this.name = name; this.mime = mime;
+            this.directory = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
+            this.size = size; this.modified = modified;
+        }
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -57,14 +66,13 @@ public final class FileManagerActivity extends Activity {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Color.BLACK);
         page.setPadding(dp(12), dp(8), dp(12), dp(8));
-        TweakControls.fitSafeArea(this, page);
+        page.setFocusableInTouchMode(true);
         TextView title = new TextView(this);
         title.setText("File manager"); title.setTextSize(24); title.setTextColor(Color.WHITE);
         page.addView(title);
         LinearLayout tools = new LinearLayout(this);
         button(tools, "Back", this::onBackPressed);
-        button(tools, "Storage", this::openStorage);
-        button(tools, "Choose folder", this::chooseTree);
+        button(tools, "Choose folder", () -> chooseTree(false));
         button(tools, "Open file", this::chooseFile);
         page.addView(tools);
         LinearLayout actions = new LinearLayout(this);
@@ -73,7 +81,7 @@ public final class FileManagerActivity extends Activity {
         button(actions, "Refresh", this::refresh);
         page.addView(actions);
         LinearLayout views = new LinearLayout(this);
-        button(views, "All folders", this::openStorage);
+        button(views, "All folders", () -> openStorage(false));
         button(views, "All documents", this::showAllDocuments);
         page.addView(views);
         status = new TextView(this);
@@ -108,23 +116,42 @@ public final class FileManagerActivity extends Activity {
         });
         page.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(page);
+        TweakControls.fitSafeArea(this, page);
         try { sort = getPreferences(MODE_PRIVATE).getInt("sort", 0); } catch (ClassCastException ignored) { sort = 0; }
         sort = Math.max(0, Math.min(2, sort));
-        if (hasStorageAccess()) { openAutomaticRoot(); return; }
-        String saved = null;
-        try { saved = getPreferences(MODE_PRIVATE).getString(TREE, null); } catch (ClassCastException ignored) {}
-        if (saved != null) {
-            Uri uri = Uri.parse(saved);
-            for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
-                if (permission.isReadPermission() && uri.equals(permission.getUri())) {
-                    setRoot(uri); return;
-                }
-            }
-            getPreferences(MODE_PRIVATE).edit().remove(TREE).apply();
-        }
+        pendingDocuments = state != null && state.getBoolean("pending_documents");
+        boolean documents = state != null && state.getBoolean("documents");
+        boolean storageGranted = hasStorageAccess();
+        if (storageGranted && (state == null || state.getBoolean("automatic"))) { openAutomaticRoot(documents); return; }
+        if (restoreFolder(documents)) return;
+        if (storageGranted) { openAutomaticRoot(documents); return; }
         refresh();
+        if (state == null) openStorage(false);
     }
 
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("pending_documents", pendingDocuments);
+        out.putBoolean("documents", allDocuments);
+        out.putBoolean("automatic", automaticRoot);
+    }
+
+    private boolean restoreFolder(boolean documents) {
+        try {
+            String saved = getPreferences(MODE_PRIVATE).getString(TREE, null);
+            if (saved == null) return false;
+            Uri uri = Uri.parse(saved);
+            for (UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+                if (permission.isReadPermission() && uri.equals(permission.getUri())) {
+                    return setRoot(uri, documents);
+                }
+            }
+        } catch (RuntimeException e) {
+            android.util.Log.w("TweakFiles", "Cannot restore the selected folder", e);
+        }
+        getPreferences(MODE_PRIVATE).edit().remove(TREE).apply();
+        return false;
+    }
     private int dp(int v) { return TweakControls.dp(this, v); }
     private void button(LinearLayout row, String name, Runnable action) {
         Button b = new Button(this); b.setText(name); b.setAllCaps(false);
@@ -136,27 +163,36 @@ public final class FileManagerActivity extends Activity {
 
     private boolean hasStorageAccess() {
         if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
+        if (Build.VERSION.SDK_INT == 29 && !Environment.isExternalStorageLegacy()) return false;
         return checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
-    private void openAutomaticRoot() {
-        automaticRoot = true; allDocuments = false;
-        folders.clear(); folders.add(DocumentFile.fromFile(Environment.getExternalStorageDirectory()));
+    private void openAutomaticRoot(boolean documents) {
+        File root = Environment.getExternalStorageDirectory();
+        // Some devices expose the shared volume through a symlink such as /sdcard.
+        try { root = root.getCanonicalFile(); }
+        catch (IOException | SecurityException e) { message("Internal storage unavailable. Choose a folder to browse."); return; }
+        automaticRoot = true; allDocuments = documents;
+        folders.clear(); folders.add(DocumentFile.fromFile(root));
         search.setText(""); refresh();
     }
-    private void openStorage() {
-        if (hasStorageAccess()) { openAutomaticRoot(); return; }
-        new AlertDialog.Builder(this).setTitle("Show internal storage")
-            .setMessage("Allow storage access once to browse all accessible shared files and folders. Tweak does not upload your files. Android protects other apps' private files. You can also choose a single folder instead.")
-            .setPositiveButton("Allow access", (d,n) -> requestStorageAccess())
-            .setNeutralButton("Choose folder", (d,n) -> chooseTree()).setNegativeButton("Cancel", null).show();
+    private void openStorage(boolean documents) {
+        if (hasStorageAccess()) { openAutomaticRoot(documents); return; }
+        if (Build.VERSION.SDK_INT == 29 && !Environment.isExternalStorageLegacy()) { chooseTree(documents); return; }
+        new AlertDialog.Builder(this).setTitle("Browse your files")
+            .setMessage("Allow access to browse shared internal storage, or choose a folder such as Documents to browse just that folder and its subfolders.")
+            .setPositiveButton("Allow access", (d,n) -> {
+                pendingDocuments = documents;
+                requestStorageAccess();
+            })
+            .setNeutralButton("Choose folder", (d,n) -> chooseTree(documents))
+            .setNegativeButton("Cancel", null).show();
     }
     private void requestStorageAccess() {
         if (Build.VERSION.SDK_INT >= 30) {
-            waitingForAccess = true;
             try { startActivityForResult(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName())), STORAGE_ACCESS); }
             catch (RuntimeException e) {
                 try { startActivityForResult(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION), STORAGE_ACCESS); }
-                catch (RuntimeException unavailable) { waitingForAccess = false; message("Storage permission screen unavailable; choose a folder instead."); }
+                catch (RuntimeException unavailable) { chooseTree(pendingDocuments); }
             }
         } else {
             ArrayList<String> permissions = new ArrayList<>();
@@ -167,17 +203,30 @@ public final class FileManagerActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
-        if (waitingForAccess) { waitingForAccess = false; if (hasStorageAccess()) openAutomaticRoot(); }
-        else if (automaticRoot && !hasStorageAccess()) { automaticRoot = false; allDocuments = false; folders.clear(); refresh(); }
+        if (current() == null && hasStorageAccess()) {
+            openAutomaticRoot(pendingDocuments);
+        } else if (automaticRoot && !hasStorageAccess()) {
+            automaticRoot = false;
+            if (restoreFolder(allDocuments)) return;
+            allDocuments = false; folders.clear(); refresh();
+        }
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        if (request == LEGACY_ACCESS && hasStorageAccess()) openAutomaticRoot();
+        if (request == LEGACY_ACCESS) finishStorageRequest();
+    }
+    private void finishStorageRequest() {
+        boolean documents = pendingDocuments;
+        pendingDocuments = false;
+        if (hasStorageAccess()) openAutomaticRoot(documents);
+        else if (!restoreFolder(documents)) {
+            message("Choose a folder to browse its files.");
+            chooseTree(documents);
+        }
     }
     private void showAllDocuments() {
-        if (!hasStorageAccess()) { openStorage(); return; }
-        automaticRoot = true; allDocuments = true;
-        folders.clear(); folders.add(DocumentFile.fromFile(Environment.getExternalStorageDirectory()));
+        if (folders.isEmpty()) { openStorage(true); return; }
+        allDocuments = true;
         search.setText(""); refresh();
     }
     private boolean isProtected(File f) {
@@ -214,16 +263,15 @@ public final class FileManagerActivity extends Activity {
         int dot = name.lastIndexOf('.');
         return dot >= 0 && DOCUMENT_TYPES.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
     }
-    private void chooseTree() {
-        if (busy) return;
+    private void chooseTree(boolean documents) {
+        pendingDocuments = documents;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
         try { startActivityForResult(i,PICK_TREE); }
-        catch (RuntimeException e) { message("Folder picker unavailable"); }
+        catch (RuntimeException e) { pendingDocuments = false; message("Folder picker unavailable"); }
     }
     private void chooseFile() {
-        if (busy) return;
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
             .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivityForResult(i,PICK_FILE); }
@@ -231,45 +279,54 @@ public final class FileManagerActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
-        if (request == STORAGE_ACCESS) { waitingForAccess = false; if (hasStorageAccess()) openAutomaticRoot(); else message("Storage access not granted. You can still choose a folder."); return; }
+        if (request == STORAGE_ACCESS) { finishStorageRequest(); return; }
+        boolean documents = pendingDocuments;
+        if (request == PICK_TREE) pendingDocuments = false;
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (request == PICK_TREE) {
+            if (!setRoot(uri, documents)) return;
             int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             try {
                 getContentResolver().takePersistableUriPermission(uri,flags);
                 getPreferences(MODE_PRIVATE).edit().putString(TREE,uri.toString()).apply();
             } catch (RuntimeException ignored) { message("Folder access may expire after restart"); }
-            setRoot(uri);
         } else if (request == PICK_FILE) {
-            String mime = getContentResolver().getType(uri);
-            open(uri,mime,"");
+            openPickedFile(uri);
         }
     }
-    private void setRoot(Uri uri) {
+    private boolean setRoot(Uri uri, boolean documents) {
         try {
             DocumentFile root = DocumentFile.fromTreeUri(this,uri);
             if (root == null) throw new IllegalArgumentException();
-            automaticRoot = false; allDocuments = false;
+            automaticRoot = false; allDocuments = documents;
             folders.clear(); folders.add(root); search.setText(""); refresh();
-        } catch (RuntimeException e) { message("Cannot access selected folder"); }
+            return true;
+        } catch (RuntimeException e) { message("Cannot access selected folder"); return false; }
     }
     private void refresh() {
         final int ticket = ++generation;
-        final DocumentFile folder = current();
         final boolean scanAll = allDocuments;
+        final DocumentFile folder = scanAll && !folders.isEmpty() ? folders.get(0) : current();
+        final boolean local = automaticRoot;
+        final boolean atStorageRoot = local && folders.size() == 1;
+        search.setHint(scanAll ? "Search documents" : "Search this folder");
         entries.clear(); showEntries();
-        if (folder == null) { busy = false; status.setText("Tap Storage to allow one-time access to all shared folders, or Choose folder for limited access."); return; }
-        busy = true; status.setText("Loading folder…");
+        if (folder == null) { busy = false; status.setText("Tap All folders for internal storage, or Choose folder to browse a study folder."); return; }
+        busy = true; status.setText(scanAll ? "Finding documents…" : "Loading folder…");
         io.execute(() -> {
             ArrayList<Entry> result = new ArrayList<>();
             String label = "", error = null;
             try {
                 if (!folder.canRead()) throw new SecurityException();
-                label = scanAll ? "All documents" : folder.getName();
-                if (scanAll) {
+                String folderName = folder.getName();
+                label = scanAll ? (local ? "All documents" : "Documents in " + folderName)
+                        : atStorageRoot ? "Internal storage" : folderName;
+                if (!local) {
+                    label += listGrantedFolder(folder, scanAll, ticket, result);
+                } else if (scanAll) {
                     ArrayDeque<File> queue = new ArrayDeque<>();
-                    queue.add(Environment.getExternalStorageDirectory());
+                    queue.add(new File(folder.getUri().getPath()));
                     int visited = 0, unreadable = 0;
                     while (!queue.isEmpty() && result.size() < MAX_DOCUMENTS && visited < MAX_VISITED && ticket == generation && !Thread.currentThread().isInterrupted()) {
                         File next = queue.removeFirst(); visited++;
@@ -285,9 +342,11 @@ public final class FileManagerActivity extends Activity {
                     if (!queue.isEmpty()) label += " (scan limit reached)";
                     if (unreadable > 0) label += " (some folders inaccessible or limited)";
                 } else {
-                    for (DocumentFile d : folder.listFiles()) {
+                    File[] children = new File(folder.getUri().getPath()).listFiles();
+                    if (children == null) throw new SecurityException("Cannot list storage folder");
+                    for (File child : children) {
                         if (ticket != generation || Thread.currentThread().isInterrupted()) break;
-                        try { if ("file".equals(d.getUri().getScheme()) && isProtected(new File(d.getUri().getPath()))) continue; result.add(new Entry(d)); }
+                        try { if (!isProtected(child)) result.add(new Entry(DocumentFile.fromFile(child))); }
                         catch (RuntimeException ignored) {}
                     }
                 }
@@ -296,8 +355,64 @@ public final class FileManagerActivity extends Activity {
             runOnUiThread(() -> {
                 if (ticket != generation || isFinishing() || isDestroyed()) return;
                 busy = false; entries.clear(); entries.addAll(result);
-                status.setText((failure != null ? failure : name)+"  •  "+entries.size()+" items");
+                status.setText(failure != null ? failure : name+"  •  "+entries.size()+" items");
                 showEntries();
+            });
+        });
+    }
+
+    // Read the child metadata in one provider query per directory. Querying each
+    // DocumentFile for name, type, size and date separately stalls large study folders.
+    private String listGrantedFolder(DocumentFile folder, boolean recursive, int ticket, List<Entry> result) {
+        Uri tree = folder.getUri();
+        String rootId = DocumentsContract.getDocumentId(tree);
+        ArrayDeque<String> pending = new ArrayDeque<>();
+        Set<String> seen = new HashSet<>();
+        pending.add(rootId);
+        seen.add(rootId);
+        String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, OpenableColumns.DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE, OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED};
+        int visited = 0;
+        boolean partial = false;
+        while (!pending.isEmpty() && ticket == generation && !Thread.currentThread().isInterrupted()) {
+            String parent = pending.removeFirst();
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent);
+            try (Cursor rows = getContentResolver().query(children, columns, null, null, null)) {
+                if (rows == null) throw new IllegalStateException("Provider did not list folder");
+                while (ticket == generation && !Thread.currentThread().isInterrupted() && rows.moveToNext()) {
+                    if (recursive && (++visited > MAX_VISITED || result.size() >= MAX_DOCUMENTS)) return " (scan limit reached)";
+                    String id = rows.getString(0), name = rows.getString(1), mime = rows.getString(2);
+                    if (id == null) continue;
+                    if (name == null) name = "Unnamed";
+                    if (recursive && DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                        if (seen.add(id)) pending.addLast(id);
+                        continue;
+                    }
+                    if (recursive && !documentName(name) && !"application/pdf".equals(mime)) continue;
+                    Uri uri = DocumentsContract.buildDocumentUriUsingTree(tree, id);
+                    result.add(new Entry(DocumentFile.fromSingleUri(this, uri), name, mime, rows.getLong(3), rows.getLong(4)));
+                }
+                Bundle extras = rows.getExtras();
+                if (extras != null && extras.getBoolean(DocumentsContract.EXTRA_LOADING)) partial = true;
+            } catch (RuntimeException unavailable) {
+                if (parent.equals(rootId)) throw unavailable;
+                partial = true;
+            }
+        }
+        return partial ? " (some folders unavailable, tap Refresh to retry)" : "";
+    }
+
+    private void openPickedFile(Uri uri) {
+        io.execute(() -> {
+            String name = "", mime = null;
+            try (Cursor row = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (row != null && row.moveToFirst() && !row.isNull(0)) name = row.getString(0);
+            } catch (RuntimeException ignored) { /* The MIME type may still identify this file. */ }
+            try { mime = getContentResolver().getType(uri); }
+            catch (RuntimeException ignored) { /* Fall back to the display name. */ }
+            final String displayName = name, type = mime;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) open(uri, type, displayName);
             });
         });
     }
@@ -306,7 +421,7 @@ public final class FileManagerActivity extends Activity {
         String term = search.getText().toString().toLowerCase(Locale.ROOT);
         visible.clear();
         for (Entry e : entries) if (e.name.toLowerCase(Locale.ROOT).contains(term)) visible.add(e);
-        visible.sort((a,b) -> {
+        Collections.sort(visible, (a,b) -> {
             if (a.directory != b.directory) return a.directory ? -1 : 1;
             int cmp = sort == 1 ? Long.compare(b.modified,a.modified)
                 : sort == 2 ? Long.compare(b.size,a.size) : 0;
@@ -326,8 +441,12 @@ public final class FileManagerActivity extends Activity {
             }).setNegativeButton("Cancel",null).show();
     }
     private void open(Uri uri,String mime,String name) {
-        if (mime == null) mime = "";
         String lower = name.toLowerCase(Locale.ROOT);
+        if (mime == null || mime.isEmpty() || "application/octet-stream".equals(mime)) {
+            int dot = lower.lastIndexOf('.');
+            if (dot >= 0) mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(lower.substring(dot + 1));
+        }
+        if (mime == null) mime = "";
         try {
             boolean local = "file".equals(uri.getScheme());
             Intent i;
@@ -337,7 +456,7 @@ public final class FileManagerActivity extends Activity {
                 Uri safe = shareUri(uri);
                 i = new Intent(Intent.ACTION_VIEW).setDataAndType(safe,mime.isEmpty()?"application/octet-stream":mime);
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                i.setClipData(ClipData.newUri(getContentResolver(),"File",safe));
+                i.setClipData(ClipData.newRawUri("File",safe));
                 startActivity(i); return;
             }
             if (local) { File file = new File(uri.getPath()); if (!file.canRead() || isProtected(file)) throw new SecurityException(); i.putExtra("file_path",file.getAbsolutePath()); }
@@ -394,17 +513,27 @@ public final class FileManagerActivity extends Activity {
                 name.setError("Enter a valid name"); return;
             }
             dialog.dismiss();
-            modify(() -> e==null ? folder.createDirectory(value)!=null : e.doc.renameTo(value));
+            modify(() -> {
+                Uri uri = e == null ? folder.getUri() : e.doc.getUri();
+                if ("content".equals(uri.getScheme())) {
+                    if (e == null) return DocumentsContract.createDocument(getContentResolver(), uri,
+                            DocumentsContract.Document.MIME_TYPE_DIR, value) != null;
+                    return DocumentsContract.renameDocument(getContentResolver(), uri, value) != null;
+                }
+                File target = new File(e == null ? uri.getPath() : new File(uri.getPath()).getParent(), value);
+                if (target.exists() || protectedMutation(DocumentFile.fromFile(target))) return false;
+                return e == null ? target.mkdir() : e.doc.renameTo(value);
+            });
         }));
         dialog.show();
     }
-    private interface Operation { boolean run(); }
+    private interface Operation { boolean run() throws IOException; }
     private void modify(Operation operation) {
         if (busy) return;
         busy = true; status.setText("Updating files…");
         io.execute(() -> {
             boolean success;
-            try { success = operation.run(); } catch (RuntimeException error) { success=false; }
+            try { success = operation.run(); } catch (IOException | RuntimeException error) { success=false; }
             final boolean ok = success;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
@@ -413,7 +542,7 @@ public final class FileManagerActivity extends Activity {
         });
     }
     @Override public void onBackPressed() {
-        if (allDocuments) { openAutomaticRoot(); return; }
+        if (allDocuments) { allDocuments = false; search.setText(""); refresh(); return; }
         if (busy) { generation++; busy = false; }
         if (folders.size()>1) { folders.remove(folders.size()-1); search.setText(""); refresh(); }
         else super.onBackPressed();
