@@ -68,10 +68,19 @@ public final class PhotoShortcutDialog extends DialogFragment {
         ComponentName component = new ComponentName(context, alias);
         if (pinned == null || component.equals(pinned.getActivity())) return;
         ShortcutManager manager = context.getSystemService(ShortcutManager.class);
-        // Only change the associated launcher activity. Android keeps the photo and launch intent.
-        ShortcutInfo update = new ShortcutInfo.Builder(context, ID).setActivity(component).build();
-        if (!manager.updateShortcuts(Collections.singletonList(update))) {
-            Log.w("TweakSettings", "Photo shortcut activity update was rate limited");
+        if (manager == null) {
+            Log.w("TweakSettings", "Cannot update photo shortcut: shortcut service unavailable");
+            return;
+        }
+        try {
+            // Preserve the pinned photo and launch intent when switching launcher aliases.
+            ShortcutInfo update = new ShortcutInfo.Builder(context, ID).setActivity(component).build();
+            if (!manager.updateShortcuts(Collections.singletonList(update))) {
+                Log.w("TweakSettings", "Photo shortcut activity update was rejected or rate limited");
+            }
+        } catch (RuntimeException error) {
+            // A launcher can reject shortcut updates. The primary icon switch must still work.
+            Log.w("TweakSettings", "Could not update pinned photo shortcut activity", error);
         }
     }
 
