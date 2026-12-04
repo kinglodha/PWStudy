@@ -23,6 +23,9 @@ public final class PdfNameRules {
         cleaned = cleaned.replaceAll("(?<!\\w)@[\\w.]+", " ");
         cleaned = cleaned.replaceAll("[\\p{Cntrl}/\\\\:*?\"<>|]", " ");
         cleaned = cleaned.replaceAll("\\s+", " ").trim();
+        // Removing trailing channel tags can expose an existing .pdf extension.
+        // Strip it again so suggestions never become Notes.pdf.pdf.
+        cleaned = cleaned.replaceAll("(?i)(\\.pdf)+$", "");
         if (cleaned.length() > 120) {
             int end = 120;
             if (Character.isHighSurrogate(cleaned.charAt(end - 1))) end--;
