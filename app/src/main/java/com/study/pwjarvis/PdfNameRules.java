@@ -59,6 +59,7 @@ public final class PdfNameRules {
         if (value == null) throw new IllegalArgumentException("Enter a filename");
         String name = value.trim();
         if (name.isEmpty() || name.equals(".") || name.equals("..") ||
+                name.equalsIgnoreCase(".pdf") ||
                 name.matches(".*[\\p{Cntrl}/\\\\:*?\"<>|].*")) {
             throw new IllegalArgumentException("Invalid filename");
         }
