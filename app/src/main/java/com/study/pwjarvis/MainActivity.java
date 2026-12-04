@@ -171,7 +171,12 @@ public class MainActivity extends Activity {
             if(!id.startsWith("/")&&!"content".equals(Uri.parse(id).getScheme()))continue;
             if(!displayed.add(id))continue;
             String name=PdfRecentHistory.name(this,id);
-            int page=PdfReaderSettings.lastPage(this,id)+1;
+            int page = 1;
+            try {
+                page = Math.max(0, PdfReaderSettings.lastPage(this, id)) + 1;
+            } catch (RuntimeException error) {
+                android.util.Log.w("TweakRecent", "Could not restore recent PDF page", error);
+            }
             addCard(parent,"📄  "+name,"Continue reading  •  Page "+page,false,()->{
                 Intent intent=new Intent(this,PdfActivity.class);
                 if(id.startsWith("/"))intent.putExtra("file_path",id);
