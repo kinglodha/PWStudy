@@ -63,6 +63,11 @@ public final class PdfNameRules {
                 name.matches(".*[\\p{Cntrl}/\\\\:*?\"<>|].*")) {
             throw new IllegalArgumentException("Invalid filename");
         }
+        // A suffix alone (including whitespace before it) is not a document name.
+        String base = name.toLowerCase(Locale.ROOT).endsWith(".pdf")
+                ? name.substring(0, name.length() - 4).trim() : name;
+        if (base.isEmpty() || base.equals(".") || base.equals(".."))
+            throw new IllegalArgumentException("Missing PDF filename");
         if (!name.toLowerCase(Locale.ROOT).endsWith(".pdf")) name += ".pdf";
         if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 240) {
             throw new IllegalArgumentException("Filename is too long");
