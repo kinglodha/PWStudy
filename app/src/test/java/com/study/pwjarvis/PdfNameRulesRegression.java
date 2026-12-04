@@ -30,6 +30,8 @@ public final class PdfNameRulesRegression {
         invalid("../escape.pdf");
         invalid("folder/name.pdf");
         invalid(" ");
+        invalid(".pdf");
+        invalid(".PDF");
         invalid("a|b.pdf");
         invalid("nested\\\\folder.pdf");
         invalid("line\nfeed.pdf");
