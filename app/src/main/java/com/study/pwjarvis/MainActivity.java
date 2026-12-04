@@ -168,7 +168,9 @@ public class MainActivity extends Activity {
         java.util.Set<String> displayed=new java.util.HashSet<>();
         for(String id:PdfRecentHistory.ids(this)) {
             if(count>=maximum)break;
-            if(!id.startsWith("/")&&!"content".equals(Uri.parse(id).getScheme()))continue;
+            String scheme = Uri.parse(id).getScheme();
+            if (!id.startsWith("/") && !"content".equalsIgnoreCase(scheme)
+                    && !"file".equalsIgnoreCase(scheme)) continue;
             if(!displayed.add(id))continue;
             String name=PdfRecentHistory.name(this,id);
             int page = 1;
