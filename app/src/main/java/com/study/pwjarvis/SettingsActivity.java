@@ -47,7 +47,14 @@ public class SettingsActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        section = getIntent().getStringExtra("section");
+        // External or restored intents can contain an incorrectly typed section extra.
+        // Treat malformed navigation data as the dashboard, not an activity crash.
+        try {
+            section = getIntent() == null ? null : getIntent().getStringExtra("section");
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakSettings", "Invalid Settings section extra", error);
+            section = null;
+        }
         if (section == null || section.isEmpty()) { showDashboardSafely(); return; }
         try { buildDetail(); } catch (RuntimeException e) {
             android.util.Log.e("TweakSettings", "Section failed: " + section, e);
