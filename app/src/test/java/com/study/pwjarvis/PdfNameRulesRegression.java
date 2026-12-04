@@ -22,6 +22,8 @@ public final class PdfNameRulesRegression {
     public static void main(String[] args) {
         equal("Unnamed.pdf", PdfNameRules.suggest(null));
         equal("Notes.pdf", PdfNameRules.suggest("Notes.PDF.pdf"));
+        equal("Notes.pdf", PdfNameRules.suggest("Notes.pdf [@channel]"));
+        equal("Notes.pdf", PdfNameRules.suggest("Notes.pdf @channel"));
         equal("Chapter 1.pdf", PdfNameRules.suggest(" Chapter   1.pdf "));
         equal("Biology.pdf", PdfNameRules.validatedName("Biology"));
         equal("Chemistry.PDF", PdfNameRules.validatedName("Chemistry.PDF"));
