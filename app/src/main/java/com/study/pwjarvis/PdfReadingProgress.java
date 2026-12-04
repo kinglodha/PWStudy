@@ -8,12 +8,24 @@ public final class PdfReadingProgress {
     private PdfReadingProgress(){}
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("pdf_reading_progress_v1",Context.MODE_PRIVATE);}
     public static void record(Context c,String id,int page,int total){
-        if(id==null||total<=0||page<0||page>=total)return;
+        if(id==null||id.isEmpty()||total<=0||page<0||page>=total)return;
         // Position is not proof the document has been completely read.
         int percent=(int)Math.round(100.0*(page+1)/total);
-        prefs(c).edit().putInt(id,Math.max(1,Math.min(100,percent))).apply();
+        try {
+            prefs(c).edit().putInt(id,Math.max(1,Math.min(100,percent))).apply();
+        } catch(RuntimeException error) {
+            android.util.Log.w("TweakPdfProgress","Could not save PDF reading progress",error);
+        }
     }
-    public static int percent(Context c,String id){try{return Math.max(0,Math.min(100,prefs(c).getInt(id,0)));}catch(ClassCastException e){return 0;}}
+    public static int percent(Context c,String id){
+        if(id==null||id.isEmpty())return 0;
+        try {
+            return Math.max(0,Math.min(100,prefs(c).getInt(id,0)));
+        } catch(RuntimeException error) {
+            android.util.Log.w("TweakPdfProgress","Could not read PDF reading progress",error);
+            return 0;
+        }
+    }
     public static void move(Context c,String oldId,String newId){
         if(oldId==null||oldId.isEmpty()||newId==null||newId.isEmpty()||oldId.equals(newId))return;
         try {
