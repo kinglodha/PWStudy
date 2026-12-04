@@ -42,8 +42,19 @@ final class LauncherIcons {
     }
 
     static void select(Context context, String alias) {
+        // Reject unknown aliases before touching the active launcher component.
+        if (alias == null || !(ORIGINAL.equals(alias) || MINIMAL.equals(alias)
+                || shadeIndex(alias, new NamedPalette(context)) >= 0)) {
+            throw new IllegalArgumentException("Unknown launcher icon alias");
+        }
         PackageManager pm = context.getPackageManager();
         ComponentName target = new ComponentName(context, alias);
+        try {
+            // The target can be disabled by default and absent from launcher queries.
+            pm.getActivityInfo(target, PackageManager.MATCH_DISABLED_COMPONENTS);
+        } catch (PackageManager.NameNotFoundException error) {
+            throw new IllegalArgumentException("Launcher icon alias is not declared", error);
+        }
         List<ComponentName> previous = enabled(context);
         boolean alreadyEnabled = previous.remove(target);
         if (alreadyEnabled && previous.isEmpty()) return;
