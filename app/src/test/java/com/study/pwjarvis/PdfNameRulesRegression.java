@@ -37,6 +37,18 @@ public final class PdfNameRulesRegression {
         invalid("अ".repeat(81) + ".pdf");
         equal("नाम.pdf", PdfNameRules.validatedName("नाम"));
         equal("Chapter.PDF", PdfNameRules.validatedName("Chapter.PDF"));
+        // Suggestions must fit provider filename byte limits, including the extension.
+        String longUnicode = PdfNameRules.suggest("अ".repeat(120));
+        if (longUnicode.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 240) {
+            throw new AssertionError("Suggested PDF filename exceeds UTF-8 byte limit");
+        }
+        equal(longUnicode, PdfNameRules.validatedName(longUnicode));
+        String emojiName = PdfNameRules.suggest("📚".repeat(100));
+        if (emojiName.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 240) {
+            throw new AssertionError("Emoji PDF filename exceeds UTF-8 byte limit");
+        }
+        equal(emojiName, PdfNameRules.validatedName(emojiName));
+
         equal("Physics", PdfNameRules.subject("Kinematics.pdf", null));
         equal("Chemistry", PdfNameRules.subject("Mole Concept.pdf", null));
         equal("Biology", PdfNameRules.subject("Genetics.pdf", null));
