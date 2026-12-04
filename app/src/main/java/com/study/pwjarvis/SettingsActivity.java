@@ -660,8 +660,9 @@ public class SettingsActivity extends Activity {
             try {
                 startActivityForResult(pick, IMPORT_ICON);
                 return;
-            } catch (android.content.ActivityNotFoundException | SecurityException e) {
-                // OEM gallery providers can reject the launch despite advertising the intent.
+            } catch (RuntimeException e) {
+                // Some OEM picker implementations throw other runtime failures during launch.
+                // Keep trying SAF instead of crashing the Settings screen.
                 // Continue to a document picker rather than crashing Settings.
                 android.util.Log.w("TweakSettings", "Image picker unavailable: " + action, e);
             }
