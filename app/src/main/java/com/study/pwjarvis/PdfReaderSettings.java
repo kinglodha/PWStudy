@@ -10,6 +10,7 @@ import java.security.NoSuchAlgorithmException;
 public final class PdfReaderSettings {
     private PdfReaderSettings() {}
     private static final String FILE = "pwstudy_pdf_settings";
+    private static final String TAP_EDGES = "tap_edges_to_turn_pages";
     private static SharedPreferences p(Context context) {
         return context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
@@ -31,6 +32,10 @@ public final class PdfReaderSettings {
     public static void setKeepAwake(Context c, boolean v) { p(c).edit().putBoolean("keep_awake", v).apply(); }
     public static boolean swipeNavigation(Context c) { return safeBoolean(p(c), "swipe_navigation", true); }
     public static void setSwipeNavigation(Context c, boolean v) { p(c).edit().putBoolean("swipe_navigation", v).apply(); }
+    public static boolean tapEdges(Context c) { return safeBoolean(p(c), TAP_EDGES, false); }
+    public static void setTapEdges(Context c, boolean enabled) {
+        p(c).edit().putBoolean(TAP_EDGES, enabled).apply();
+    }
     public static boolean rememberPage(Context c) { return safeBoolean(p(c), "remember_page", true); }
     public static void setRememberPage(Context c, boolean v) { p(c).edit().putBoolean("remember_page", v).apply(); }
     /** 0 disables automatic toolbar hiding. */
@@ -44,22 +49,27 @@ public final class PdfReaderSettings {
     private static boolean validDelay(int value) {
         return value >= 0 && value <= 10 && value % 2 == 0;
     }
-    public static void applyDefaults(Context c, int theme, boolean fit, boolean remember,
+    private static SharedPreferences.Editor editDefaults(Context c, int theme, boolean fit, boolean remember,
             boolean swipe, boolean awake, int delay) {
         if (theme < 0 || theme > 2 || !validDelay(delay))
             throw new IllegalArgumentException("Invalid reader defaults");
-        p(c).edit().putInt("theme", theme).putBoolean("fit_width", fit)
+        return p(c).edit().putInt("theme", theme).putBoolean("fit_width", fit)
             .putBoolean("remember_page", remember).putBoolean("swipe_navigation", swipe)
-            .putBoolean("keep_awake", awake).putInt("controls_delay", delay).apply();
+            .putBoolean("keep_awake", awake).putInt("controls_delay", delay);
+    }
+    public static void applyDefaults(Context c, int theme, boolean fit, boolean remember,
+            boolean swipe, boolean awake, int delay) {
+        editDefaults(c, theme, fit, remember, swipe, awake, delay).apply();
     }
     public static void resetDefaults(Context c) {
-        applyDefaults(c, 0, false, true, true, false, 4);
+        editDefaults(c, 0, false, true, true, false, 4).remove(TAP_EDGES).apply();
     }
     public static org.json.JSONObject exportDefaults(Context c) throws org.json.JSONException {
         return new org.json.JSONObject().put("format", "tweak-reader-settings")
             .put("version", 1).put("theme", theme(c)).put("fit_width", fitWidth(c))
             .put("remember_page", rememberPage(c)).put("swipe_navigation", swipeNavigation(c))
-            .put("keep_awake", keepAwake(c)).put("controls_delay", controlsDelay(c));
+            .put("keep_awake", keepAwake(c)).put("controls_delay", controlsDelay(c))
+            .put(TAP_EDGES, tapEdges(c));
     }
     public static void validateDefaults(org.json.JSONObject data) throws org.json.JSONException {
         if (!"tweak-reader-settings".equals(data.get("format"))
@@ -71,12 +81,15 @@ public final class PdfReaderSettings {
             throw new org.json.JSONException("Invalid reader values");
         for (String key : new String[]{"fit_width", "remember_page", "swipe_navigation", "keep_awake"})
             if (!(data.get(key) instanceof Boolean)) throw new org.json.JSONException("Invalid toggle: " + key);
+        if (data.has(TAP_EDGES) && !(data.get(TAP_EDGES) instanceof Boolean))
+            throw new org.json.JSONException("Invalid toggle: " + TAP_EDGES);
     }
     public static void importDefaults(Context c, org.json.JSONObject data) throws org.json.JSONException {
         validateDefaults(data);
-        applyDefaults(c, data.getInt("theme"), data.getBoolean("fit_width"),
+        editDefaults(c, data.getInt("theme"), data.getBoolean("fit_width"),
             data.getBoolean("remember_page"), data.getBoolean("swipe_navigation"),
-            data.getBoolean("keep_awake"), data.getInt("controls_delay"));
+            data.getBoolean("keep_awake"), data.getInt("controls_delay"))
+            .putBoolean(TAP_EDGES, data.optBoolean(TAP_EDGES, false)).apply();
     }
     /**
      * Stable per-document key. String.hashCode() alone can collide for different

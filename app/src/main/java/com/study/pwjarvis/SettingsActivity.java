@@ -206,6 +206,9 @@ public class SettingsActivity extends Activity {
                 PdfReaderSettings.rememberPage(this), value -> PdfReaderSettings.setRememberPage(this, value));
         addSwitch(pdfSection, "Swipe to change pages", "Change page only when the PDF is not being panned",
                 PdfReaderSettings.swipeNavigation(this), value -> PdfReaderSettings.setSwipeNavigation(this, value));
+        addSwitch(pdfSection, "Tap edges to turn pages",
+                "Tap the left quarter for the previous page or the right quarter for the next. Tap the middle to show or hide controls.",
+                PdfReaderSettings.tapEdges(this), value -> PdfReaderSettings.setTapEdges(this, value));
         addSwitch(pdfSection, "Keep screen awake", "Prevent screen dimming while the viewer is open",
                 PdfReaderSettings.keepAwake(this), value -> PdfReaderSettings.setKeepAwake(this, value));
         int delay = PdfReaderSettings.controlsDelay(this);
@@ -349,7 +352,7 @@ public class SettingsActivity extends Activity {
         dashboardCard(cards,items,"▧","Themes & interface","Colours, text, background and app appearance","120 named shades accent colour wheel",()->openSection("appearance"));
         dashboardHeading(cards, groups, "Study tools");
         dashboardCard(cards,items,"⌂","Home","Customize your dashboard and study presets","recent pdf cards grid exam mode",()->openSection("home"));
-        dashboardCard(cards,items,"▤","PDF viewer","Reading theme, page gestures, toolbar and reading progress","fit page width remember last page swipe keep awake reset reader",()->openSection("pdf"));
+        dashboardCard(cards,items,"▤","PDF viewer","Reading theme, page gestures, toolbar and reading progress","fit page width remember last page swipe tap edges to turn pages keep awake reset reader",()->openSection("pdf"));
         dashboardCard(cards,items,"▷","Video player","Open your saved videos and playback screen","offline videos library player",()->startActivity(new Intent(this,LibraryActivity.class)));
         dashboardCard(cards,items,"➤","Telegram","AMOLED black mode and rotation controls","telegram rotation landscape",()->openSection("telegram"));
         dashboardHeading(cards, groups, "Storage and maintenance");

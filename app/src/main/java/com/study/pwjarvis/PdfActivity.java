@@ -54,6 +54,7 @@ public class PdfActivity extends Activity {
     private boolean minimalReader;
     private String documentId;
     private boolean savedFitSetting;
+    private boolean tapEdges;
     private int pageIndex = 0;
     private int rotation = 0;
     private int themeMode = 0;
@@ -212,7 +213,23 @@ public class PdfActivity extends Activity {
         gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) {
-                setControlsVisible(!controlsVisible);
+                if (!tapEdges) {
+                    setControlsVisible(!controlsVisible);
+                    scheduleControlsHide();
+                }
+                return true;
+            }
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+                // Wait for confirmation so a double tap at either edge only zooms.
+                if (!tapEdges || !hasWindowFocus()) return false;
+                int width = image.getWidth();
+                if (e.getX() < width * 0.25f) {
+                    showPage(pageIndex - 1);
+                } else if (e.getX() >= width * 0.75f) {
+                    showPage(pageIndex + 1);
+                } else {
+                    setControlsVisible(!controlsVisible);
+                }
                 scheduleControlsHide();
                 return true;
             }
@@ -942,6 +959,7 @@ public class PdfActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        tapEdges = PdfReaderSettings.tapEdges(this);
         int preferredTheme = PdfReaderSettings.theme(this);
         if (themeMode != preferredTheme) {
             themeMode = preferredTheme;
