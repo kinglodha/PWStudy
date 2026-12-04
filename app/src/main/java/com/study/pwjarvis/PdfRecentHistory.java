@@ -95,7 +95,9 @@ public final class PdfRecentHistory {
         }
     }
 
-    public static void record(Context c, String id, String name) {
+    // Serialize in-process history updates so concurrent PDF opens and rename callbacks
+    // cannot both read the same old set and overwrite one another's additions.
+    public static synchronized void record(Context c, String id, String name) {
         if (!validId(id)) return;
         try {
             SharedPreferences p = prefs(c);
@@ -123,7 +125,7 @@ public final class PdfRecentHistory {
         }
     }
 
-    public static void rename(Context c, String oldId, String newId, String name) {
+    public static synchronized void rename(Context c, String oldId, String newId, String name) {
         if (!validId(oldId) || !validId(newId)) return;
         try {
             SharedPreferences p = prefs(c);
