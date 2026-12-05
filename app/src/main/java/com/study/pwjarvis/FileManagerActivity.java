@@ -673,6 +673,11 @@ public final class FileManagerActivity extends Activity {
                     }
                     return folder.createDirectory(value) != null;
                 }
+                // Do not silently replace an existing sibling on providers that
+                // permit duplicate names or interpret rename as replacement.
+                if (value.equals(e.name)) return true;
+                DocumentFile sibling = folder.findFile(value);
+                if (sibling != null) return false;
                 if ("content".equals(uri.getScheme())) {
                     return DocumentsContract.renameDocument(getContentResolver(), uri, value) != null;
                 }
