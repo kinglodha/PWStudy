@@ -77,7 +77,13 @@ public final class PhotoShortcutDialog extends DialogFragment {
         }
         try {
             // Preserve the pinned photo and launch intent when switching launcher aliases.
-            ShortcutInfo update = new ShortcutInfo.Builder(context, ID).setActivity(component).build();
+            // ShortcutInfo requires a launch intent; an activity-only shortcut
+            // can be rejected before updateShortcuts is even called.
+            Intent launch = new Intent(context, MainActivity.class).setAction(Intent.ACTION_VIEW)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra("go_home", true);
+            ShortcutInfo update = new ShortcutInfo.Builder(context, ID)
+                    .setActivity(component).setIntent(launch).build();
             if (!manager.updateShortcuts(Collections.singletonList(update))) {
                 Log.w("TweakSettings", "Photo shortcut activity update was rejected or rate limited");
             }
