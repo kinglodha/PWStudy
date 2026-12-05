@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 public final class FileManagerActivity extends Activity {
     private static final int PICK_TREE = 6101, PICK_FILE = 6102, COPY_DESTINATION = 6105;
     private Uri pendingCopySource;
+    private boolean copying;
     private static final String TREE = "file_manager_tree";
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ArrayList<DocumentFile> folders = new ArrayList<>();
@@ -121,6 +122,10 @@ public final class FileManagerActivity extends Activity {
         try { sort = getPreferences(MODE_PRIVATE).getInt("sort", 0); } catch (ClassCastException ignored) { sort = 0; }
         sort = Math.max(0, Math.min(2, sort));
         pendingDocuments = state != null && state.getBoolean("pending_documents");
+        if (state != null) {
+            String pending = state.getString("pending_copy_source");
+            if (pending != null) pendingCopySource = Uri.parse(pending);
+        }
         boolean documents = state != null && state.getBoolean("documents");
         boolean storageGranted = hasStorageAccess();
         if (storageGranted && (state == null || state.getBoolean("automatic"))) { openAutomaticRoot(documents); return; }
@@ -135,6 +140,7 @@ public final class FileManagerActivity extends Activity {
         out.putBoolean("pending_documents", pendingDocuments);
         out.putBoolean("documents", allDocuments);
         out.putBoolean("automatic", automaticRoot);
+        if (pendingCopySource != null) out.putString("pending_copy_source", pendingCopySource.toString());
     }
 
     private boolean restoreFolder(boolean documents) {
@@ -544,6 +550,7 @@ public final class FileManagerActivity extends Activity {
             return;
         }
         busy = true;
+        copying = true;
         status.setText("Copying file…");
         io.execute(() -> {
             boolean success = false;
@@ -569,6 +576,7 @@ public final class FileManagerActivity extends Activity {
             final boolean copied = success;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
+                copying = false;
                 busy = false;
                 message(copied ? "Copy saved" : "Copy failed; check destination storage");
                 refresh();
@@ -621,6 +629,9 @@ public final class FileManagerActivity extends Activity {
         });
     }
     @Override public void onBackPressed() {
+        // Do not navigate away or start a competing operation during a document copy.
+        // The source stream and destination cleanup must finish first.
+        if (copying) { message("Wait for the copy to finish"); return; }
         if (allDocuments) { allDocuments = false; search.setText(""); refresh(); return; }
         if (busy) { generation++; busy = false; }
         if (folders.size()>1) { folders.remove(folders.size()-1); search.setText(""); refresh(); }
