@@ -104,12 +104,40 @@ public class CustomizationActivity extends Activity {
         row.setContentDescription(title + ", " + detail);
         row.setOnClickListener(v -> {
             if (palette == null) {
-                Toast.makeText(this, "Named shades unavailable; classic presets still work", Toast.LENGTH_LONG).show();
+                showFallbackColours(request);
                 return;
             }
             startActivityForResult(ColourWheelActivity.picker(this, title, colour, false), request);
         });
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(6); root.addView(row, p);
+    }
+
+    /** Keep all three colour controls usable if the generated shade resources fail. */
+    private void showFallbackColours(int request) {
+        final String[] names;
+        final int[] values;
+        if (request == TEXT) {
+            names = TEXT_NAMES;
+            values = TEXT_VALUES;
+        } else if (request == ACCENT) {
+            names = ACCENT_NAMES;
+            values = ACCENT_VALUES;
+        } else if (request == FILL) {
+            names = new String[]{"AMOLED black", "Midnight", "Slate", "Deep blue", "Warm charcoal"};
+            values = new int[]{Color.BLACK, 0xFF05070C, 0xFF19212C, 0xFF10263F, 0xFF29231F};
+        } else {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(request == TEXT ? "Text colour" : request == ACCENT ? "Accent colour" : "Home background")
+                .setSingleChoiceItems(names, -1, (dialog, index) -> {
+                    if (request == TEXT) AppAppearance.setTextColor(this, values[index]);
+                    else if (request == ACCENT) AppAppearance.setAccentColor(this, values[index]);
+                    else AppAppearance.setHomeBackground(this, values[index]);
+                    dialog.dismiss();
+                    render();
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void showPresets() {
