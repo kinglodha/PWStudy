@@ -567,7 +567,8 @@ public final class FileManagerActivity extends Activity {
         busy = true;
         copying = true;
         status.setText("Copying file…");
-        io.execute(() -> {
+        try {
+            io.execute(() -> {
             boolean success = false;
             try (java.io.InputStream input = getContentResolver().openInputStream(source);
                  java.io.OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
@@ -597,7 +598,18 @@ public final class FileManagerActivity extends Activity {
                 message(copied ? "Copy saved" : "Copy failed; check destination storage");
                 refresh();
             });
-        });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException unavailable) {
+            // The picker created the destination, but no transfer was started.
+            // Do not leave an empty document or a process-wide copy lock.
+            ACTIVE_COPY.set(false);
+            copying = false;
+            busy = false;
+            try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
+            catch (IOException | RuntimeException ignored) { }
+            message("Copy could not start; try again");
+            refresh();
+        }
     }
 
     private void editName(Entry e) {
