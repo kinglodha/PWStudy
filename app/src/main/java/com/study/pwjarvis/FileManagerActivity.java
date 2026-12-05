@@ -25,12 +25,15 @@ import androidx.documentfile.provider.DocumentFile;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Separate, permission-scoped browser. Existing PDF and video libraries are untouched. */
 public final class FileManagerActivity extends Activity {
     private static final int PICK_TREE = 6101, PICK_FILE = 6102, COPY_DESTINATION = 6105;
     private Uri pendingCopySource;
     private boolean copying;
+    // Activity recreation must not allow another file mutation while the old copy finishes.
+    private static final AtomicBoolean ACTIVE_COPY = new AtomicBoolean(false);
     private static final String TREE = "file_manager_tree";
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ArrayList<DocumentFile> folders = new ArrayList<>();
@@ -177,7 +180,7 @@ public final class FileManagerActivity extends Activity {
         button.setOnClickListener(v -> {
             // Keep navigation and storage pickers from changing the active folder
             // while a destination stream is being written.
-            if (copying) { message("Wait for the copy to finish"); return; }
+            if (copying || ACTIVE_COPY.get()) { message("Wait for the copy to finish"); return; }
             action.run();
         });
         row.addView(button, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
@@ -339,7 +342,7 @@ public final class FileManagerActivity extends Activity {
     private void refresh() {
         // A scan must never clear the transfer lock while a copy is writing.
         // Otherwise a second operation can race with the active destination stream.
-        if (copying) return;
+        if (copying || ACTIVE_COPY.get()) return;
         final int ticket = ++generation;
         final boolean scanAll = allDocuments;
         final DocumentFile folder = scanAll && !folders.isEmpty() ? folders.get(0) : current();
@@ -537,7 +540,7 @@ public final class FileManagerActivity extends Activity {
     }
     /** Copy through a user-selected destination; never overwrite the source document. */
     private void chooseCopyDestination(Entry e) {
-        if (busy || copying || e.directory) return;
+        if (busy || copying || ACTIVE_COPY.get() || e.directory) return;
         try {
             Uri source = shareUri(e.doc.getUri());
             Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -553,7 +556,7 @@ public final class FileManagerActivity extends Activity {
     }
 
     private void copyToDestination(Uri source, Uri destination) {
-        if (copying || source.equals(destination)) {
+        if (source.equals(destination) || !ACTIVE_COPY.compareAndSet(false, true)) {
             message("Choose a different destination");
             return;
         }
@@ -585,6 +588,7 @@ public final class FileManagerActivity extends Activity {
                 try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
                 catch (RuntimeException | IOException ignored) { }
             }
+            ACTIVE_COPY.set(false);
             final boolean copied = success;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
@@ -628,7 +632,7 @@ public final class FileManagerActivity extends Activity {
     }
     private interface Operation { boolean run() throws IOException; }
     private void modify(Operation operation) {
-        if (busy || copying) return;
+        if (busy || copying || ACTIVE_COPY.get()) return;
         busy = true; status.setText("Updating files…");
         io.execute(() -> {
             boolean success;
@@ -643,7 +647,7 @@ public final class FileManagerActivity extends Activity {
     @Override public void onBackPressed() {
         // Do not navigate away or start a competing operation during a document copy.
         // The source stream and destination cleanup must finish first.
-        if (copying) { message("Wait for the copy to finish"); return; }
+        if (copying || ACTIVE_COPY.get()) { message("Wait for the copy to finish"); return; }
         if (allDocuments) { allDocuments = false; search.setText(""); refresh(); return; }
         if (busy) { generation++; busy = false; }
         if (folders.size()>1) { folders.remove(folders.size()-1); search.setText(""); refresh(); }
