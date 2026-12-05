@@ -71,18 +71,18 @@ public final class FileManagerActivity extends Activity {
         title.setText("File manager"); title.setTextSize(24); title.setTextColor(Color.WHITE);
         page.addView(title);
         LinearLayout tools = new LinearLayout(this);
-        button(tools, "Back", this::onBackPressed);
-        button(tools, "Choose folder", () -> chooseTree(false));
-        button(tools, "Open file", this::chooseFile);
+        button(tools, "Back", R.drawable.ic_files_back, this::onBackPressed);
+        button(tools, "Choose folder", R.drawable.ic_files_choose_folder, () -> chooseTree(false));
+        button(tools, "Open file", R.drawable.ic_files_open_file, this::chooseFile);
         page.addView(tools);
         LinearLayout actions = new LinearLayout(this);
-        button(actions, "New folder", () -> editName(null));
-        button(actions, "Sort", this::chooseSort);
-        button(actions, "Refresh", this::refresh);
+        button(actions, "New folder", R.drawable.ic_files_new_folder, () -> editName(null));
+        button(actions, "Sort", R.drawable.ic_files_sort, this::chooseSort);
+        button(actions, "Refresh", R.drawable.ic_files_refresh, this::refresh);
         page.addView(actions);
         LinearLayout views = new LinearLayout(this);
-        button(views, "All folders", () -> openStorage(false));
-        button(views, "All documents", this::showAllDocuments);
+        button(views, "All folders", R.drawable.ic_files_all_folders, () -> openStorage(false));
+        button(views, "All documents", R.drawable.ic_files_all_documents, this::showAllDocuments);
         page.addView(views);
         status = new TextView(this);
         status.setTextColor(Color.LTGRAY); status.setPadding(0, dp(8), 0, dp(8));
@@ -153,10 +153,22 @@ public final class FileManagerActivity extends Activity {
         return false;
     }
     private int dp(int v) { return TweakControls.dp(this, v); }
-    private void button(LinearLayout row, String name, Runnable action) {
-        Button b = new Button(this); b.setText(name); b.setAllCaps(false);
-        b.setOnClickListener(v -> action.run());
-        row.addView(b,new LinearLayout.LayoutParams(0, -2, 1));
+    private void button(LinearLayout row, String name, int icon, Runnable action) {
+        Button button = new Button(this);
+        button.setText(name);
+        button.setAllCaps(false);
+        button.setSingleLine(false);
+        button.setMinHeight(dp(48));
+        button.setPaddingRelative(dp(8), dp(8), dp(8), dp(8));
+        button.setCompoundDrawablePadding(dp(4));
+        if (getResources().getConfiguration().screenWidthDp < 480) {
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0);
+        } else {
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        }
+        button.setCompoundDrawableTintList(button.getTextColors());
+        button.setOnClickListener(v -> action.run());
+        row.addView(button, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
     }
     private void message(String text) { Toast.makeText(this,text,Toast.LENGTH_LONG).show(); }
     private DocumentFile current() { return folders.isEmpty()?null:folders.get(folders.size()-1); }
