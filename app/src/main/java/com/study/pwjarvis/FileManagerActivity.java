@@ -107,13 +107,13 @@ public final class FileManagerActivity extends Activity {
         };
         list.setAdapter(adapter);
         list.setOnItemClickListener((p,v,index,id) -> {
-            if (busy || index >= visible.size()) return;
+            if (busy || copying || index >= visible.size()) return;
             Entry e = visible.get(index);
             if (e.directory) { allDocuments = false; folders.add(e.doc); search.setText(""); refresh(); }
             else open(e.doc.getUri(), e.mime, e.name);
         });
         list.setOnItemLongClickListener((p,v,index,id) -> {
-            if (!busy && index < visible.size()) showActions(visible.get(index));
+            if (!busy && !copying && index < visible.size()) showActions(visible.get(index));
             return true;
         });
         page.addView(list,new LinearLayout.LayoutParams(-1,0,1));
@@ -332,6 +332,9 @@ public final class FileManagerActivity extends Activity {
         } catch (RuntimeException e) { message("Cannot access selected folder"); return false; }
     }
     private void refresh() {
+        // A scan must never clear the transfer lock while a copy is writing.
+        // Otherwise a second operation can race with the active destination stream.
+        if (copying) return;
         final int ticket = ++generation;
         final boolean scanAll = allDocuments;
         final DocumentFile folder = scanAll && !folders.isEmpty() ? folders.get(0) : current();
@@ -529,7 +532,7 @@ public final class FileManagerActivity extends Activity {
     }
     /** Copy through a user-selected destination; never overwrite the source document. */
     private void chooseCopyDestination(Entry e) {
-        if (busy || e.directory) return;
+        if (busy || copying || e.directory) return;
         try {
             Uri source = shareUri(e.doc.getUri());
             Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -545,7 +548,7 @@ public final class FileManagerActivity extends Activity {
     }
 
     private void copyToDestination(Uri source, Uri destination) {
-        if (busy || source.equals(destination)) {
+        if (busy || copying || source.equals(destination)) {
             message("Choose a different destination");
             return;
         }
@@ -616,7 +619,7 @@ public final class FileManagerActivity extends Activity {
     }
     private interface Operation { boolean run() throws IOException; }
     private void modify(Operation operation) {
-        if (busy) return;
+        if (busy || copying) return;
         busy = true; status.setText("Updating files…");
         io.execute(() -> {
             boolean success;
