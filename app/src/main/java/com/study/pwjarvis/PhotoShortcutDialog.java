@@ -65,7 +65,10 @@ public final class PhotoShortcutDialog extends DialogFragment {
     static void followLauncher(Context context, String alias) {
         if (Build.VERSION.SDK_INT < 26) return;
         ShortcutInfo pinned = pinnedShortcut(context);
-        ComponentName component = new ComponentName(context, alias);
+        // Photo shortcuts must launch the stable real Activity. Launcher aliases
+        // are enabled and disabled as the user changes the primary app icon;
+        // pointing a pinned shortcut at an alias can make it stop opening TWEAK.
+        ComponentName component = new ComponentName(context, MainActivity.class);
         if (pinned == null || component.equals(pinned.getActivity())) return;
         ShortcutManager manager = context.getSystemService(ShortcutManager.class);
         if (manager == null) {
