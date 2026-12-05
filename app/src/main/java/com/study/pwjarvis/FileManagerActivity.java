@@ -646,15 +646,25 @@ public final class FileManagerActivity extends Activity {
     private void modify(Operation operation) {
         if (busy || copying || ACTIVE_COPY.get()) return;
         busy = true; status.setText("Updating files…");
-        io.execute(() -> {
-            boolean success;
-            try { success = operation.run(); } catch (IOException | RuntimeException error) { success=false; }
-            final boolean ok = success;
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                message(ok?"Done":"Operation failed or storage is read-only"); refresh();
+        try {
+            io.execute(() -> {
+                boolean success;
+                try { success = operation.run(); }
+                catch (IOException | RuntimeException error) { success = false; }
+                final boolean ok = success;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    message(ok ? "Done" : "Operation failed or storage is read-only");
+                    refresh();
+                });
             });
-        });
+        } catch (java.util.concurrent.RejectedExecutionException unavailable) {
+            // A destroyed Activity may reject work after a dialog callback.
+            // Never leave the file manager stuck in its busy state.
+            busy = false;
+            status.setText("Operation could not start");
+            message("File operation could not start; reopen the folder and retry");
+        }
     }
     @Override public void onBackPressed() {
         // Do not navigate away or start a competing operation during a document copy.
