@@ -34,6 +34,8 @@ public final class FileManagerActivity extends Activity {
     private boolean copying;
     // Activity recreation must not allow another file mutation while the old copy finishes.
     private static final AtomicBoolean ACTIVE_COPY = new AtomicBoolean(false);
+    // Keep file mutations serialized across rotation and Activity recreation.
+    private static final AtomicBoolean ACTIVE_MUTATION = new AtomicBoolean(false);
     private static final String TREE = "file_manager_tree";
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ArrayList<DocumentFile> folders = new ArrayList<>();
@@ -110,13 +112,13 @@ public final class FileManagerActivity extends Activity {
         };
         list.setAdapter(adapter);
         list.setOnItemClickListener((p,v,index,id) -> {
-            if (busy || copying || index >= visible.size()) return;
+            if (busy || copying || ACTIVE_MUTATION.get() || index >= visible.size()) return;
             Entry e = visible.get(index);
             if (e.directory) { allDocuments = false; folders.add(e.doc); search.setText(""); refresh(); }
             else open(e.doc.getUri(), e.mime, e.name);
         });
         list.setOnItemLongClickListener((p,v,index,id) -> {
-            if (!busy && !copying && index < visible.size()) showActions(visible.get(index));
+            if (!busy && !copying && !ACTIVE_MUTATION.get() && index < visible.size()) showActions(visible.get(index));
             return true;
         });
         page.addView(list,new LinearLayout.LayoutParams(-1,0,1));
@@ -180,7 +182,7 @@ public final class FileManagerActivity extends Activity {
         button.setOnClickListener(v -> {
             // Keep navigation and storage pickers from changing the active folder
             // while a destination stream is being written.
-            if (copying || ACTIVE_COPY.get()) { message("Wait for the copy to finish"); return; }
+            if (copying || ACTIVE_COPY.get() || ACTIVE_MUTATION.get()) { message("Wait for the file operation to finish"); return; }
             action.run();
         });
         row.addView(button, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
@@ -573,7 +575,7 @@ public final class FileManagerActivity extends Activity {
     }
     /** Copy through a user-selected destination; never overwrite the source document. */
     private void chooseCopyDestination(Entry e) {
-        if (busy || copying || ACTIVE_COPY.get() || e.directory) return;
+        if (busy || copying || ACTIVE_COPY.get() || ACTIVE_MUTATION.get() || e.directory) return;
         try {
             Uri source = shareUri(e.doc.getUri());
             Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -589,7 +591,7 @@ public final class FileManagerActivity extends Activity {
     }
 
     private void copyToDestination(Uri source, Uri destination) {
-        if (source.equals(destination) || !ACTIVE_COPY.compareAndSet(false, true)) {
+        if (source.equals(destination) || ACTIVE_MUTATION.get() || !ACTIVE_COPY.compareAndSet(false, true)) {
             message("Choose a different destination");
             return;
         }
@@ -647,7 +649,7 @@ public final class FileManagerActivity extends Activity {
 
     private void editName(Entry e) {
         DocumentFile folder = current();
-        if (folder == null || busy) { message("Select a folder first"); return; }
+        if (folder == null || busy || ACTIVE_COPY.get() || ACTIVE_MUTATION.get()) { message("Select a folder after the current operation finishes"); return; }
         if (e != null && protectedMutation(e.doc)) {
             message("Protected files cannot be renamed"); return;
         }
@@ -690,7 +692,7 @@ public final class FileManagerActivity extends Activity {
     }
     private interface Operation { boolean run() throws IOException; }
     private void modify(Operation operation) {
-        if (busy || copying || ACTIVE_COPY.get()) return;
+        if (busy || copying || ACTIVE_COPY.get() || !ACTIVE_MUTATION.compareAndSet(false, true)) return;
         busy = true; status.setText("Updating files…");
         try {
             io.execute(() -> {
@@ -698,6 +700,7 @@ public final class FileManagerActivity extends Activity {
                 try { success = operation.run(); }
                 catch (IOException | RuntimeException error) { success = false; }
                 final boolean ok = success;
+                ACTIVE_MUTATION.set(false);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     message(ok ? "Done" : "Operation failed or storage is read-only");
@@ -707,6 +710,7 @@ public final class FileManagerActivity extends Activity {
         } catch (java.util.concurrent.RejectedExecutionException unavailable) {
             // A destroyed Activity may reject work after a dialog callback.
             // Never leave the file manager stuck in its busy state.
+            ACTIVE_MUTATION.set(false);
             busy = false;
             status.setText("Operation could not start");
             message("File operation could not start; reopen the folder and retry");
@@ -715,7 +719,7 @@ public final class FileManagerActivity extends Activity {
     @Override public void onBackPressed() {
         // Do not navigate away or start a competing operation during a document copy.
         // The source stream and destination cleanup must finish first.
-        if (copying || ACTIVE_COPY.get()) { message("Wait for the copy to finish"); return; }
+        if (copying || ACTIVE_COPY.get() || ACTIVE_MUTATION.get()) { message("Wait for the file operation to finish"); return; }
         if (allDocuments) { allDocuments = false; search.setText(""); refresh(); return; }
         if (busy) { generation++; busy = false; }
         if (folders.size()>1) { folders.remove(folders.size()-1); search.setText(""); refresh(); }
