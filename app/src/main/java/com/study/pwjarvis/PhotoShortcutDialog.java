@@ -82,8 +82,15 @@ public final class PhotoShortcutDialog extends DialogFragment {
             Intent launch = new Intent(context, MainActivity.class).setAction(Intent.ACTION_VIEW)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     .putExtra("go_home", true);
+            // Android requires a nonempty short label when building ShortcutInfo,
+            // even for an update that only changes the launch target. Reuse the
+            // existing label so migration does not rename the user's shortcut.
+            CharSequence label = pinned.getShortLabel();
+            if (label == null || label.length() == 0) {
+                label = context.getApplicationInfo().loadLabel(context.getPackageManager());
+            }
             ShortcutInfo update = new ShortcutInfo.Builder(context, ID)
-                    .setActivity(component).setIntent(launch).build();
+                    .setShortLabel(label).setActivity(component).setIntent(launch).build();
             if (!manager.updateShortcuts(Collections.singletonList(update))) {
                 Log.w("TweakSettings", "Photo shortcut activity update was rejected or rate limited");
             }
