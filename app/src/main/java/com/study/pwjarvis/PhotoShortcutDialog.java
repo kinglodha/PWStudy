@@ -144,7 +144,8 @@ public final class PhotoShortcutDialog extends DialogFragment {
                     .putExtra("go_home", true);
             CharSequence appName = activity.getApplicationInfo().loadLabel(activity.getPackageManager());
             ShortcutInfo shortcut = new ShortcutInfo.Builder(activity, ID)
-                    .setActivity(new ComponentName(activity, LauncherIcons.current(activity)))
+                    // Use the stable real activity: launcher aliases may be disabled when icons change.
+                    .setActivity(new ComponentName(activity, MainActivity.class))
                     .setShortLabel(appName).setLongLabel(appName + " photo shortcut")
                     .setIntent(launch).setIcon(Icon.createWithBitmap(icon)).build();
             if (updating || isPinned(activity)) {
