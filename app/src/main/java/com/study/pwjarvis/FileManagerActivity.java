@@ -174,7 +174,12 @@ public final class FileManagerActivity extends Activity {
             button.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
         }
         button.setCompoundDrawableTintList(button.getTextColors());
-        button.setOnClickListener(v -> action.run());
+        button.setOnClickListener(v -> {
+            // Keep navigation and storage pickers from changing the active folder
+            // while a destination stream is being written.
+            if (copying) { message("Wait for the copy to finish"); return; }
+            action.run();
+        });
         row.addView(button, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
     }
     private void message(String text) { Toast.makeText(this,text,Toast.LENGTH_LONG).show(); }
