@@ -27,7 +27,13 @@ public class CustomizationActivity extends Activity {
     private int dp(int n) { return TweakControls.dp(this, n); }
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        palette = new NamedPalette(this);
+        try {
+            palette = new NamedPalette(this);
+        } catch (RuntimeException invalidResources) {
+            // Keep Settings accessible when generated shade resources are invalid.
+            android.util.Log.e("TweakAppearance", "Named shades unavailable", invalidResources);
+            palette = null;
+        }
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL); page.setBackgroundColor(BASE);
         TweakControls.fitSafeArea(this, page);
@@ -41,6 +47,11 @@ public class CustomizationActivity extends Activity {
         root.setPadding(dp(18), dp(4), dp(18), dp(24)); scroll.addView(root);
         page.addView(scroll); setContentView(page);
         render();
+        if (palette == null) {
+            new AlertDialog.Builder(this).setTitle("Named shades unavailable")
+                    .setMessage("The 120-shade palette could not be loaded. Classic colours and wallpaper settings remain available.")
+                    .setPositiveButton("OK", null).show();
+        }
         if (state != null) scroll.post(() -> scroll.scrollTo(0, state.getInt("scroll")));
     }
 
@@ -85,13 +96,19 @@ public class CustomizationActivity extends Activity {
         LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
         labels.setPadding(dp(12), 0, dp(8), 0);
         labels.addView(label(title, 16, Color.WHITE, true));
-        String detail = palette.describe(colour);
+        String detail = palette == null ? AdvancedColours.toHex(colour, false) : palette.describe(colour);
         if (request == FILL && AppAppearance.usesWallpaper(this)) detail += " · Image active";
         labels.addView(label(detail, 13, MUTED, false));
         row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(label("›", 24, MUTED, false)); row.setFocusable(true);
         row.setContentDescription(title + ", " + detail);
-        row.setOnClickListener(v -> startActivityForResult(ColourWheelActivity.picker(this, title, colour, false), request));
+        row.setOnClickListener(v -> {
+            if (palette == null) {
+                Toast.makeText(this, "Named shades unavailable; classic presets still work", Toast.LENGTH_LONG).show();
+                return;
+            }
+            startActivityForResult(ColourWheelActivity.picker(this, title, colour, false), request);
+        });
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(6); root.addView(row, p);
     }
 
@@ -135,7 +152,7 @@ public class CustomizationActivity extends Activity {
             } catch (SecurityException e) { Toast.makeText(this, "Image permission could not be saved", Toast.LENGTH_LONG).show(); }
         } else if (data.hasExtra(ColourWheelActivity.COLOUR)) {
             int colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
-            if (palette.indexOf(colour) < 0) return;
+            if (palette == null || palette.indexOf(colour) < 0) return;
             if (request == ACCENT) AppAppearance.setAccentColor(this, colour);
             if (request == TEXT) AppAppearance.setTextColor(this, colour);
             if (request == FILL) AppAppearance.setHomeBackground(this, colour);
