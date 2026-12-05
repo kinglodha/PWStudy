@@ -28,7 +28,8 @@ import java.util.concurrent.Executors;
 
 /** Separate, permission-scoped browser. Existing PDF and video libraries are untouched. */
 public final class FileManagerActivity extends Activity {
-    private static final int PICK_TREE = 6101, PICK_FILE = 6102;
+    private static final int PICK_TREE = 6101, PICK_FILE = 6102, COPY_DESTINATION = 6105;
+    private Uri pendingCopySource;
     private static final String TREE = "file_manager_tree";
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ArrayList<DocumentFile> folders = new ArrayList<>();
@@ -294,6 +295,14 @@ public final class FileManagerActivity extends Activity {
         if (request == STORAGE_ACCESS) { finishStorageRequest(); return; }
         boolean documents = pendingDocuments;
         if (request == PICK_TREE) pendingDocuments = false;
+        if (request == COPY_DESTINATION) {
+            Uri source = pendingCopySource;
+            pendingCopySource = null;
+            if (result == RESULT_OK && data != null && data.getData() != null && source != null) {
+                copyToDestination(source, data.getData());
+            }
+            return;
+        }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (request == PICK_TREE) {
@@ -490,7 +499,7 @@ public final class FileManagerActivity extends Activity {
             return;
         }
         String[] options = e.directory ? new String[]{"Rename","Details","Delete"} :
-            new String[]{"Rename","Details","Delete","Share"};
+            new String[]{"Rename","Details","Delete","Share","Copy to…"};
         new AlertDialog.Builder(this).setTitle(e.name).setItems(options,(d,n) -> {
             if (n == 0) editName(e);
             else if (n == 1) new AlertDialog.Builder(this).setTitle(e.name)
@@ -500,6 +509,7 @@ public final class FileManagerActivity extends Activity {
             else if (n == 2) new AlertDialog.Builder(this).setTitle("Delete "+e.name+"?")
                 .setMessage(e.directory?"This may permanently delete the folder and its contents.":"This may permanently delete the file.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Delete",(a,b)->modify(()->e.doc.delete())).show();
+            else if (n == 4) { chooseCopyDestination(e); }
             else {
                 try {
                     Uri safe = shareUri(e.doc.getUri());
@@ -511,6 +521,61 @@ public final class FileManagerActivity extends Activity {
             }
         }).setNegativeButton("Cancel",null).show();
     }
+    /** Copy through a user-selected destination; never overwrite the source document. */
+    private void chooseCopyDestination(Entry e) {
+        if (busy || e.directory) return;
+        try {
+            Uri source = shareUri(e.doc.getUri());
+            Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(e.mime == null || e.mime.isEmpty() ? "application/octet-stream" : e.mime)
+                    .putExtra(Intent.EXTRA_TITLE, e.name);
+            pendingCopySource = source;
+            startActivityForResult(create, COPY_DESTINATION);
+        } catch (RuntimeException error) {
+            pendingCopySource = null;
+            message("Cannot choose a copy destination");
+        }
+    }
+
+    private void copyToDestination(Uri source, Uri destination) {
+        if (busy || source.equals(destination)) {
+            message("Choose a different destination");
+            return;
+        }
+        busy = true;
+        status.setText("Copying file…");
+        io.execute(() -> {
+            boolean success = false;
+            try (java.io.InputStream input = getContentResolver().openInputStream(source);
+                 java.io.OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
+                if (input == null || output == null) throw new IOException("Document stream unavailable");
+                byte[] buffer = new byte[64 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (Thread.currentThread().isInterrupted()) throw new IOException("Copy interrupted");
+                    output.write(buffer, 0, count);
+                }
+                output.flush();
+                success = true;
+            } catch (IOException | RuntimeException error) {
+                android.util.Log.w("TweakFiles", "Copy failed", error);
+            }
+            if (!success) {
+                // Only the newly created destination is discarded on failure.
+                try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
+                catch (RuntimeException | IOException ignored) { }
+            }
+            final boolean copied = success;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                busy = false;
+                message(copied ? "Copy saved" : "Copy failed; check destination storage");
+                refresh();
+            });
+        });
+    }
+
     private void editName(Entry e) {
         DocumentFile folder = current();
         if (folder == null || busy) { message("Select a folder first"); return; }
