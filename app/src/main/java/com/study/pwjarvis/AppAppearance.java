@@ -81,8 +81,17 @@ public final class AppAppearance {
                         if(bitmap!=null)root.setBackground(new BitmapDrawable(activity.getResources(),bitmap));
                     }
                 }
-            } catch (Exception ignored) { clearBackground(activity); }
-            catch (OutOfMemoryError ignored) { android.util.Log.w("TweakAppearance","Wallpaper too large; using default background"); }
+            } catch (SecurityException denied) {
+                // A revoked document grant cannot be recovered without a new picker selection.
+                android.util.Log.w("TweakAppearance", "Wallpaper access was revoked", denied);
+                clearBackground(activity);
+            } catch (Exception transientFailure) {
+                // Do not erase the saved wallpaper for a temporary provider/I/O failure.
+                // The solid fill remains usable and the URI can be retried next launch.
+                android.util.Log.w("TweakAppearance", "Wallpaper temporarily unavailable", transientFailure);
+            } catch (OutOfMemoryError tooLarge) {
+                android.util.Log.w("TweakAppearance", "Wallpaper too large; using default background");
+            }
         }
     }
 
