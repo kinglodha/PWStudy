@@ -646,14 +646,22 @@ public final class FileManagerActivity extends Activity {
             dialog.dismiss();
             modify(() -> {
                 Uri uri = e == null ? folder.getUri() : e.doc.getUri();
+                if (e == null) {
+                    // DocumentFile resolves the correct child-document URI for SAF tree roots.
+                    // Creating directly against a tree URI fails on strict document providers.
+                    if (folder.findFile(value) != null) return false;
+                    if ("file".equals(uri.getScheme())) {
+                        File target = new File(uri.getPath(), value);
+                        if (target.exists() || protectedMutation(DocumentFile.fromFile(target))) return false;
+                    }
+                    return folder.createDirectory(value) != null;
+                }
                 if ("content".equals(uri.getScheme())) {
-                    if (e == null) return DocumentsContract.createDocument(getContentResolver(), uri,
-                            DocumentsContract.Document.MIME_TYPE_DIR, value) != null;
                     return DocumentsContract.renameDocument(getContentResolver(), uri, value) != null;
                 }
-                File target = new File(e == null ? uri.getPath() : new File(uri.getPath()).getParent(), value);
+                File target = new File(new File(uri.getPath()).getParent(), value);
                 if (target.exists() || protectedMutation(DocumentFile.fromFile(target))) return false;
-                return e == null ? target.mkdir() : e.doc.renameTo(value);
+                return e.doc.renameTo(value);
             });
         }));
         dialog.show();
