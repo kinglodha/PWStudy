@@ -637,5 +637,13 @@ public final class FileManagerActivity extends Activity {
         if (folders.size()>1) { folders.remove(folders.size()-1); search.setText(""); refresh(); }
         else super.onBackPressed();
     }
-    @Override protected void onDestroy() { generation++; io.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        generation++;
+        // A rotation destroys this Activity, not the user's in-progress copy.
+        // Let the transfer finish (including its partial-file cleanup on failure).
+        // Other background scans can be interrupted when no copy is active.
+        if (copying) io.shutdown();
+        else io.shutdownNow();
+        super.onDestroy();
+    }
 }
