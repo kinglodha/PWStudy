@@ -352,7 +352,8 @@ public final class FileManagerActivity extends Activity {
         entries.clear(); showEntries();
         if (folder == null) { busy = false; status.setText("Tap All folders for internal storage, or Choose folder to browse a study folder."); return; }
         busy = true; status.setText(scanAll ? "Finding documents…" : "Loading folder…");
-        io.execute(() -> {
+        try {
+            io.execute(() -> {
             ArrayList<Entry> result = new ArrayList<>();
             String label = "", error = null;
             try {
@@ -397,6 +398,15 @@ public final class FileManagerActivity extends Activity {
                 showEntries();
             });
         });
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            // The activity's executor may be shut down during rotation or teardown.
+            // Do not strand the new activity in a permanent Loading state.
+            if (ticket == generation && !isFinishing() && !isDestroyed()) {
+                busy = false;
+                status.setText("Folder scan interrupted. Tap Refresh to retry.");
+                showEntries();
+            }
+        }
     }
 
     // Read the child metadata in one provider query per directory. Querying each
@@ -441,7 +451,8 @@ public final class FileManagerActivity extends Activity {
     }
 
     private void openPickedFile(Uri uri) {
-        io.execute(() -> {
+        try {
+            io.execute(() -> {
             String name = "", mime = null;
             try (Cursor row = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                 if (row != null && row.moveToFirst() && !row.isNull(0)) name = row.getString(0);
@@ -453,6 +464,11 @@ public final class FileManagerActivity extends Activity {
                 if (!isFinishing() && !isDestroyed()) open(uri, type, displayName);
             });
         });
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            if (!isFinishing() && !isDestroyed()) {
+                message("File opening interrupted. Please choose the file again.");
+            }
+        }
     }
     private void showEntries() {
         if (adapter == null) return;
