@@ -228,8 +228,25 @@ public final class FileManagerActivity extends Activity {
             requestPermissions(permissions.toArray(new String[0]), LEGACY_ACCESS);
         }
     }
+    // A previous Activity may still own the copy worker after rotation.
+    // Refresh the recreated screen only after that worker releases its lock.
+    private final Runnable resumeAfterCopy = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || isDestroyed()) return;
+            if (ACTIVE_COPY.get()) {
+                status.postDelayed(this, 250);
+            } else if (!copying) {
+                refresh();
+            }
+        }
+    };
     @Override protected void onResume() {
         super.onResume();
+        if (ACTIVE_COPY.get() && !copying) {
+            status.setText("Finishing document copy…");
+            status.removeCallbacks(resumeAfterCopy);
+            status.postDelayed(resumeAfterCopy, 250);
+        }
         if (current() == null && hasStorageAccess()) {
             openAutomaticRoot(pendingDocuments);
         } else if (automaticRoot && !hasStorageAccess()) {
@@ -700,6 +717,7 @@ public final class FileManagerActivity extends Activity {
         else super.onBackPressed();
     }
     @Override protected void onDestroy() {
+        status.removeCallbacks(resumeAfterCopy);
         generation++;
         // A rotation destroys this Activity, not the user's in-progress copy.
         // Let the transfer finish (including its partial-file cleanup on failure).
