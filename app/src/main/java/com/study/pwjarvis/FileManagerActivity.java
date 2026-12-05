@@ -548,10 +548,14 @@ public final class FileManagerActivity extends Activity {
     }
 
     private void copyToDestination(Uri source, Uri destination) {
-        if (busy || copying || source.equals(destination)) {
+        if (copying || source.equals(destination)) {
             message("Choose a different destination");
             return;
         }
+        // Returning from the system document picker may trigger an asynchronous
+        // folder refresh. Invalidate that scan rather than abandoning the copy
+        // after the destination document has already been created.
+        ++generation;
         busy = true;
         copying = true;
         status.setText("Copying file…");
