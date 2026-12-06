@@ -254,10 +254,22 @@ public class SettingsActivity extends Activity {
         screen.requestFocus();
     }
     private boolean safeBoolean(String store, String key, boolean fallback) {
-        try { return getSharedPreferences(store, MODE_PRIVATE).getBoolean(key, fallback); } catch (ClassCastException e) { return fallback; }
+        try {
+            return getSharedPreferences(store, MODE_PRIVATE).getBoolean(key, fallback);
+        } catch (RuntimeException error) {
+            // Preferences are optional; a damaged or inaccessible store must not
+            // prevent Settings from opening or hide the remaining controls.
+            android.util.Log.w("TweakSettings", "Unable to read boolean setting: " + key, error);
+            return fallback;
+        }
     }
     private int safeInt(String store, String key, int fallback) {
-        try { return getSharedPreferences(store, MODE_PRIVATE).getInt(key, fallback); } catch (ClassCastException e) { return fallback; }
+        try {
+            return getSharedPreferences(store, MODE_PRIVATE).getInt(key, fallback);
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakSettings", "Unable to read numeric setting: " + key, error);
+            return fallback;
+        }
     }
     private void openSection(String name) {
         startActivity(new Intent(this, SettingsActivity.class).putExtra("section", name));
