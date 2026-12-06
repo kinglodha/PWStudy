@@ -405,6 +405,29 @@ public class MainActivity extends Activity {
     }
 
     private void chooseVideo() {
+        new android.app.AlertDialog.Builder(this).setTitle("Video Player")
+                .setItems(new String[]{"Open local video", "Watch history", "Open video URL"}, (d, i) -> {
+                    if (i == 0) pickLocalVideo();
+                    else if (i == 1) WatchHistory.show(this);
+                    else askNativeVideoUrl();
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void askNativeVideoUrl() {
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setSingleLine(true);
+        input.setHint("https://example.org/video.mp4");
+        new android.app.AlertDialog.Builder(this).setTitle("Open native video URL").setView(input)
+                .setNegativeButton("Cancel", null).setPositiveButton("Play", (d, w) -> {
+                    Uri uri = Uri.parse(input.getText().toString().trim());
+                    if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
+                            && uri.getEncodedUserInfo() == null) {
+                        startActivity(new Intent(this, PlayerActivity.class).setData(uri));
+                    } else Toast.makeText(this, "Enter a valid HTTPS media URL", Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void pickLocalVideo() {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.setType("video/*");
         pick.addCategory(Intent.CATEGORY_OPENABLE);
