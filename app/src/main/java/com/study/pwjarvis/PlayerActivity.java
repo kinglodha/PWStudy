@@ -135,6 +135,8 @@ public class PlayerActivity extends Activity {
         toast("Sleep timer finished; playback paused");
     };
 
+    private boolean historyPlayed;
+
     private int dp(int n) {
         return (int) (n * getResources().getDisplayMetrics().density + .5f);
     }
@@ -431,6 +433,8 @@ public class PlayerActivity extends Activity {
                 @Override public void onIsPlayingChanged(boolean isPlaying) {
                     handler.removeCallbacks(checkpointTask);
                     if (isPlaying) {
+                        historyPlayed = true;
+                        savePlaybackPosition();
                         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                         handler.postDelayed(checkpointTask, 15_000L);
                     } else {
@@ -461,6 +465,7 @@ public class PlayerActivity extends Activity {
                         lastStablePlaybackPosition = Math.max(0L, player.getCurrentPosition());
                     }
                     if (state == Player.STATE_ENDED) {
+                        savePlaybackPosition();
                         handler.removeCallbacks(checkpointTask);
                         LectureProgressStore.clear(PlayerActivity.this, mediaIdentity);
                         resumePosition = 0L;
@@ -902,6 +907,7 @@ public class PlayerActivity extends Activity {
 
     private void savePlaybackPosition() {
         if (player != null) {
+            if (historyPlayed) WatchHistory.record(this, mediaIdentity, player.getCurrentPosition(), player.getDuration(), player.getPlaybackState() == Player.STATE_ENDED);
             if (player.getPlaybackState() == Player.STATE_ENDED) {
                 LectureProgressStore.clear(this, mediaIdentity);
                 resumePosition = 0L;
