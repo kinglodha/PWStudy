@@ -702,18 +702,38 @@ public class SettingsActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null) return;
-        if (request == NAMED_ACCENT) {
-            int colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
-            if (palette != null && palette.indexOf(colour) >= 0) {
-                AppAppearance.setAccentColor(this, colour);
-                notifyUser("Accent colour saved");
-                recreate();
+        if (request == NAMED_ACCENT || request == NAMED_ICON) {
+            // Activity results can be restored or supplied by external components.
+            // Reject missing, incorrectly typed or unknown shades without changing
+            // an existing launcher icon or accent preference.
+            final int colour;
+            try {
+                if (!data.hasExtra(ColourWheelActivity.COLOUR)) {
+                    notifyUser("No colour was selected.");
+                    return;
+                }
+                colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
+            } catch (RuntimeException error) {
+                android.util.Log.w("TweakSettings", "Invalid colour picker result", error);
+                notifyUser("Could not read the selected colour.");
+                return;
             }
-            return;
-        }
-        if (request == NAMED_ICON) {
-            int colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
-            if (palette != null && palette.indexOf(colour) >= 0) changeLauncher(LauncherIcons.named(colour));
+            if (palette == null || palette.indexOf(colour) < 0) {
+                notifyUser("Selected colour is not in the 120-shade palette.");
+                return;
+            }
+            if (request == NAMED_ICON) {
+                changeLauncher(LauncherIcons.named(colour));
+            } else {
+                try {
+                    AppAppearance.setAccentColor(this, colour);
+                    notifyUser("Accent colour saved");
+                    recreate();
+                } catch (RuntimeException error) {
+                    android.util.Log.e("TweakSettings", "Unable to save selected accent", error);
+                    notifyUser("Could not save the accent colour.");
+                }
+            }
             return;
         }
         if (request == IMPORT_ICON) {
