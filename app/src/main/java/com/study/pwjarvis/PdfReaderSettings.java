@@ -121,17 +121,24 @@ public final class PdfReaderSettings {
     /** Read the new identity first, then migrate an older reader's saved page. */
     public static int lastPage(Context c, String document) {
         if (document == null || document.isEmpty()) return 0;
-        SharedPreferences preferences = p(c);
-        String modern = pageKey(document);
-        if (preferences.contains(modern))
-            return Math.max(0, safeInt(preferences, modern, 0));
-        String legacy = legacyPageKey(document);
-        if (!preferences.contains(legacy)) return 0;
-        int page = Math.max(0, safeInt(preferences, legacy, 0));
-        // Retain the legacy key so another document with a colliding old hash
-        // can still migrate its own previous position on first access.
-        preferences.edit().putInt(modern, page).apply();
-        return page;
+        try {
+            SharedPreferences preferences = p(c);
+            String modern = pageKey(document);
+            if (preferences.contains(modern))
+                return Math.max(0, safeInt(preferences, modern, 0));
+            String legacy = legacyPageKey(document);
+            if (!preferences.contains(legacy)) return 0;
+            int page = Math.max(0, safeInt(preferences, legacy, 0));
+            // Retain the legacy key so another document with a colliding old hash
+            // can still migrate its own previous position on first access.
+            preferences.edit().putInt(modern, page).apply();
+            return page;
+        } catch (RuntimeException error) {
+            // Reading progress is optional. Never crash the reader when Android
+            // cannot access the preferences store; keep its contents untouched.
+            android.util.Log.w("TweakPdfProgress", "Unable to read saved page", error);
+            return 0;
+        }
     }
 
     public static void savePage(Context c, String document, int index) {
@@ -148,14 +155,23 @@ public final class PdfReaderSettings {
     public static void movePage(Context c, String oldId, String newId) {
         if (oldId == null || oldId.isEmpty() || newId == null || newId.isEmpty()
                 || oldId.equals(newId)) return;
-        SharedPreferences preferences = p(c);
-        String source = pageKey(oldId);
-        String destination = pageKey(newId);
-        if (preferences.contains(destination)) return;
-        if (!preferences.contains(source) && !preferences.contains(legacyPageKey(oldId)))
-            return;
-        int page = lastPage(c, oldId);
-        preferences.edit().putInt(destination, page).remove(source).apply();
+        try {
+            SharedPreferences preferences = p(c);
+            String source = pageKey(oldId);
+            String destination = pageKey(newId);
+            if (preferences.contains(destination)) return;
+            if (!preferences.contains(source) && !preferences.contains(legacyPageKey(oldId)))
+                return;
+            // Read the source directly: lastPage() intentionally returns zero on
+            // read errors, which must not overwrite a destination with false progress.
+            int page = preferences.contains(source)
+                    ? Math.max(0, safeInt(preferences, source, 0))
+                    : Math.max(0, safeInt(preferences, legacyPageKey(oldId), 0));
+            preferences.edit().putInt(destination, page).remove(source).apply();
+        } catch (RuntimeException error) {
+            // A failed metadata migration must not interrupt a successful file rename.
+            android.util.Log.w("TweakPdfProgress", "Unable to migrate saved page", error);
+        }
     }
 
     public static void flushPage(Context c, String document, int index) {
