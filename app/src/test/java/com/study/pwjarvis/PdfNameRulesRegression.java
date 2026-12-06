@@ -59,6 +59,11 @@ public final class PdfNameRulesRegression {
         equal("Physics", PdfNameRules.subject("Kinematics.pdf", null));
         equal("Chemistry", PdfNameRules.subject("Mole Concept.pdf", null));
         equal("Biology", PdfNameRules.subject("Genetics.pdf", null));
+        equal("Physics", PdfNameRules.subject("Chapter 1.pdf", "Study/Phy"));
+        equal("Chemistry", PdfNameRules.subject("Chapter 1.pdf", "Study/Che"));
+        equal("Biology", PdfNameRules.subject("Chapter 1.pdf", "Study/Bio"));
+        equal("Needs review", PdfNameRules.subject("Chapter 1.pdf", "Study/Bio/Che"));
+        equal("Needs review", PdfNameRules.subject("Biography.pdf", null));
         equal("Needs review", PdfNameRules.subject("Physics and Chemistry.pdf", null));
         equal("\"' =SUM(1,1)\"", PdfNameRules.csv(" =SUM(1,1)"));
         equal("\"safe\"\"name\"", PdfNameRules.csv("safe\"name"));
