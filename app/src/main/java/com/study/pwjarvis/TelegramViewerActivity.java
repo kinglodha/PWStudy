@@ -100,6 +100,7 @@ public class TelegramViewerActivity extends Activity {
         @Override public void run() {
             WebView current = web;
             if (current == null || selectedChannel == null) return;
+            handoffNativeVideo(current);
             current.evaluateJavascript("(function(){var v=document.querySelector('video');return v&&!v.ended&&(!v.paused||v.error)?[v.currentTime,v.readyState,!!v.error]:null;})()", result -> {
                 if (current != web || selectedChannel == null) return;
                 try {
@@ -118,6 +119,9 @@ public class TelegramViewerActivity extends Activity {
     private LinearLayout channelPanel;
     private ScrollView channelScroll;
     private boolean pageFailed;
+    private long nativeGestureAt = -1;
+    private boolean nativeLaunchPending;
+    private boolean nativeUnsupportedNotified;
     private final ExecutorService pdfWorker = Executors.newSingleThreadExecutor();
 
     private int dp(float value) {
@@ -293,6 +297,11 @@ public class TelegramViewerActivity extends Activity {
         settings.setAllowContentAccess(false);
         // Telegram Web delivers HTML5 video fullscreen through WebChromeClient.
         // Without these callbacks Android keeps playback inside the portrait WebView.
+        web.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP)
+                nativeGestureAt = android.os.SystemClock.elapsedRealtime();
+            return false;
+        });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
@@ -300,18 +309,8 @@ public class TelegramViewerActivity extends Activity {
                     if (callback != null) callback.onCustomViewHidden();
                     return;
                 }
-                fullscreenVideo = view;
-                fullscreenCallback = callback;
-                orientationBeforeFullscreen = getRequestedOrientation();
-                if (view.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) view.getParent()).removeView(view);
-                }
-                fullscreenLayer.addView(view, new FrameLayout.LayoutParams(-1, -1));
-                pageRoot.setVisibility(View.GONE);
-                fullscreenLayer.setVisibility(View.VISIBLE);
-                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-                updateVideoSystemUi();
+                callback.onCustomViewHidden();
+                handoffNativeVideo(web);
             }
 
             @Override
@@ -389,7 +388,36 @@ public class TelegramViewerActivity extends Activity {
         telegramContent.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
     }
 
+    /** Move a visible, user-started, ordinary HTTPS video into the native player. */
+    private void handoffNativeVideo(WebView current) {
+        if (current == null || current != web || !hasWindowFocus() || nativeLaunchPending) return;
+        nativeLaunchPending = true;
+        final long serial = channelNavigationSerial;
+        current.evaluateJavascript("(function(){var v=Array.from(document.querySelectorAll(\'video\')).find(function(x){var r=x.getBoundingClientRect();return !x.paused&&!x.ended&&r.width>=96&&r.height>=54&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth;});if(!v)return null;var u=v.currentSrc||\'\';var supported=u.indexOf(\'https://\')===0&&!v.mediaKeys&&!v.textTracks.length&&!v.querySelector(\'track\');v.pause();return [supported?u:\'\',v.currentTime||0];})()", result -> {
+            nativeLaunchPending = false;
+            if (current != web || serial != channelNavigationSerial || !hasWindowFocus() || isFinishing()) return;
+            try {
+                org.json.JSONArray data = new org.json.JSONArray(result);
+                Uri uri = Uri.parse(data.optString(0));
+                String path = uri.getPath();
+                boolean supported = "https".equals(uri.getScheme()) && uri.getHost()!=null && uri.getEncodedUserInfo()==null
+                        && path!=null && path.toLowerCase(Locale.ROOT).matches(".*\\\\.(mp4|m4v|webm|mkv|mov|m3u8|mpd)$");
+                boolean recent = nativeGestureAt >= 0 && android.os.SystemClock.elapsedRealtime()-nativeGestureAt < 60000;
+                if (supported && recent) {
+                    nativeGestureAt = -1;
+                    startActivity(new Intent(this, PlayerActivity.class).setData(uri));
+                } else if (!nativeUnsupportedNotified) {
+                    nativeUnsupportedNotified = true;
+                    Toast.makeText(this, "Native playback needs a compatible direct video source. Browser playback is disabled.", Toast.LENGTH_LONG).show();
+                }
+            } catch (Exception ignored) {}
+        });
+    }
+
     private void disposeChannelWebView() {
+        nativeGestureAt = -1;
+        nativeLaunchPending = false;
+        nativeUnsupportedNotified = false;
         monitor.removeCallbacks(videoMonitor);
         stalledChecks = 0;
         lastVideoTime = -1;
@@ -416,6 +444,7 @@ public class TelegramViewerActivity extends Activity {
 
     private void retryStalledVideo() {
         if (web == null) return;
+        nativeGestureAt = android.os.SystemClock.elapsedRealtime();
         web.evaluateJavascript("(function(){var v=document.querySelector('video');"
                 + "if(!v)return false;var t=v.currentTime;"
                 + "if(v.error){v.addEventListener('loadedmetadata',function(){try{v.currentTime=t;v.play().catch(function(){});}catch(e){}},{once:true});v.load();}"
