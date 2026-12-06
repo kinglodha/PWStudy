@@ -242,11 +242,29 @@ public final class FileManagerActivity extends Activity {
             }
         }
     };
+    // A mutation worker can outlive its Activity during rotation. The new
+    // Activity must refresh after it finishes instead of showing stale entries.
+    private final Runnable resumeAfterMutation = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || isDestroyed()) return;
+            if (ACTIVE_MUTATION.get()) {
+                status.postDelayed(this, 250);
+            } else if (!copying && !ACTIVE_COPY.get()) {
+                refresh();
+            }
+        }
+    };
     @Override protected void onResume() {
         super.onResume();
+        if (ACTIVE_MUTATION.get()) {
+            status.setText("Finishing file operation…");
+            status.removeCallbacks(resumeAfterMutation);
+            status.postDelayed(resumeAfterMutation, 250);
+        }
         if (ACTIVE_COPY.get() && !copying) {
             status.setText("Finishing document copy…");
             status.removeCallbacks(resumeAfterCopy);
+        status.removeCallbacks(resumeAfterMutation);
             status.postDelayed(resumeAfterCopy, 250);
         }
         if (current() == null && hasStorageAccess()) {
