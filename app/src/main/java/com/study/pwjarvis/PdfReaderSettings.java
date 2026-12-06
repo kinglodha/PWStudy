@@ -142,8 +142,14 @@ public final class PdfReaderSettings {
     }
 
     public static void savePage(Context c, String document, int index) {
-        if (document != null && !document.isEmpty() && rememberPage(c)) {
-            p(c).edit().putInt(pageKey(document), Math.max(0, index)).apply();
+        if (document == null || document.isEmpty()) return;
+        try {
+            if (rememberPage(c))
+                p(c).edit().putInt(pageKey(document), Math.max(0, index)).apply();
+        } catch (RuntimeException error) {
+            // Progress persistence is best-effort; a storage failure must not
+            // close a document or interrupt page navigation.
+            android.util.Log.w("TweakPdfProgress", "Unable to save page", error);
         }
     }
 
@@ -175,8 +181,15 @@ public final class PdfReaderSettings {
     }
 
     public static void flushPage(Context c, String document, int index) {
-        if (document != null && !document.isEmpty() && rememberPage(c))
-            p(c).edit().putInt(pageKey(document), Math.max(0, index)).commit();
+        if (document == null || document.isEmpty()) return;
+        try {
+            if (rememberPage(c) && !p(c).edit()
+                    .putInt(pageKey(document), Math.max(0, index)).commit())
+                android.util.Log.w("TweakPdfProgress", "Page flush was not persisted");
+        } catch (RuntimeException error) {
+            // Called during reader shutdown; do not crash Activity teardown.
+            android.util.Log.w("TweakPdfProgress", "Unable to flush page", error);
+        }
     }
 
     /** Explicitly discard progress for a single PDF without resetting themes. */
