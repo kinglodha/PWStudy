@@ -264,7 +264,8 @@ public final class FileManagerActivity extends Activity {
         if (ACTIVE_COPY.get() && !copying) {
             status.setText("Finishing document copy…");
             status.removeCallbacks(resumeAfterCopy);
-        status.removeCallbacks(resumeAfterMutation);
+            // Copy and mutation completion observers are independent. Cancelling
+            // the mutation observer here can leave a rotated screen stale.
             status.postDelayed(resumeAfterCopy, 250);
         }
         if (current() == null && hasStorageAccess()) {
@@ -744,7 +745,10 @@ public final class FileManagerActivity extends Activity {
         else super.onBackPressed();
     }
     @Override protected void onDestroy() {
+        // Remove both delayed observers so the destroyed Activity is not kept
+        // alive by a pending callback after rotation or navigation.
         status.removeCallbacks(resumeAfterCopy);
+        status.removeCallbacks(resumeAfterMutation);
         generation++;
         // Rotation must not interrupt an in-progress rename, delete or folder
         // creation either. Only ordinary directory scans are safe to cancel.
