@@ -746,10 +746,9 @@ public final class FileManagerActivity extends Activity {
     @Override protected void onDestroy() {
         status.removeCallbacks(resumeAfterCopy);
         generation++;
-        // A rotation destroys this Activity, not the user's in-progress copy.
-        // Let the transfer finish (including its partial-file cleanup on failure).
-        // Other background scans can be interrupted when no copy is active.
-        if (copying) io.shutdown();
+        // Rotation must not interrupt an in-progress rename, delete or folder
+        // creation either. Only ordinary directory scans are safe to cancel.
+        if (copying || ACTIVE_MUTATION.get()) io.shutdown();
         else io.shutdownNow();
         super.onDestroy();
     }
