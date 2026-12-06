@@ -170,10 +170,20 @@ public final class PdfReaderSettings {
                 return;
             // Read the source directly: lastPage() intentionally returns zero on
             // read errors, which must not overwrite a destination with false progress.
-            int page = preferences.contains(source)
-                    ? Math.max(0, safeInt(preferences, source, 0))
-                    : Math.max(0, safeInt(preferences, legacyPageKey(oldId), 0));
-            preferences.edit().putInt(destination, page).remove(source).apply();
+            // Do not turn malformed stored progress into page zero and then
+            // delete the original key. Preserve both records for recovery.
+            String existingKey = preferences.contains(source)
+                    ? source : legacyPageKey(oldId);
+            int page;
+            try {
+                page = preferences.getInt(existingKey, 0);
+            } catch (ClassCastException malformedProgress) {
+                android.util.Log.w("TweakPdfProgress",
+                        "Skipping migration of malformed saved page", malformedProgress);
+                return;
+            }
+            preferences.edit().putInt(destination, Math.max(0, page))
+                    .remove(source).apply();
         } catch (RuntimeException error) {
             // A failed metadata migration must not interrupt a successful file rename.
             android.util.Log.w("TweakPdfProgress", "Unable to migrate saved page", error);
