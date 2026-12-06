@@ -207,13 +207,15 @@ public final class FileManagerActivity extends Activity {
     private void openStorage(boolean documents) {
         if (hasStorageAccess()) { openAutomaticRoot(documents); return; }
         if (Build.VERSION.SDK_INT == 29 && !Environment.isExternalStorageLegacy()) { chooseTree(documents); return; }
+        // Prefer a user-selected SAF grant. All-files access remains an explicit
+        // opt-in for users who need automatic discovery across shared storage.
         new AlertDialog.Builder(this).setTitle("Browse your files")
-            .setMessage("Allow access to browse shared internal storage, or choose a folder such as Documents to browse just that folder and its subfolders.")
-            .setPositiveButton("Allow access", (d,n) -> {
+            .setMessage("Choose a study folder to browse its documents and subfolders without broad storage permission. Automatic discovery across shared storage requires separate all-files access.")
+            .setPositiveButton("Choose folder", (d,n) -> chooseTree(documents))
+            .setNeutralButton("All-files access", (d,n) -> {
                 pendingDocuments = documents;
                 requestStorageAccess();
             })
-            .setNeutralButton("Choose folder", (d,n) -> chooseTree(documents))
             .setNegativeButton("Cancel", null).show();
     }
     private void requestStorageAccess() {
