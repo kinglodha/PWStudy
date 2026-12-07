@@ -71,9 +71,17 @@ final class LauncherIcons {
             if (!alreadyEnabled) pm.setComponentEnabledSetting(target, on, flags);
             for (ComponentName old : previous) pm.setComponentEnabledSetting(old, off, flags);
         }
-        List<ComponentName> active = enabled(context);
-        if (active.size() != 1 || !target.equals(active.get(0))) {
-            throw new IllegalStateException("Launcher component did not switch to " + target);
+        // Launcher queries can lag behind PackageManager component changes on
+        // Android 13–15 while the home launcher refreshes its icon cache.
+        // Verify the authoritative component overrides instead of treating a
+        // stale launcher query as a failed icon switch.
+        if (pm.getComponentEnabledSetting(target) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+            throw new IllegalStateException("Launcher component was not enabled: " + target);
+        }
+        for (ComponentName old : previous) {
+            if (pm.getComponentEnabledSetting(old) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                throw new IllegalStateException("Previous launcher component remains enabled: " + old);
+            }
         }
     }
 }
