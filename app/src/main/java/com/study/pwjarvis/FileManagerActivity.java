@@ -784,6 +784,10 @@ public final class FileManagerActivity extends Activity {
                     }
                     return folder.createDirectory(value) != null;
                 }
+                // Revalidate the selected document inside the mutation worker.
+                // A stale list entry must not rename a protected or replaced file.
+                if (protectedMutation(e.doc) || !e.doc.exists()
+                        || !e.name.equals(e.doc.getName())) return false;
                 // Do not silently replace an existing sibling on providers that
                 // permit duplicate names or interpret rename as replacement.
                 if (value.equals(e.name)) return true;
