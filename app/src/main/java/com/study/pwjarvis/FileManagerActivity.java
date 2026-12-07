@@ -717,9 +717,24 @@ public final class FileManagerActivity extends Activity {
                 if (input == null || output == null) throw new IOException("Document stream unavailable");
                 byte[] buffer = new byte[64 * 1024];
                 int count;
+                long copiedBytes = 0;
+                long lastReportedBytes = 0;
                 while ((count = input.read(buffer)) != -1) {
                     if (Thread.currentThread().isInterrupted()) throw new IOException("Copy interrupted");
+                    if (count == 0) continue;
                     output.write(buffer, 0, count);
+                    copiedBytes += count;
+                    // Update at most once per MiB. Avoid flooding the main thread
+                    // during large offline-video and PDF transfers.
+                    if (copiedBytes - lastReportedBytes >= 1024L * 1024L) {
+                        lastReportedBytes = copiedBytes;
+                        final long progress = copiedBytes;
+                        runOnUiThread(() -> {
+                            if (!isFinishing() && !isDestroyed() && copying) {
+                                status.setText("Copying… " + (progress / (1024L * 1024L)) + " MiB");
+                            }
+                        });
+                    }
                 }
                 output.flush();
                 success = true;
