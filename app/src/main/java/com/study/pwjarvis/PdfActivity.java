@@ -616,10 +616,10 @@ public class PdfActivity extends Activity {
                 case 11:showJumpDialog();break;
                 case 12:rotation=(rotation+90)%360;renderPage();break;
                 case 13:toggleFullscreen();break;
-                case 14:d.dismiss();showThemeChoices();break;
+                case 14:d.dismiss();controlHandler.post(this::showThemeChoices);break;
                 case 15:minimalReader=!minimalReader;getPreferences(MODE_PRIVATE).edit().putBoolean("minimal_reader",minimalReader).apply();pageLabel.setOnClickListener(null);rebuildToolbars();break;
                 case 16:showNamedBookmarks();break;
-                case 17:d.dismiss();showRotationChoices();break;
+                case 17:d.dismiss();controlHandler.post(this::showRotationChoices);break;
             }
         }).setNegativeButton("Close",null).create();
         showReaderDialog(actionDialog);
