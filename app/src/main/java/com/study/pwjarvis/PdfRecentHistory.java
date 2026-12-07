@@ -115,6 +115,16 @@ public final class PdfRecentHistory {
             // An incompatible preference type must not prevent newly opened PDFs
             // from appearing, or be overwritten while attempting recovery.
             boolean recover = raw != null && !(raw instanceof Set<?>);
+            if (raw instanceof Set<?>) {
+                // A legacy mixed-type set cannot safely be rewritten as StringSet.
+                // Preserve it verbatim and record new opens in the recovery set.
+                for (Object entry : (Set<?>) raw) {
+                    if (!(entry instanceof String)) {
+                        recover = true;
+                        break;
+                    }
+                }
+            }
             String key = recover ? "recent_recovery" : "recent";
             // The recovery preference can itself have an incompatible legacy
             // type. Never overwrite either malformed value just to record an open.
