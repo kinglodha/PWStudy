@@ -47,9 +47,15 @@ public final class PdfRecentHistory {
             return new ArrayList<>();
         }
         List<String> ids = new ArrayList<>();
+        // Keep new opens visible even if an older install stored "recent" with
+        // an incompatible type. The original value is left untouched.
+        Set<Object> entries = new LinkedHashSet<>();
         Object recent = saved.get("recent");
-        if (recent instanceof Set<?>) {
-            for (Object value : (Set<?>) recent) {
+        Object recovered = saved.get("recent_recovery");
+        if (recent instanceof Set<?>) entries.addAll((Set<?>) recent);
+        if (recovered instanceof Set<?>) entries.addAll((Set<?>) recovered);
+        {
+            for (Object value : entries) {
                 if (!(value instanceof String)) continue;
                 String id = (String) value;
                 if (id.isEmpty()) continue;
@@ -104,7 +110,13 @@ public final class PdfRecentHistory {
             // Read the stored set directly. ids(c) intentionally returns an empty
             // list on read errors; using that fallback here could silently replace
             // the user's entire Recent PDFs history after a transient failure.
-            Set<String> stored = p.getStringSet("recent", Collections.emptySet());
+            Map<String, ?> snapshot = p.getAll();
+            Object raw = snapshot.get("recent");
+            // An incompatible preference type must not prevent newly opened PDFs
+            // from appearing, or be overwritten while attempting recovery.
+            boolean recover = raw != null && !(raw instanceof Set<?>);
+            String key = recover ? "recent_recovery" : "recent";
+            Set<String> stored = p.getStringSet(key, Collections.emptySet());
             // Preserve historical entries verbatim on writes. ids() filters invalid
             // identifiers for display, but recording a new PDF must not erase
             // older entries that may be recoverable after a provider change.
@@ -112,7 +124,7 @@ public final class PdfRecentHistory {
             ids.add(id);
             // A caller may know the URI before its display name has loaded. Do not
             // erase an earlier useful title when that asynchronous lookup is empty.
-            SharedPreferences.Editor edit = p.edit().putStringSet("recent", ids)
+            SharedPreferences.Editor edit = p.edit().putStringSet(key, ids)
                 .putLong("recent:" + id, System.currentTimeMillis());
             if (name != null && !name.trim().isEmpty()) {
                 edit.putString("recent_name:" + id, name);
@@ -131,7 +143,11 @@ public final class PdfRecentHistory {
             SharedPreferences p = prefs(c);
         // Read the stored set directly: ids(c) returns an empty list on a
         // preferences read failure, which must never become a destructive write.
-        Set<String> stored = p.getStringSet("recent", Collections.emptySet());
+        Map<String, ?> snapshot = p.getAll();
+        Object raw = snapshot.get("recent");
+        boolean recover = raw != null && !(raw instanceof Set<?>);
+        String key = recover ? "recent_recovery" : "recent";
+        Set<String> stored = p.getStringSet(key, Collections.emptySet());
         // Preserve historical identifiers even when their provider is currently
         // unavailable. The read-only ids() view filters invalid entries; rename
         // must not erase unrelated saved history as a side effect.
@@ -172,7 +188,7 @@ public final class PdfRecentHistory {
             displayName = current instanceof String ? (String) current : null;
         }
         SharedPreferences.Editor edit = p.edit().remove("recent_name:" + oldId)
-            .remove("recent:" + oldId).putStringSet("recent", ids)
+            .remove("recent:" + oldId).putStringSet(key, ids)
             .putLong("recent:" + newId, last);
         if (displayName != null && !displayName.trim().isEmpty()) {
             edit.putString("recent_name:" + newId, displayName);
