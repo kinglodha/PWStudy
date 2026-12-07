@@ -2,9 +2,7 @@ package com.study.pwjarvis;
 
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.os.Build;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,12 +23,24 @@ final class LauncherIcons {
     }
 
     private static List<ComponentName> enabled(Context context) {
-        Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.getPackageName());
+        // Launcher queries are cached by some home apps and may omit aliases
+        // that were just enabled. Inspect our declared aliases directly.
+        PackageManager pm = context.getPackageManager();
         ArrayList<ComponentName> result = new ArrayList<>();
-        for (ResolveInfo info : context.getPackageManager().queryIntentActivities(query, 0)) {
-            String name = info.activityInfo.name;
-            if (name.equals(ORIGINAL) || name.equals(MINIMAL) || name.startsWith(COLOURED)) {
-                result.add(new ComponentName(context, name));
+        ArrayList<String> aliases = new ArrayList<>();
+        aliases.add(ORIGINAL);
+        aliases.add(MINIMAL);
+        NamedPalette palette = new NamedPalette(context);
+        for (int colour : palette.colours) aliases.add(named(colour));
+        for (String alias : aliases) {
+            ComponentName component = new ComponentName(context, alias);
+            int state = pm.getComponentEnabledSetting(component);
+            // The original launcher is enabled in the manifest; all optional
+            // aliases are disabled by default until explicitly selected.
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                        && ORIGINAL.equals(alias))) {
+                result.add(component);
             }
         }
         return result;
