@@ -64,6 +64,9 @@ public class PdfActivity extends Activity {
     private LinearLayout controls;
     private final Handler controlHandler = new Handler(Looper.getMainLooper());
     private boolean controlsVisible = true;
+    private boolean readerDialogOpen;
+    private boolean touchInProgress;
+    private TextView themeButton;
     private final Runnable hideControlsTask = () -> setControlsVisible(false);
     private ScaleGestureDetector scaleDetector;
     private GestureDetector gestureDetector;
@@ -96,6 +99,8 @@ public class PdfActivity extends Activity {
         themeMode = PdfReaderSettings.theme(this);
         if (state != null && state.containsKey("pdf_viewport_zoom")) {
             rotation = state.getInt("pdf_rotation", 0);
+            fullscreen = state.getBoolean("pdf_fullscreen", false);
+            if (fullscreen) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
             fitWidth = state.getBoolean("pdf_fit_width", fitWidth);
             restoreZoom = state.getFloat("pdf_viewport_zoom", 1f);
             restoreCenterX = state.getFloat("pdf_center_x", 0.5f);
@@ -108,6 +113,15 @@ public class PdfActivity extends Activity {
         updateScreenAwake();
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        // Android 15 enforces edge-to-edge for target SDK 35. Keep controls
+        // inside the safe touch area in both portrait and landscape.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            androidx.core.graphics.Insets safe = insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                    | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return insets;
+        });
         image = new ImageView(this);
         image.setBackgroundColor(Color.TRANSPARENT);
         image.setScaleType(ImageView.ScaleType.MATRIX);
@@ -155,9 +169,9 @@ public class PdfActivity extends Activity {
         fixedHeader.addView(back,new LinearLayout.LayoutParams(dp(44),dp(46)));
         fixedHeader.addView(documentTitle,new LinearLayout.LayoutParams(0,dp(46),1));
         fixedHeader.addView(topScroll,new LinearLayout.LayoutParams(dp(120),dp(48)));
-        TextView theme=overlayAction("Theme ▾","Choose reading theme",this::showThemeChoices);
-        theme.setTextSize(13);
-        fixedHeader.addView(theme,new LinearLayout.LayoutParams(dp(80),dp(46)));
+        themeButton=overlayAction("Theme ▾","Choose reading theme",this::showThemeChoices);
+        themeButton.setTextSize(14);
+        fixedHeader.addView(themeButton,new LinearLayout.LayoutParams(dp(86),dp(46)));
         TextView menu=overlayAction("⋮","Reader options",this::quickActions);
         fixedHeader.addView(menu,new LinearLayout.LayoutParams(dp(44),dp(46)));
         root.addView(fixedHeader,new FrameLayout.LayoutParams(-1,dp(54),Gravity.TOP));
@@ -190,6 +204,7 @@ public class PdfActivity extends Activity {
         });
         rebuildToolbars();
         setContentView(root);
+        androidx.core.view.ViewCompat.requestApplyInsets(root);
         applyTheme(false);
         scheduleControlsHide();
         scaleDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -400,6 +415,7 @@ public class PdfActivity extends Activity {
         item.setGravity(Gravity.CENTER);item.setContentDescription(description);
         item.setBackground(TweakControls.surface(this,0x66000000,Color.TRANSPARENT,24));
         item.setFocusable(true);
+        item.setClickable(true);
         item.setOnClickListener(v->{action.run();scheduleControlsHide();});
         return item;
     }
@@ -418,18 +434,68 @@ public class PdfActivity extends Activity {
         panel.addView(previous,new LinearLayout.LayoutParams(dp(44),dp(44)));
         panel.addView(pageLabel,new LinearLayout.LayoutParams(dp(88),dp(44)));
         panel.addView(next,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(-2,-2);
-        position.gravity=Gravity.START;position.setMargins(dp(8),0,0,dp(12));
-        controls.addView(panel,position);
+        // Keep the original page paddle; place rotation separately at bottom right.
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(panel,new LinearLayout.LayoutParams(-2,-2));
+        View spacer = new View(this);
+        row.addView(spacer,new LinearLayout.LayoutParams(0,1,1f));
+        TextView rotateButton=overlayAction("🔃","Switch portrait or landscape",this::toggleReaderOrientation);
+        rotateButton.setBackground(TweakControls.surface(this,0x55000000,0x33ffffff,24));
+        rotateButton.setOnLongClickListener(v -> { showRotationChoices(); return true; });
+        row.addView(rotateButton,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(-1,-2);
+        position.setMargins(dp(8),0,dp(8),dp(12));
+        controls.addView(row,position);
     }
 
     private void showThemeChoices(){
+        if (readerDialogOpen || isFinishing()) return;
         String[] choices={"Original PDF · black background","Sepia · black background","AMOLED black · inverted PDF"};
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Reading theme")
+            .setSingleChoiceItems(choices,themeMode,(choice,index)->{
+                themeMode=index;
+                PdfReaderSettings.setTheme(this,index);
+                applyTheme(true);
+                choice.dismiss();
+            }).setNegativeButton("Close",null).create();
+        showReaderDialog(dialog);
+    }
+
+    private void showReaderDialog(AlertDialog dialog) {
+        if (readerDialogOpen || isFinishing()) return;
+        readerDialogOpen = true;
         controlHandler.removeCallbacks(hideControlsTask);
-        new AlertDialog.Builder(this).setTitle("Reading theme")
-            .setSingleChoiceItems(choices,themeMode,(dialog,index)->{
-                themeMode=index;PdfReaderSettings.setTheme(this,index);applyTheme(false);dialog.dismiss();
-            }).setNegativeButton("Close",null).show();
+        setControlsVisible(true);
+        dialog.setOnDismissListener(d -> {
+            readerDialogOpen = false;
+            scheduleControlsHide();
+        });
+        dialog.show();
+    }
+
+    private void toggleReaderOrientation() {
+        boolean landscape = getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        setRequestedOrientation(landscape
+                ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    private void showRotationChoices() {
+        if (readerDialogOpen || isFinishing()) return;
+        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("PDF rotation")
+                .setItems(new String[]{"Portrait screen","Landscape screen","Auto rotate screen","Rotate PDF page 90°"}, (d, which) -> {
+                    switch(which) {
+                        case 0: setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); break;
+                        case 1: setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); break;
+                        case 2: setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); break;
+                        case 3: rotation=(rotation+90)%360; renderPage(); break;
+                    }
+                }).setNegativeButton("Close",null).create();
+        showReaderDialog(dialog);
     }
 
     private void addDocumentTitle() { /* The filename stays fixed outside the scrolling controls. */ }
@@ -503,7 +569,7 @@ public class PdfActivity extends Activity {
             case "rotate": return v -> { rotation = (rotation + 90) % 360; renderPage(); };
             case "go_to": return v -> showJumpDialog();
             case "full": return v -> toggleFullscreen();
-            case "theme": return v -> cycleTheme();
+            case "theme": return v -> showThemeChoices();
             case "previous": return v -> showPage(pageIndex - 1);
             case "next": return v -> showPage(pageIndex + 1);
             case "study_tools": return v -> openStudyTools();
@@ -533,8 +599,8 @@ public class PdfActivity extends Activity {
     }
     private void quickActions(){
         if(renderer==null)return;
-        String[] actions={"Home","Back to PDF list","First page","Last page","Fit page","Fit width","Bookmark current page","Offline OCR","PDF study tools","Customize controls","Reader settings","Go to page","Rotate page","Fullscreen","Reading theme",minimalReader?"Show classic toolbar":"Use minimal reader","Named bookmarks"};
-        new AlertDialog.Builder(this).setTitle("Reader actions").setItems(actions,(d,n)->{
+        String[] actions={"Home","Back to PDF list","First page","Last page","Fit page","Fit width","Bookmark current page","Offline OCR","PDF study tools","Customize controls","Reader settings","Go to page","Rotate page","Fullscreen","Reading theme",minimalReader?"Show classic toolbar":"Use minimal reader","Named bookmarks","Screen rotation"};
+        AlertDialog actionDialog = new AlertDialog.Builder(this).setTitle("Reader actions").setItems(actions,(d,n)->{
             switch(n){
                 case 0:goHome();break;
                 case 1:startActivity(new Intent(this,PdfManagerActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));finish();break;
@@ -550,11 +616,13 @@ public class PdfActivity extends Activity {
                 case 11:showJumpDialog();break;
                 case 12:rotation=(rotation+90)%360;renderPage();break;
                 case 13:toggleFullscreen();break;
-                case 14:showThemeChoices();break;
+                case 14:d.dismiss();showThemeChoices();break;
                 case 15:minimalReader=!minimalReader;getPreferences(MODE_PRIVATE).edit().putBoolean("minimal_reader",minimalReader).apply();pageLabel.setOnClickListener(null);rebuildToolbars();break;
                 case 16:showNamedBookmarks();break;
+                case 17:d.dismiss();showRotationChoices();break;
             }
-        }).setNegativeButton("Close",null).show();
+        }).setNegativeButton("Close",null).create();
+        showReaderDialog(actionDialog);
     }
 
     /** Named bookmarks are separate from legacy quick-toggle bookmarks. */
@@ -774,10 +842,26 @@ public class PdfActivity extends Activity {
         }
     }
 
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            touchInProgress = true;
+            controlHandler.removeCallbacks(hideControlsTask);
+        }
+        try {
+            return super.dispatchTouchEvent(event);
+        } finally {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                touchInProgress = false;
+                scheduleControlsHide();
+            }
+        }
+    }
+
     private void scheduleControlsHide() {
         controlHandler.removeCallbacks(hideControlsTask);
         int seconds = PdfReaderSettings.controlsDelay(this);
-        if (controlsVisible && seconds > 0)
+        if (controlsVisible && !readerDialogOpen && !touchInProgress && seconds > 0)
             controlHandler.postDelayed(hideControlsTask, seconds * 1000L);
     }
     private void setControlsVisible(boolean visible) {
@@ -916,6 +1000,9 @@ public class PdfActivity extends Activity {
 
     private void applyTheme(boolean announce) {
         if (image == null) return;
+        if (themeButton != null) {
+            themeButton.setText(themeMode == 1 ? "Sepia ▾" : themeMode == 2 ? "Night ▾" : "Theme ▾");
+        }
         if (themeMode == 0) {
             image.setColorFilter(null);
             image.setBackgroundColor(Color.TRANSPARENT);
@@ -1084,6 +1171,7 @@ public class PdfActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putInt("page", pageIndex);
         out.putInt("pdf_rotation", rotation);
+        out.putBoolean("pdf_fullscreen", fullscreen);
         out.putBoolean("pdf_fit_width", fitWidth);
         out.putFloat("pdf_viewport_zoom", zoom);
         if (matrixReady && image != null && image.getDrawable() != null && imageScale > 0f) {
