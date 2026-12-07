@@ -116,11 +116,27 @@ public final class PdfRecentHistory {
             // from appearing, or be overwritten while attempting recovery.
             boolean recover = raw != null && !(raw instanceof Set<?>);
             String key = recover ? "recent_recovery" : "recent";
-            Set<String> stored = p.getStringSet(key, Collections.emptySet());
+            // The recovery preference can itself have an incompatible legacy
+            // type. Never overwrite either malformed value just to record an open.
+            Object storedValue = snapshot.get(key);
+            if (storedValue != null && !(storedValue instanceof Set<?>)) {
+                Log.w("TweakRecentPdf", "History set has an incompatible type: " + key);
+                return;
+            }
             // Preserve historical entries verbatim on writes. ids() filters invalid
             // identifiers for display, but recording a new PDF must not erase
             // older entries that may be recoverable after a provider change.
-            Set<String> ids = stored == null ? new HashSet<>() : new HashSet<>(stored);
+            Set<String> ids = new HashSet<>();
+            if (storedValue instanceof Set<?>) {
+                for (Object entry : (Set<?>) storedValue) {
+                    if (!(entry instanceof String)) {
+                        // Do not silently discard an unrecognized historical entry.
+                        Log.w("TweakRecentPdf", "History contains a non-string entry");
+                        return;
+                    }
+                    ids.add((String) entry);
+                }
+            }
             ids.add(id);
             // A caller may know the URI before its display name has loaded. Do not
             // erase an earlier useful title when that asynchronous lookup is empty.
