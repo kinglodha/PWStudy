@@ -226,10 +226,10 @@ public final class PdfRecentHistory {
             || recoveryIds.contains(newId)) return;
         ids.remove(oldId);
         ids.add(newId);
-        // Read both timestamps and titles from one snapshot. If preferences
-        // cannot be read, abort rather than overwriting saved metadata with
-        // the zero-time fallback used by the read-only time() helper.
-        Map<String, ?> metadata = p.getAll();
+        // Use the same snapshot that selected the source and checked destination
+        // collisions. A second read can observe a different state between checks,
+        // making a stale rename overwrite newer history metadata.
+        Map<String, ?> metadata = snapshot;
         long last = Math.max(timestamp(metadata.get("recent:" + oldId)),
             timestamp(metadata.get("recent:" + newId)));
         // Preserve a known display name if a file move/rename callback supplies
