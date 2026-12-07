@@ -36,9 +36,14 @@ final class NamedPalette {
             if (!seenNames.add(name.trim().toLowerCase(java.util.Locale.ROOT))) {
                 throw new IllegalStateException("Duplicate palette name at " + i + ": " + name);
             }
-            // Duplicate RGB entries make indexOf() select the wrong named shade.
-            if (!seenColours.add(colours[i])) {
-                throw new IllegalStateException("Duplicate palette colour at " + i);
+            // Launcher aliases encode RGB, not alpha. Reject translucent shades
+            // and RGB collisions before exposing aliases that cannot be unique.
+            int argb = colours[i];
+            if ((argb >>> 24) != 0xFF) {
+                throw new IllegalStateException("Non-opaque palette colour at " + i);
+            }
+            if (!seenColours.add(argb & 0x00FFFFFF)) {
+                throw new IllegalStateException("Duplicate palette RGB colour at " + i);
             }
         }
         icons = new int[expected];
