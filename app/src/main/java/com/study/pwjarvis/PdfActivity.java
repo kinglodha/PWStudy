@@ -67,6 +67,7 @@ public class PdfActivity extends Activity {
     private boolean readerDialogOpen;
     private boolean touchInProgress;
     private TextView themeButton;
+    private TextView classicRotateButton;
     private final Runnable hideControlsTask = () -> setControlsVisible(false);
     private ScaleGestureDetector scaleDetector;
     private GestureDetector gestureDetector;
@@ -172,6 +173,9 @@ public class PdfActivity extends Activity {
         themeButton=overlayAction("Theme ▾","Choose reading theme",this::showThemeChoices);
         themeButton.setTextSize(14);
         fixedHeader.addView(themeButton,new LinearLayout.LayoutParams(dp(86),dp(46)));
+        classicRotateButton=overlayAction("🔃","Switch portrait or landscape",this::toggleReaderOrientation);
+        classicRotateButton.setOnLongClickListener(v -> { showRotationChoices(); return true; });
+        fixedHeader.addView(classicRotateButton,new LinearLayout.LayoutParams(dp(48),dp(48)));
         TextView menu=overlayAction("⋮","Reader options",this::quickActions);
         fixedHeader.addView(menu,new LinearLayout.LayoutParams(dp(44),dp(46)));
         root.addView(fixedHeader,new FrameLayout.LayoutParams(-1,dp(54),Gravity.TOP));
@@ -371,6 +375,7 @@ public class PdfActivity extends Activity {
         topBar.removeAllViews();
         controls.removeAllViews();
         topScroll.setVisibility(minimalReader?View.GONE:View.VISIBLE);
+        if (classicRotateButton != null) classicRotateButton.setVisibility(minimalReader ? View.GONE : View.VISIBLE);
         if(minimalReader){
             buildPagePanel();
             updatePageLabel();
