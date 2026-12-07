@@ -635,7 +635,12 @@ public final class FileManagerActivity extends Activity {
     private void deleteEntry(Entry entry) {
         // Recheck inside the serialized worker, not only when the menu opened.
         modify(() -> {
-            if (protectedMutation(entry.doc) || !entry.doc.exists()) return false;
+            // A confirmation applies to the exact entry the user reviewed.
+            // If a provider or another app renamed it while the dialog was open,
+            // do not delete the now-different document.
+            if (protectedMutation(entry.doc) || !entry.doc.exists()
+                    || !entry.name.equals(entry.doc.getName())
+                    || entry.directory != entry.doc.isDirectory()) return false;
             Uri uri = entry.doc.getUri();
             if ("file".equals(uri.getScheme())) {
                 String path = uri.getPath();
