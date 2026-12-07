@@ -48,7 +48,19 @@ final class LauncherIcons {
 
     static String current(Context context) {
         List<ComponentName> active = enabled(context);
-        return active.isEmpty() ? ORIGINAL : active.get(0).getClassName();
+        if (active.isEmpty()) return ORIGINAL;
+        // A launcher alias may remain manifest-enabled while another alias has
+        // been explicitly enabled (for example after an interrupted upgrade).
+        // Prefer an explicit component override over the manifest default so
+        // Settings shows the icon actually selected by the user.
+        PackageManager pm = context.getPackageManager();
+        for (ComponentName component : active) {
+            if (pm.getComponentEnabledSetting(component)
+                    == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                return component.getClassName();
+            }
+        }
+        return active.get(0).getClassName();
     }
 
     static void select(Context context, String alias) {
