@@ -674,6 +674,13 @@ public final class FileManagerActivity extends Activity {
         if (e != null && protectedMutation(e.doc)) {
             message("Protected files cannot be renamed"); return;
         }
+        // All documents may show descendants of the selected root. Renaming a
+        // descendant using the root as its parent can miss sibling collisions.
+        // Require a folder view so the collision check uses the real parent.
+        if (e != null && allDocuments) {
+            message("Open the containing folder before renaming this document");
+            return;
+        }
         EditText name = new EditText(this); name.setSingleLine(true);
         if (e != null) { name.setText(e.name); name.selectAll(); }
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(e==null?"New folder":"Rename")
