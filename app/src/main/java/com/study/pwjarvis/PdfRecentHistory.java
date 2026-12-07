@@ -152,6 +152,18 @@ public final class PdfRecentHistory {
         // unavailable. The read-only ids() view filters invalid entries; rename
         // must not erase unrelated saved history as a side effect.
         Set<String> ids = stored == null ? new HashSet<>() : new HashSet<>(stored);
+        // Recovery entries may outlive a repaired normal preference. Rename the
+        // set actually containing the source rather than silently ignoring it.
+        Object recoveryValue = snapshot.get("recent_recovery");
+        Set<?> recoveryIds = recoveryValue instanceof Set<?> ? (Set<?>) recoveryValue
+            : Collections.emptySet();
+        if (!ids.contains(oldId) && !recover && recoveryIds.contains(oldId)) {
+            key = "recent_recovery";
+            ids = new HashSet<>();
+            for (Object entry : recoveryIds) {
+                if (entry instanceof String) ids.add((String) entry);
+            }
+        }
         // A metadata-only rename can keep the same URI. Removing and re-adding
         // the same preference keys would otherwise erase its existing title.
         if (oldId.equals(newId)) {
@@ -168,7 +180,11 @@ public final class PdfRecentHistory {
         if (!ids.contains(oldId)) return;
         // A stale rename callback must not overwrite an independently tracked
         // destination PDF or its reading position and display name.
-        if (ids.contains(newId)) return;
+        // A destination recorded in either history set must not be replaced.
+        Object normalValue = snapshot.get("recent");
+        if (ids.contains(newId)
+            || (normalValue instanceof Set<?> && ((Set<?>) normalValue).contains(newId))
+            || recoveryIds.contains(newId)) return;
         ids.remove(oldId);
         ids.add(newId);
         // Read both timestamps and titles from one snapshot. If preferences
