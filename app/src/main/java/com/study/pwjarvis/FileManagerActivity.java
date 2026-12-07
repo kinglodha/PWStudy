@@ -674,10 +674,10 @@ public final class FileManagerActivity extends Activity {
         if (e != null && protectedMutation(e.doc)) {
             message("Protected files cannot be renamed"); return;
         }
-        // All documents may show descendants of the selected root. Renaming a
-        // descendant using the root as its parent can miss sibling collisions.
-        // Require a folder view so the collision check uses the real parent.
-        if (e != null && allDocuments) {
+        // Recursive SAF results do not expose a trustworthy parent DocumentFile.
+        // Keep those protected until a parent-aware provider query is available.
+        // Local files have a real parent path, so validate collisions there.
+        if (e != null && allDocuments && !"file".equals(e.doc.getUri().getScheme())) {
             message("Open the containing folder before renaming this document");
             return;
         }
@@ -706,12 +706,17 @@ public final class FileManagerActivity extends Activity {
                 // Do not silently replace an existing sibling on providers that
                 // permit duplicate names or interpret rename as replacement.
                 if (value.equals(e.name)) return true;
-                DocumentFile sibling = folder.findFile(value);
-                if (sibling != null) return false;
                 if ("content".equals(uri.getScheme())) {
+                    // The current folder is the actual parent outside recursive view.
+                    if (folder.findFile(value) != null) return false;
                     return DocumentsContract.renameDocument(getContentResolver(), uri, value) != null;
                 }
-                File target = new File(new File(uri.getPath()).getParent(), value);
+                if (!"file".equals(uri.getScheme()) || uri.getPath() == null) return false;
+                File source = new File(uri.getPath());
+                File parent = source.getParentFile();
+                if (parent == null || isProtected(parent) || !source.isFile()) return false;
+                // Never use the selected scan root for a descendant's collision check.
+                File target = new File(parent, value);
                 if (target.exists() || protectedMutation(DocumentFile.fromFile(target))) return false;
                 return e.doc.renameTo(value);
             });
