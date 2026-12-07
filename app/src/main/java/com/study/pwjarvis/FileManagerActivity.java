@@ -620,7 +620,45 @@ public final class FileManagerActivity extends Activity {
 
     private void deleteEntry(Entry entry) {
         // Recheck inside the serialized worker, not only when the menu opened.
-        modify(() -> !protectedMutation(entry.doc) && entry.doc.exists() && entry.doc.delete());
+        modify(() -> {
+            if (protectedMutation(entry.doc) || !entry.doc.exists()) return false;
+            Uri uri = entry.doc.getUri();
+            if ("file".equals(uri.getScheme())) {
+                String path = uri.getPath();
+                if (path == null) return false;
+                File target = new File(path);
+                // A recursive delete must not traverse a symbolic link into a
+                // protected or unrelated directory. Preflight the whole tree
+                // before deleting anything, so unsafe descendants fail closed.
+                if (!safeDeletionTree(target)) return false;
+            }
+            return entry.doc.delete();
+        });
+    }
+
+    /** Validate every descendant before AndroidX recursively deletes a local folder. */
+    private boolean safeDeletionTree(File root) {
+        ArrayDeque<File> pending = new ArrayDeque<>();
+        pending.add(root);
+        int visited = 0;
+        while (!pending.isEmpty()) {
+            if (++visited > MAX_VISITED) return false;
+            File item = pending.removeFirst();
+            if (isProtected(item) || protectedMutation(DocumentFile.fromFile(item))) return false;
+            try {
+                if (!item.getCanonicalPath().equals(item.getAbsolutePath())) return false;
+            } catch (IOException | SecurityException error) {
+                return false;
+            }
+            if (item.isDirectory()) {
+                File[] children = item.listFiles();
+                if (children == null) return false;
+                for (File child : children) pending.addLast(child);
+            } else if (!item.isFile()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Copy through a user-selected destination; never overwrite the source document. */
