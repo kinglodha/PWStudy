@@ -714,7 +714,7 @@ public final class FileManagerActivity extends Activity {
                 if (!"file".equals(uri.getScheme()) || uri.getPath() == null) return false;
                 File source = new File(uri.getPath());
                 File parent = source.getParentFile();
-                if (parent == null || isProtected(parent) || !source.isFile()) return false;
+                if (parent == null || isProtected(parent) || !source.exists()) return false;
                 // Never use the selected scan root for a descendant's collision check.
                 File target = new File(parent, value);
                 if (target.exists() || protectedMutation(DocumentFile.fromFile(target))) return false;
