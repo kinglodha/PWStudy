@@ -598,18 +598,32 @@ public final class FileManagerActivity extends Activity {
             EditText confirmation = new EditText(this);
             confirmation.setSingleLine(true);
             confirmation.setHint("Type folder name to confirm");
-            new AlertDialog.Builder(this)
+            // Keep the destructive action unavailable until the complete name
+            // matches. A mistyped confirmation must never dismiss the dialog.
+            AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Permanently delete folder?")
                 .setMessage("This deletes the folder and everything inside it. Type the exact folder name to continue: " + entry.name)
                 .setView(confirmation)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Delete", (dialog, which) -> {
-                    if (!entry.name.equals(confirmation.getText().toString())) {
-                        message("Folder name did not match. Nothing deleted.");
-                        return;
+                .setPositiveButton("Delete", null)
+                .create();
+            dialog.setOnShowListener(ignored -> {
+                android.widget.Button delete = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                delete.setEnabled(false);
+                confirmation.addTextChangedListener(new android.text.TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+                    @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        delete.setEnabled(entry.name.contentEquals(s));
                     }
+                    @Override public void afterTextChanged(android.text.Editable s) { }
+                });
+                delete.setOnClickListener(view -> {
+                    if (!entry.name.equals(confirmation.getText().toString())) return;
+                    dialog.dismiss();
                     deleteEntry(entry);
-                }).show();
+                });
+            });
+            dialog.show();
         } else {
             new AlertDialog.Builder(this).setTitle("Delete " + entry.name + "?")
                 .setMessage("This may permanently delete the file.")
