@@ -163,11 +163,24 @@ public final class PdfRecentHistory {
         Object raw = snapshot.get("recent");
         boolean recover = raw != null && !(raw instanceof Set<?>);
         String key = recover ? "recent_recovery" : "recent";
-        Set<String> stored = p.getStringSet(key, Collections.emptySet());
-        // Preserve historical identifiers even when their provider is currently
-        // unavailable. The read-only ids() view filters invalid entries; rename
-        // must not erase unrelated saved history as a side effect.
-        Set<String> ids = stored == null ? new HashSet<>() : new HashSet<>(stored);
+        // Read from the same snapshot used to choose the history key. A
+        // malformed recovery preference must not be replaced by an empty set,
+        // and a mixed-type set must not lose entries during a rename.
+        Object storedValue = snapshot.get(key);
+        if (storedValue != null && !(storedValue instanceof Set<?>)) {
+            Log.w("TweakRecentPdf", "Cannot rename malformed history set: " + key);
+            return;
+        }
+        Set<String> ids = new HashSet<>();
+        if (storedValue instanceof Set<?>) {
+            for (Object entry : (Set<?>) storedValue) {
+                if (!(entry instanceof String)) {
+                    Log.w("TweakRecentPdf", "Cannot rename history with non-string entries");
+                    return;
+                }
+                ids.add((String) entry);
+            }
+        }
         // Recovery entries may outlive a repaired normal preference. Rename the
         // set actually containing the source rather than silently ignoring it.
         Object recoveryValue = snapshot.get("recent_recovery");
@@ -177,7 +190,11 @@ public final class PdfRecentHistory {
             key = "recent_recovery";
             ids = new HashSet<>();
             for (Object entry : recoveryIds) {
-                if (entry instanceof String) ids.add((String) entry);
+                if (!(entry instanceof String)) {
+                    Log.w("TweakRecentPdf", "Cannot rename recovery history with non-string entries");
+                    return;
+                }
+                ids.add((String) entry);
             }
         }
         // A metadata-only rename can keep the same URI. Removing and re-adding
