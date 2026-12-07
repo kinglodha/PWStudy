@@ -54,13 +54,17 @@ final class LauncherIcons {
         // Prefer an explicit component override over the manifest default so
         // Settings shows the icon actually selected by the user.
         PackageManager pm = context.getPackageManager();
+        String explicitOriginal = null;
         for (ComponentName component : active) {
             if (pm.getComponentEnabledSetting(component)
-                    == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
-                return component.getClassName();
-            }
+                    != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) continue;
+            // If an interrupted switch left multiple aliases explicitly enabled,
+            // prefer a selected alternate over the original manifest alias.
+            // The next successful select() will disable the remaining aliases.
+            if (!ORIGINAL.equals(component.getClassName())) return component.getClassName();
+            explicitOriginal = component.getClassName();
         }
-        return active.get(0).getClassName();
+        return explicitOriginal != null ? explicitOriginal : active.get(0).getClassName();
     }
 
     static void select(Context context, String alias) {
