@@ -579,9 +579,7 @@ public final class FileManagerActivity extends Activity {
                 .setMessage(e.directory?"Folder":(e.mime==null?"File":e.mime)+"\nSize: "+
                     android.text.format.Formatter.formatFileSize(this,e.size))
                 .setPositiveButton("OK",null).show();
-            else if (n == 2) new AlertDialog.Builder(this).setTitle("Delete "+e.name+"?")
-                .setMessage(e.directory?"This may permanently delete the folder and its contents.":"This may permanently delete the file.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Delete",(a,b)->modify(()->e.doc.delete())).show();
+            else if (n == 2) confirmDelete(e);
             else if (n == 4) { chooseCopyDestination(e); }
             else {
                 try {
@@ -594,6 +592,37 @@ public final class FileManagerActivity extends Activity {
             }
         }).setNegativeButton("Cancel",null).show();
     }
+    /** Destructive folder removal requires a second, name-matching confirmation. */
+    private void confirmDelete(Entry entry) {
+        if (entry.directory) {
+            EditText confirmation = new EditText(this);
+            confirmation.setSingleLine(true);
+            confirmation.setHint("Type folder name to confirm");
+            new AlertDialog.Builder(this)
+                .setTitle("Permanently delete folder?")
+                .setMessage("This deletes the folder and everything inside it. Type the exact folder name to continue: " + entry.name)
+                .setView(confirmation)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    if (!entry.name.equals(confirmation.getText().toString())) {
+                        message("Folder name did not match. Nothing deleted.");
+                        return;
+                    }
+                    deleteEntry(entry);
+                }).show();
+        } else {
+            new AlertDialog.Builder(this).setTitle("Delete " + entry.name + "?")
+                .setMessage("This may permanently delete the file.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (dialog, which) -> deleteEntry(entry)).show();
+        }
+    }
+
+    private void deleteEntry(Entry entry) {
+        // Recheck inside the serialized worker, not only when the menu opened.
+        modify(() -> !protectedMutation(entry.doc) && entry.doc.exists() && entry.doc.delete());
+    }
+
     /** Copy through a user-selected destination; never overwrite the source document. */
     private void chooseCopyDestination(Entry e) {
         if (busy || copying || ACTIVE_COPY.get() || ACTIVE_MUTATION.get() || e.directory) return;
