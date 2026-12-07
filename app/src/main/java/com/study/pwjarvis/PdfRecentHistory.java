@@ -161,7 +161,15 @@ public final class PdfRecentHistory {
         // preferences read failure, which must never become a destructive write.
         Map<String, ?> snapshot = p.getAll();
         Object raw = snapshot.get("recent");
+        Object recoveryValue = snapshot.get("recent_recovery");
+        // Select the set containing the source before validating its contents.
+        // A damaged normal set must not block renaming an independently saved
+        // recovery entry, and neither set may be silently rewritten.
         boolean recover = raw != null && !(raw instanceof Set<?>);
+        if (!recover && raw instanceof Set<?> && !((Set<?>) raw).contains(oldId)
+                && recoveryValue instanceof Set<?> && ((Set<?>) recoveryValue).contains(oldId)) {
+            recover = true;
+        }
         String key = recover ? "recent_recovery" : "recent";
         // Read from the same snapshot used to choose the history key. A
         // malformed recovery preference must not be replaced by an empty set,
@@ -183,20 +191,8 @@ public final class PdfRecentHistory {
         }
         // Recovery entries may outlive a repaired normal preference. Rename the
         // set actually containing the source rather than silently ignoring it.
-        Object recoveryValue = snapshot.get("recent_recovery");
         Set<?> recoveryIds = recoveryValue instanceof Set<?> ? (Set<?>) recoveryValue
             : Collections.emptySet();
-        if (!ids.contains(oldId) && !recover && recoveryIds.contains(oldId)) {
-            key = "recent_recovery";
-            ids = new HashSet<>();
-            for (Object entry : recoveryIds) {
-                if (!(entry instanceof String)) {
-                    Log.w("TweakRecentPdf", "Cannot rename recovery history with non-string entries");
-                    return;
-                }
-                ids.add((String) entry);
-            }
-        }
         // A metadata-only rename can keep the same URI. Removing and re-adding
         // the same preference keys would otherwise erase its existing title.
         if (oldId.equals(newId)) {
