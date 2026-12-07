@@ -26,13 +26,19 @@ final class NamedPalette {
         // A missing label makes a shade impossible to identify in Settings.
         // Validate names before exposing the picker, rather than rendering blank rows.
         java.util.HashSet<String> seenNames = new java.util.HashSet<>();
+        java.util.HashSet<Integer> seenColours = new java.util.HashSet<>();
         for (int i = 0; i < expected; i++) {
             String name = names[i];
             if (name == null || name.trim().isEmpty()) {
                 throw new IllegalStateException("Missing palette name at " + i);
             }
-            if (!seenNames.add(name.trim())) {
+            // Match the generator's case-insensitive uniqueness contract.
+            if (!seenNames.add(name.trim().toLowerCase(java.util.Locale.ROOT))) {
                 throw new IllegalStateException("Duplicate palette name at " + i + ": " + name);
+            }
+            // Duplicate RGB entries make indexOf() select the wrong named shade.
+            if (!seenColours.add(colours[i])) {
+                throw new IllegalStateException("Duplicate palette colour at " + i);
             }
         }
         icons = new int[expected];
