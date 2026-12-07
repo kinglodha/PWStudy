@@ -109,7 +109,8 @@ public final class PhotoShortcutDialog extends DialogFragment {
     @Override public Dialog onCreateDialog(Bundle state) {
         Activity activity = getActivity();
         boolean pinned = isPinned(activity);
-        Uri uri = getArguments().getParcelable(IMAGE);
+        Bundle arguments = getArguments();
+        Uri uri = arguments == null ? null : arguments.getParcelable(IMAGE);
         ImageView preview = new ImageView(activity);
         preview.setContentDescription("Cropped shortcut photo");
         FrameLayout frame = new FrameLayout(activity);
@@ -125,6 +126,14 @@ public final class PhotoShortcutDialog extends DialogFragment {
         AlertDialog dialog = builder.create();
         dialog.setOnShowListener(ignored -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            if (uri == null) {
+                dialog.setMessage("No photo was selected. Choose an image and try again.");
+                return;
+            }
+            if (manager == null || (!pinned && !manager.isRequestPinShortcutSupported())) {
+                dialog.setMessage("Your home app does not support adding photo shortcuts.");
+                return;
+            }
             new Thread(() -> {
                 Bitmap icon;
                 try {
@@ -170,7 +179,8 @@ public final class PhotoShortcutDialog extends DialogFragment {
                     return;
                 }
                 message(activity, "Home-screen shortcut photo updated.");
-            } else if (!manager.requestPinShortcut(shortcut, null)) {
+            } else if (!manager.isRequestPinShortcutSupported()
+                    || !manager.requestPinShortcut(shortcut, null)) {
                 message(activity, "Your home app could not open the pin request.");
                 return;
             }
