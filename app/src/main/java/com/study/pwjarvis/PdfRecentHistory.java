@@ -133,7 +133,7 @@ public final class PdfRecentHistory {
             // writing the same URI to both sets would create stale duplicates
             // and complicate subsequent rename and deletion callbacks.
             Object recoveryValue = snapshot.get("recent_recovery");
-            if (!recover && raw instanceof Set<?> && !((Set<?>) raw).contains(id)
+            if (!recover && (raw == null || (raw instanceof Set<?> && !((Set<?>) raw).contains(id)))
                     && recoveryValue instanceof Set<?> && ((Set<?>) recoveryValue).contains(id)) {
                 recover = true;
             }
