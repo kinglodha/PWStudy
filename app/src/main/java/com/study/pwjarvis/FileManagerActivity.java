@@ -731,9 +731,18 @@ public final class FileManagerActivity extends Activity {
                     android.util.Log.d("TweakFiles", "Source size unavailable");
                 }
                 final long totalBytes = expectedBytes;
+                int consecutiveEmptyReads = 0;
                 while ((count = input.read(buffer)) != -1) {
                     if (Thread.currentThread().isInterrupted()) throw new IOException("Copy interrupted");
-                    if (count == 0) continue;
+                    // A broken document provider may repeatedly return zero without
+                    // making progress. Fail instead of holding the copy lock forever.
+                    if (count == 0) {
+                        if (++consecutiveEmptyReads >= 32) {
+                            throw new IOException("Source provider stalled during copy");
+                        }
+                        continue;
+                    }
+                    consecutiveEmptyReads = 0;
                     output.write(buffer, 0, count);
                     copiedBytes += count;
                     // Update at most once per MiB. Avoid flooding the main thread
@@ -759,7 +768,7 @@ public final class FileManagerActivity extends Activity {
                 // A provider can close a truncated source stream without throwing.
                 // Do not report success or retain an incomplete destination when
                 // the provider advertised a reliable, positive byte count.
-                if (totalBytes > 0 && copiedBytes != totalBytes) {
+                if (totalBytes >= 0 && copiedBytes != totalBytes) {
                     throw new IOException("Source size changed or copy was incomplete: "
                             + copiedBytes + " of " + totalBytes + " bytes");
                 }
