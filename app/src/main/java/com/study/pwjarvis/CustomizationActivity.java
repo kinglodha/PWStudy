@@ -50,7 +50,7 @@ public class CustomizationActivity extends Activity {
         render();
         if (palette == null) {
             new AlertDialog.Builder(this).setTitle("Named shades unavailable")
-                    .setMessage("The 120-shade palette could not be loaded. Classic colours and wallpaper settings remain available.")
+                    .setMessage("The named palette could not be loaded. The full-spectrum colour wheel, classic colours and wallpaper settings remain available.")
                     .setPositiveButton("OK", null).show();
         }
         if (state != null) scroll.post(() -> scroll.scrollTo(0, state.getInt("scroll")));
@@ -103,13 +103,12 @@ public class CustomizationActivity extends Activity {
         row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(label("›", 24, MUTED, false)); row.setFocusable(true);
         row.setContentDescription(title + ", " + detail);
-        row.setOnClickListener(v -> {
-            if (palette == null) {
-                showFallbackColours(request);
-                return;
-            }
-            startActivityForResult(ColourWheelActivity.picker(this, title, colour, false), request);
-        });
+        row.setOnClickListener(v -> FullSpectrumPicker.show(this, title, colour, chosen -> {
+            if (request == ACCENT) AppAppearance.setAccentColor(this, chosen);
+            else if (request == TEXT) AppAppearance.setTextColor(this, chosen);
+            else if (request == FILL) AppAppearance.setHomeBackground(this, chosen);
+            render();
+        }));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(6); root.addView(row, p);
     }
 
@@ -232,12 +231,6 @@ public class CustomizationActivity extends Activity {
             } catch (Exception failure) {
                 showWallpaperFailure(failure);
             }
-        } else if (data.hasExtra(ColourWheelActivity.COLOUR)) {
-            int colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
-            if (palette == null || palette.indexOf(colour) < 0) return;
-            if (request == ACCENT) AppAppearance.setAccentColor(this, colour);
-            if (request == TEXT) AppAppearance.setTextColor(this, colour);
-            if (request == FILL) AppAppearance.setHomeBackground(this, colour);
         }
         render();
     }

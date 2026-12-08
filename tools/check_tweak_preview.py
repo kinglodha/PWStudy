@@ -94,8 +94,11 @@ def check_entrypoints():
             "Home customization settings link missing")
     require("PdfToolbarEditorActivity.class" in settings,
             "PDF toolbar settings link missing")
-    for symbol in ("LauncherIcons.select(this, alias)", "Home-screen photo shortcut", "pickShortcutPhoto", "PhotoShortcutDialog.forImage", "showDashboardSafely", "Deep search"):
+    for symbol in ("LauncherIcons.select(this, alias)", "chooseAppIcon", "showDashboardSafely", "Deep search"):
         require(symbol in settings, "Settings/icon regression: " + symbol)
+    for symbol in ("Home-screen photo shortcut", "pickShortcutPhoto", "PhotoShortcutDialog", "ColourWheelActivity.picker"):
+        require(symbol not in settings, "Unexpected shortcut or icon wheel: " + symbol)
+    require("FullSpectrumPicker.show" in source("CustomizationActivity"), "Missing interface colour wheel")
     manager = source("PdfManagerActivity")
     for symbol in ("useAutomaticStorage", "automaticFolders", "hasStorageAccess", "addFolderChip", "folderFilter"):
         require(symbol in manager, "Automatic PDF folders regression: " + symbol)

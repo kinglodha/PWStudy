@@ -39,9 +39,8 @@ public class SettingsActivity extends Activity {
     private TextView iconSummary;
     private android.widget.ImageView iconPreview;
     private final ArrayList<TextView> headings = new ArrayList<>();
-    private static final int NAMED_ICON = 404, NAMED_ACCENT = 405;
     private final ArrayList<View> searchRows = new ArrayList<>();
-    private static final int EXPORT_READER = 401, IMPORT_READER = 402, IMPORT_ICON = 403;
+    private static final int EXPORT_READER = 401, IMPORT_READER = 402;
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + .5f); }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -148,15 +147,16 @@ public class SettingsActivity extends Activity {
         if ("icon".equals(section)) {
             addHeading(root, "LAUNCHER ICON");
             iconPreview = new android.widget.ImageView(this);
-            iconSummary = addIconChoice(root, "Change app icon", "app drawer original infinity named colour wheel",
+            iconSummary = addIconChoice(root, "Change app icon", "app drawer original infinity named icon",
                     iconPreview, this::chooseAppIcon);
+            addText(root, "Gallery photos cannot replace the Android app drawer icon. TWEAK changes the real icon using built-in launcher choices only; no shortcuts are created.", 13, MUTED);
         }
         if ("appearance".equals(section)) {
         addHeading(root, "THEMES & INTERFACE");
-        addAction(root, "Appearance & colours", "Named colour wheel, text, accent and Home background",
+        addAction(root, "Appearance & colours", "Full-spectrum colour wheel, text, accent and Home background",
                 () -> startActivity(new Intent(this, CustomizationActivity.class)));
         addAction(root, "120 named shades", "Choose and apply an accent colour directly",
-                () -> startActivityForResult(ColourWheelActivity.picker(this, "Accent colour", selectedAccent(), false), NAMED_ACCENT));
+                this::chooseNamedAccent);
         }
         if ("telegram".equals(section)) {
         addHeading(root, "TELEGRAM");
@@ -281,8 +281,8 @@ public class SettingsActivity extends Activity {
             LinearLayout fallback=new LinearLayout(this);fallback.setOrientation(1);fallback.setPadding(dp(16),dp(24),dp(16),dp(16));
             fallback.setBackgroundColor(background);
             TextView title=title("TWEAK settings — safe mode",22,Color.WHITE);fallback.addView(title);
-            String[] names={"App icon","Home-screen photo shortcut","Themes & interface","Home","PDF viewer","Telegram","Documents & storage","Backup & restore","Back"};
-            Runnable[] actions={()->openSection("icon"),this::pickShortcutPhoto,()->openSection("appearance"),()->openSection("home"),()->openSection("pdf"),()->openSection("telegram"),()->openSection("storage"),()->openSection("backup"),this::finish};
+            String[] names={"App icon","Themes & interface","Home","PDF viewer","Telegram","Documents & storage","Backup & restore","Back"};
+            Runnable[] actions={()->openSection("icon"),()->openSection("appearance"),()->openSection("home"),()->openSection("pdf"),()->openSection("telegram"),()->openSection("storage"),()->openSection("backup"),this::finish};
             for(int i=0;i<names.length;i++){final Runnable action=actions[i];Button b=new Button(this);b.setAllCaps(false);b.setText(names[i]);b.setOnClickListener(v->{try{action.run();}catch(RuntimeException error){notifyUser("This option could not open");}});fallback.addView(b);}
             ScrollView scroll=new ScrollView(this);scroll.addView(fallback);
             // Keep status/navigation bars accessible even when dashboard recovery is shown.
@@ -359,8 +359,7 @@ public class SettingsActivity extends Activity {
         final ArrayList<View> items = new ArrayList<>();
         final ArrayList<View> groups = new ArrayList<>();
         dashboardHeading(cards, groups, "Personalization");
-        dashboardCard(cards,items,"◈","App icon","Choose the main launcher icon for TWEAK","custom app icon launcher infinity colour",()->openSection("icon"));
-        dashboardCard(cards,items,"▧","Home-screen photo shortcut","Add a separate shortcut with a gallery photo","gallery photo files device shortcut",this::pickShortcutPhoto);
+        dashboardCard(cards,items,"◈","App icon","Choose the main launcher icon for TWEAK","custom app icon launcher infinity gallery photo",()->openSection("icon"));
         dashboardCard(cards,items,"▧","Themes & interface","Colours, text, background and app appearance","120 named shades accent colour wheel",()->openSection("appearance"));
         dashboardHeading(cards, groups, "Study tools");
         dashboardCard(cards,items,"⌂","Home","Customize your dashboard and study presets","recent pdf cards grid exam mode",()->openSection("home"));
@@ -600,76 +599,43 @@ public class SettingsActivity extends Activity {
     private void chooseAppIcon() {
         String current = LauncherIcons.current(this);
         int shade = palette == null ? -1 : LauncherIcons.shadeIndex(current, palette);
-        String named = shade >= 0 ? "Named colour · " + palette.names[shade] : "Named colour wheel";
-        String[] choices = {"Original Tweak", "Minimal infinity", named};
-        int checked = shade >= 0 ? 2 : LauncherIcons.MINIMAL.equals(current) ? 1 : 0;
-        new AlertDialog.Builder(this).setTitle("Change app icon").setSingleChoiceItems(choices, checked, (dialog, which) -> {
-            dialog.dismiss();
-            if (which == 2 && palette == null) { notifyUser("Colour palette unavailable. Other icons are still available."); return; }
-            if (which == 2) {
-                int initial = shade >= 0 ? palette.colours[shade] : Color.TRANSPARENT;
-                startActivityForResult(ColourWheelActivity.picker(this, "App icon colour", initial, true), NAMED_ICON);
-            } else changeLauncher(which == 0 ? LauncherIcons.ORIGINAL : LauncherIcons.MINIMAL);
-        }).setNegativeButton("Cancel", null).show();
+        int count = palette == null ? 0 : palette.names.length;
+        String[] choices = new String[2 + count];
+        choices[0] = "Original Tweak";
+        choices[1] = "Minimal infinity";
+        if (count > 0) System.arraycopy(palette.names, 0, choices, 2, count);
+        int checked = shade >= 0 ? shade + 2 : LauncherIcons.MINIMAL.equals(current) ? 1 : 0;
+        new AlertDialog.Builder(this).setTitle("Choose main app icon")
+                .setSingleChoiceItems(choices, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which == 0) changeLauncher(LauncherIcons.ORIGINAL);
+                    else if (which == 1) changeLauncher(LauncherIcons.MINIMAL);
+                    else changeLauncher(LauncherIcons.named(palette.colours[which - 2]));
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void changeLauncher(String alias) {
         try {
             LauncherIcons.select(this, alias);
             refreshIcon();
-            notifyUser("App drawer icon changed.");
+            notifyUser("App drawer icon selected. Your launcher may take time to refresh.");
         } catch (RuntimeException e) {
             android.util.Log.e("TweakSettings", "Changing launcher icon " + alias, e);
             notifyUser("Could not change the app drawer icon. Try again.");
-            return;
-        }
-        try {
-            PhotoShortcutDialog.followLauncher(this, alias);
-        } catch (RuntimeException e) {
-            android.util.Log.w("TweakSettings", "Could not relink the existing photo shortcut", e);
         }
     }
 
-    private void pickShortcutPhoto() {
-        if (android.os.Build.VERSION.SDK_INT < 26) {
-            notifyUser("Photo shortcuts require Android 8 or later.");
+    private void chooseNamedAccent() {
+        if (palette == null) {
+            notifyUser("Named shades unavailable. Use the full-spectrum wheel instead.");
             return;
         }
-        if (!PhotoShortcutDialog.canUseShortcut(this)) {
-            notifyUser("Your home app does not support pinning a photo shortcut.");
-            return;
-        }
-        new AlertDialog.Builder(this).setTitle("Choose a shortcut photo")
-                .setItems(new String[]{"Gallery", "Browse files"}, (d, which) -> openIconPicker(which == 0))
-                .setNegativeButton("Cancel", null).show();
-    }
-
-    private void openIconPicker(boolean gallery) {
-        // Some Android 13–15 builds do not expose a system photo picker.
-        // Try the gallery contract, then the standard image picker, then SAF.
-        String[] actions = gallery
-                ? (android.os.Build.VERSION.SDK_INT >= 33
-                    ? new String[]{android.provider.MediaStore.ACTION_PICK_IMAGES,
-                        Intent.ACTION_GET_CONTENT, Intent.ACTION_OPEN_DOCUMENT}
-                    : new String[]{Intent.ACTION_GET_CONTENT, Intent.ACTION_OPEN_DOCUMENT})
-                : new String[]{Intent.ACTION_OPEN_DOCUMENT};
-        for (String action : actions) {
-            Intent pick = new Intent(action).setType("image/*")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if (Intent.ACTION_OPEN_DOCUMENT.equals(action)) {
-                pick.addCategory(Intent.CATEGORY_OPENABLE);
-            }
-            try {
-                startActivityForResult(pick, IMPORT_ICON);
-                return;
-            } catch (RuntimeException e) {
-                // Some OEM picker implementations throw other runtime failures during launch.
-                // Keep trying SAF instead of crashing the Settings screen.
-                // Continue to a document picker rather than crashing Settings.
-                android.util.Log.w("TweakSettings", "Image picker unavailable: " + action, e);
-            }
-        }
-        notifyUser("No image picker is available.");
+        new AlertDialog.Builder(this).setTitle("120 named shades")
+                .setSingleChoiceItems(palette.names, palette.indexOf(selectedAccent()), (dialog, index) -> {
+                    dialog.dismiss();
+                    AppAppearance.setAccentColor(this, palette.colours[index]);
+                    recreate();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void showPresets() {
@@ -702,71 +668,6 @@ public class SettingsActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null) return;
-        if (request == NAMED_ACCENT || request == NAMED_ICON) {
-            // Activity results can be restored or supplied by external components.
-            // Reject missing, incorrectly typed or unknown shades without changing
-            // an existing launcher icon or accent preference.
-            final int colour;
-            try {
-                if (!data.hasExtra(ColourWheelActivity.COLOUR)) {
-                    notifyUser("No colour was selected.");
-                    return;
-                }
-                colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
-            } catch (RuntimeException error) {
-                android.util.Log.w("TweakSettings", "Invalid colour picker result", error);
-                notifyUser("Could not read the selected colour.");
-                return;
-            }
-            if (palette == null || palette.indexOf(colour) < 0) {
-                notifyUser("Selected colour is not in the 120-shade palette.");
-                return;
-            }
-            if (request == NAMED_ICON) {
-                changeLauncher(LauncherIcons.named(colour));
-            } else {
-                try {
-                    AppAppearance.setAccentColor(this, colour);
-                    notifyUser("Accent colour saved");
-                    recreate();
-                } catch (RuntimeException error) {
-                    android.util.Log.e("TweakSettings", "Unable to save selected accent", error);
-                    notifyUser("Could not save the accent colour.");
-                }
-            }
-            return;
-        }
-        if (request == IMPORT_ICON) {
-            android.net.Uri image;
-            try {
-                image = data.getData();
-                // Some OEM pickers return a ClipData item instead of data.getData().
-                // Malformed result parcelables must not crash Settings before the
-                // photo shortcut's existing error handling gets a chance to run.
-                android.content.ClipData clips = image == null ? data.getClipData() : null;
-                if (clips != null && clips.getItemCount() == 1 && clips.getItemAt(0) != null) {
-                    image = clips.getItemAt(0).getUri();
-                }
-            } catch (RuntimeException e) {
-                android.util.Log.w("TweakSettings", "Image picker returned invalid data", e);
-                notifyUser("The image picker returned an unreadable photo. Try Browse files.");
-                return;
-            }
-            if (image == null) {
-                notifyUser("The picker did not return a photo.");
-            } else {
-                try {
-                    PhotoShortcutDialog.forImage(image).show(getFragmentManager(), "photo-shortcut");
-                } catch (SecurityException e) {
-                    android.util.Log.w("TweakSettings", "Selected image access denied", e);
-                    notifyUser("Cannot read that photo. Choose another image or use Browse files.");
-                } catch (RuntimeException e) {
-                    android.util.Log.e("TweakSettings", "Photo shortcut could not open", e);
-                    notifyUser("Could not prepare the photo shortcut.");
-                }
-            }
-            return;
-        }
         if (data.getData() == null) return;
         if (request == EXPORT_READER) {
             try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
