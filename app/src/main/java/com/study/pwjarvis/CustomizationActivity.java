@@ -166,8 +166,20 @@ public class CustomizationActivity extends Activity {
     private void pickImage() {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try { startActivityForResult(pick, PICK_BACKGROUND); }
-        catch (ActivityNotFoundException e) { Toast.makeText(this, "Image picker unavailable", Toast.LENGTH_SHORT).show(); }
+        try {
+            startActivityForResult(pick, PICK_BACKGROUND);
+        } catch (ActivityNotFoundException unavailable) {
+            // Some Android devices provide a gallery but no document picker.
+            // GET_CONTENT grants temporary access; the result is copied privately.
+            Intent gallery = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*");
+            gallery.addCategory(Intent.CATEGORY_OPENABLE);
+            gallery.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {
+                startActivityForResult(gallery, PICK_BACKGROUND);
+            } catch (ActivityNotFoundException missingGallery) {
+                Toast.makeText(this, "Image picker unavailable", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -183,8 +195,9 @@ public class CustomizationActivity extends Activity {
                 } else {
                     savePrivateWallpaperCopy(uri);
                 }
-            } catch (SecurityException denied) {
-                // A non-persistable provider can still supply a readable stream.
+            } catch (SecurityException | IllegalArgumentException denied) {
+                // Providers may reject persistable grants with either exception.
+                // Keep the temporary read grant and save a private copy instead.
                 try { savePrivateWallpaperCopy(uri); }
                 catch (Exception failure) { showWallpaperFailure(failure); }
             } catch (Exception failure) {
