@@ -736,6 +736,7 @@ public final class FileManagerActivity extends Activity {
         try {
             io.execute(() -> {
             boolean success = false;
+            boolean transferComplete = false;
             try (java.io.InputStream input = getContentResolver().openInputStream(source);
                  java.io.OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
                 if (input == null || output == null) throw new IOException("Document stream unavailable");
@@ -811,10 +812,12 @@ public final class FileManagerActivity extends Activity {
                 if (Thread.currentThread().isInterrupted() || CANCEL_COPY.get()) {
                     throw new IOException("Copy cancelled during final flush");
                 }
-                success = true;
+                transferComplete = true;
             } catch (IOException | RuntimeException error) {
                 android.util.Log.w("TweakFiles", "Copy failed", error);
+                transferComplete = false;
             }
+            success = transferComplete;
             if (!success) {
                 // Only the newly created destination is discarded on failure.
                 try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
