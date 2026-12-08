@@ -176,10 +176,10 @@ public final class PdfRecentHistory {
         Object raw = snapshot.get("recent");
         Object recoveryValue = snapshot.get("recent_recovery");
         // Select the set containing the source before validating its contents.
-        // A damaged normal set must not block renaming an independently saved
-        // recovery entry, and neither set may be silently rewritten.
+        // A damaged or absent normal set must not block renaming an independently
+        // saved recovery entry, and neither set may be silently rewritten.
         boolean recover = raw != null && !(raw instanceof Set<?>);
-        if (!recover && raw instanceof Set<?> && !((Set<?>) raw).contains(oldId)
+        if (!recover && (raw == null || (raw instanceof Set<?> && !((Set<?>) raw).contains(oldId)))
                 && recoveryValue instanceof Set<?> && ((Set<?>) recoveryValue).contains(oldId)) {
             recover = true;
         }
