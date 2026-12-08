@@ -227,6 +227,21 @@ public final class PdfRecentHistory {
         if (ids.contains(newId)
             || (normalValue instanceof Set<?> && ((Set<?>) normalValue).contains(newId))
             || recoveryIds.contains(newId)) return;
+        // The same URI can exist in both history sets after legacy recovery.
+        // Move it out of both sets atomically so a stale duplicate does not
+        // reappear with missing metadata after the rename.
+        Set<String> recoveredAfterRename = null;
+        if (!recover && recoveryIds.contains(oldId)) {
+            recoveredAfterRename = new HashSet<>();
+            for (Object entry : recoveryIds) {
+                if (!(entry instanceof String)) {
+                    Log.w("TweakRecentPdf", "Cannot rename mixed-type recovery history");
+                    return;
+                }
+                recoveredAfterRename.add((String) entry);
+            }
+            recoveredAfterRename.remove(oldId);
+        }
         ids.remove(oldId);
         ids.add(newId);
         // Use the same snapshot that selected the source and checked destination
@@ -250,6 +265,9 @@ public final class PdfRecentHistory {
             .putLong("recent:" + newId, last);
         if (displayName != null && !displayName.trim().isEmpty()) {
             edit.putString("recent_name:" + newId, displayName);
+        }
+        if (recoveredAfterRename != null) {
+            edit.putStringSet("recent_recovery", recoveredAfterRename);
         }
         edit.apply();
         } catch (RuntimeException error) {
