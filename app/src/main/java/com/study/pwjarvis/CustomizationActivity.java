@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -235,6 +236,18 @@ public class CustomizationActivity extends Activity {
                 output.getFD().sync();
             }
             if (copied == 0) throw new java.io.IOException("Image is empty");
+            // Content providers can mislabel arbitrary files as images. Verify the
+            // encoded image without allocating a full-size bitmap in memory.
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(temporary.getAbsolutePath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw new java.io.IOException("Selected file is not a supported image");
+            }
+            // Limit decompression work when this image is displayed later.
+            if ((long) bounds.outWidth * bounds.outHeight > 40_000_000L) {
+                throw new java.io.IOException("Image dimensions exceed 40 megapixels");
+            }
             if (!temporary.renameTo(destination)) {
                 throw new java.io.IOException("Unable to save selected image");
             }
