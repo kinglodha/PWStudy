@@ -188,6 +188,7 @@ public class CustomizationActivity extends Activity {
         if (request == PICK_BACKGROUND && data.getData() != null) {
             Uri uri = data.getData();
             try {
+                validateSelectedWallpaper(uri);
                 // ACTION_OPEN_DOCUMENT normally grants persistence, but some gallery
                 // providers return only a temporary read grant on Android 15.
                 if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
@@ -213,6 +214,26 @@ public class CustomizationActivity extends Activity {
         }
         render();
     }
+    /**
+     * Validate both persistable documents and temporary gallery images before
+     * changing the saved preference. Bounds-only decoding avoids full bitmap
+     * allocation and rejects mislabeled or unreasonably large images.
+     */
+    private void validateSelectedWallpaper(Uri source) throws java.io.IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (java.io.InputStream input = getContentResolver().openInputStream(source)) {
+            if (input == null) throw new java.io.IOException("Image provider returned no stream");
+            BitmapFactory.decodeStream(input, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new java.io.IOException("Selected file is not a supported image");
+        }
+        if ((long) bounds.outWidth * bounds.outHeight > 40_000_000L) {
+            throw new java.io.IOException("Image dimensions exceed 40 megapixels");
+        }
+    }
+
     /**
      * Preserve a gallery image without broad storage permissions or a persistent
      * document grant. Only publish the new preference after a complete copy.
