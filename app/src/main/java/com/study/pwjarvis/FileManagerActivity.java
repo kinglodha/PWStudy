@@ -802,7 +802,15 @@ public final class FileManagerActivity extends Activity {
                     throw new IOException("Source size changed or copy was incomplete: "
                             + copiedBytes + " of " + totalBytes + " bytes");
                 }
+                // A cancellation can arrive while the final write or flush blocks.
+                // Do not report success or retain a partial destination in that case.
+                if (Thread.currentThread().isInterrupted() || CANCEL_COPY.get()) {
+                    throw new IOException("Copy cancelled before final flush");
+                }
                 output.flush();
+                if (Thread.currentThread().isInterrupted() || CANCEL_COPY.get()) {
+                    throw new IOException("Copy cancelled during final flush");
+                }
                 success = true;
             } catch (IOException | RuntimeException error) {
                 android.util.Log.w("TweakFiles", "Copy failed", error);
