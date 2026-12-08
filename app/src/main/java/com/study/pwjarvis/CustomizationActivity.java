@@ -185,8 +185,18 @@ public class CustomizationActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null) return;
-        if (request == PICK_BACKGROUND && data.getData() != null) {
+        if (request == PICK_BACKGROUND) {
+            // Some photo pickers return the selection only through ClipData.
+            // Never interpret an unrelated activity result as a wallpaper.
             Uri uri = data.getData();
+            if (uri == null && data.getClipData() != null
+                    && data.getClipData().getItemCount() > 0) {
+                uri = data.getClipData().getItemAt(0).getUri();
+            }
+            if (uri == null) {
+                Toast.makeText(this, "No image was selected", Toast.LENGTH_SHORT).show();
+                return;
+            }
             try {
                 validateSelectedWallpaper(uri);
                 // ACTION_OPEN_DOCUMENT normally grants persistence, but some gallery
