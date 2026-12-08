@@ -175,9 +175,21 @@ public class CustomizationActivity extends Activity {
         if (request == PICK_BACKGROUND && data.getData() != null) {
             Uri uri = data.getData();
             try {
-                getContentResolver().takePersistableUriPermission(uri, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                AppAppearance.setBackgroundUri(this, uri.toString());
-            } catch (SecurityException e) { Toast.makeText(this, "Image permission could not be saved", Toast.LENGTH_LONG).show(); }
+                // ACTION_OPEN_DOCUMENT normally grants persistence, but some gallery
+                // providers return only a temporary read grant on Android 15.
+                if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    AppAppearance.setBackgroundUri(this, uri.toString());
+                } else {
+                    savePrivateWallpaperCopy(uri);
+                }
+            } catch (SecurityException denied) {
+                // A non-persistable provider can still supply a readable stream.
+                try { savePrivateWallpaperCopy(uri); }
+                catch (Exception failure) { showWallpaperFailure(failure); }
+            } catch (Exception failure) {
+                showWallpaperFailure(failure);
+            }
         } else if (data.hasExtra(ColourWheelActivity.COLOUR)) {
             int colour = data.getIntExtra(ColourWheelActivity.COLOUR, Color.TRANSPARENT);
             if (palette == null || palette.indexOf(colour) < 0) return;
@@ -187,6 +199,45 @@ public class CustomizationActivity extends Activity {
         }
         render();
     }
+    /**
+     * Preserve a gallery image without broad storage permissions or a persistent
+     * document grant. Only publish the new preference after a complete copy.
+     */
+    private void savePrivateWallpaperCopy(Uri source) throws java.io.IOException {
+        java.io.File destination = new java.io.File(getFilesDir(), "tweak_wallpaper.jpg");
+        java.io.File temporary = new java.io.File(getFilesDir(), "tweak_wallpaper.pending");
+        final long limit = 20L * 1024 * 1024;
+        long copied = 0;
+        try {
+            try (java.io.InputStream input = getContentResolver().openInputStream(source);
+                 java.io.FileOutputStream output = new java.io.FileOutputStream(temporary)) {
+                if (input == null) throw new java.io.IOException("Image provider returned no stream");
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    copied += count;
+                    if (copied > limit) throw new java.io.IOException("Image exceeds 20 MiB");
+                    output.write(buffer, 0, count);
+                }
+                output.getFD().sync();
+            }
+            if (copied == 0) throw new java.io.IOException("Image is empty");
+            if (!temporary.renameTo(destination)) {
+                throw new java.io.IOException("Unable to save selected image");
+            }
+            AppAppearance.setBackgroundUri(this, Uri.fromFile(destination).toString());
+        } finally {
+            if (temporary.exists() && !temporary.delete()) {
+                android.util.Log.w("TweakAppearance", "Could not remove temporary wallpaper");
+            }
+        }
+    }
+
+    private void showWallpaperFailure(Exception failure) {
+        android.util.Log.w("TweakAppearance", "Unable to retain gallery image", failure);
+        Toast.makeText(this, "Unable to save selected image", Toast.LENGTH_LONG).show();
+    }
+
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state); state.putInt("scroll", scroll.getScrollY());
     }
