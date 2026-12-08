@@ -51,7 +51,6 @@ public final class PdfRecentHistory {
         Set<String> uniqueIds = new LinkedHashSet<>();
         // Keep new opens visible even if an older install stored "recent" with
         // an incompatible type. The original value is left untouched.
-        Set<Object> entries = new LinkedHashSet<>();
         Object recent = saved.get("recent");
         Object recovered = saved.get("recent_recovery");
         // A damaged or concurrently modified legacy set can throw while being
