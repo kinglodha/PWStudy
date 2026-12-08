@@ -54,18 +54,19 @@ public final class PdfRecentHistory {
         Set<Object> entries = new LinkedHashSet<>();
         Object recent = saved.get("recent");
         Object recovered = saved.get("recent_recovery");
-        if (recent instanceof Set<?>) entries.addAll((Set<?>) recent);
-        if (recovered instanceof Set<?>) entries.addAll((Set<?>) recovered);
-        {
-            for (Object value : entries) {
-                if (!(value instanceof String)) continue;
-                String id = (String) value;
-                if (id.isEmpty()) continue;
-                try {
+        // A damaged or concurrently modified legacy set can throw while being
+        // traversed. Keep any valid entries already collected rather than crash
+        // the Recent PDFs screen or rewrite the stored preferences.
+        for (Object source : new Object[]{recent, recovered}) {
+            if (!(source instanceof Set<?>)) continue;
+            try {
+                for (Object value : (Set<?>) source) {
+                    if (!(value instanceof String)) continue;
+                    String id = (String) value;
                     if (validId(id)) uniqueIds.add(id);
-                } catch (RuntimeException error) {
-                    Log.w("TweakRecentPdf", "Skipping malformed PDF identifier", error);
                 }
+            } catch (RuntimeException error) {
+                Log.w("TweakRecentPdf", "Skipping unreadable PDF history entries", error);
             }
         }
         List<String> ids = new ArrayList<>(uniqueIds);
