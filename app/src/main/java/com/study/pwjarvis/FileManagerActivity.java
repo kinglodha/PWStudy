@@ -719,8 +719,18 @@ public final class FileManagerActivity extends Activity {
     }
 
     private void copyToDestination(Uri source, Uri destination) {
-        if (source.equals(destination) || ACTIVE_MUTATION.get() || !ACTIVE_COPY.compareAndSet(false, true)) {
-            message("Choose a different destination");
+        // ACTION_CREATE_DOCUMENT may already have created an empty destination.
+        // Never delete it when the provider returned the source itself.
+        if (source.equals(destination)) {
+            message("Source and destination are the same; source preserved");
+            return;
+        }
+        if (ACTIVE_MUTATION.get() || !ACTIVE_COPY.compareAndSet(false, true)) {
+            try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
+            catch (IOException | RuntimeException error) {
+                android.util.Log.w("TweakFiles", "Could not clean up unused copy destination", error);
+            }
+            message("Copy unavailable; unused destination cleanup attempted");
             return;
         }
         // Returning from the system document picker may trigger an asynchronous
