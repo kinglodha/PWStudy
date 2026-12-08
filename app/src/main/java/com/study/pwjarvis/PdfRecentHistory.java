@@ -46,7 +46,9 @@ public final class PdfRecentHistory {
             Log.w("TweakRecentPdf", "Could not read PDF history", error);
             return new ArrayList<>();
         }
-        List<String> ids = new ArrayList<>();
+        // An identifier may appear in both the normal and recovery sets after
+        // a legacy preference repair. Display it once, keeping its timestamp.
+        Set<String> uniqueIds = new LinkedHashSet<>();
         // Keep new opens visible even if an older install stored "recent" with
         // an incompatible type. The original value is left untouched.
         Set<Object> entries = new LinkedHashSet<>();
@@ -60,12 +62,13 @@ public final class PdfRecentHistory {
                 String id = (String) value;
                 if (id.isEmpty()) continue;
                 try {
-                    if (validId(id)) ids.add(id);
+                    if (validId(id)) uniqueIds.add(id);
                 } catch (RuntimeException error) {
                     Log.w("TweakRecentPdf", "Skipping malformed PDF identifier", error);
                 }
             }
         }
+        List<String> ids = new ArrayList<>(uniqueIds);
         // Sort from a single preferences snapshot: avoid repeated disk-backed lookups
         // for each comparator invocation when a large PDF library is opened.
         ids.sort((a, b) -> {
