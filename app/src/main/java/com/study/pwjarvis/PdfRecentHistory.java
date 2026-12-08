@@ -128,6 +128,15 @@ public final class PdfRecentHistory {
                     }
                 }
             }
+            // Keep updating an identifier in the set that already owns it.
+            // A repaired normal set can coexist with older recovery entries;
+            // writing the same URI to both sets would create stale duplicates
+            // and complicate subsequent rename and deletion callbacks.
+            Object recoveryValue = snapshot.get("recent_recovery");
+            if (!recover && raw instanceof Set<?> && !((Set<?>) raw).contains(id)
+                    && recoveryValue instanceof Set<?> && ((Set<?>) recoveryValue).contains(id)) {
+                recover = true;
+            }
             String key = recover ? "recent_recovery" : "recent";
             // The recovery preference can itself have an incompatible legacy
             // type. Never overwrite either malformed value just to record an open.
