@@ -34,6 +34,8 @@ public final class FileManagerActivity extends Activity {
     private boolean copying;
     // Activity recreation must not allow another file mutation while the old copy finishes.
     private static final AtomicBoolean ACTIVE_COPY = new AtomicBoolean(false);
+    // Cancellation is shared across Activity recreation while the copy worker survives.
+    private static final AtomicBoolean CANCEL_COPY = new AtomicBoolean(false);
     // Keep file mutations serialized across rotation and Activity recreation.
     private static final AtomicBoolean ACTIVE_MUTATION = new AtomicBoolean(false);
     private static final String TREE = "file_manager_tree";
@@ -42,6 +44,7 @@ public final class FileManagerActivity extends Activity {
     private final ArrayList<Entry> entries = new ArrayList<>(), visible = new ArrayList<>();
     private ArrayAdapter<String> adapter;
     private TextView status;
+    private Button cancelCopyButton;
     private EditText search;
     private volatile int generation;
     private int sort;
@@ -94,6 +97,17 @@ public final class FileManagerActivity extends Activity {
         status = new TextView(this);
         status.setTextColor(Color.LTGRAY); status.setPadding(0, dp(8), 0, dp(8));
         page.addView(status);
+        cancelCopyButton = new Button(this);
+        cancelCopyButton.setText("Cancel file copy");
+        cancelCopyButton.setVisibility(View.GONE);
+        cancelCopyButton.setOnClickListener(v -> {
+            if (ACTIVE_COPY.get()) {
+                CANCEL_COPY.set(true);
+                cancelCopyButton.setEnabled(false);
+                status.setText("Cancelling copy…");
+            }
+        });
+        page.addView(cancelCopyButton);
         search = new EditText(this); search.setSingleLine(true);
         search.setTextColor(Color.WHITE); search.setHintTextColor(Color.GRAY);
         search.setHint("Search this folder");
@@ -238,8 +252,11 @@ public final class FileManagerActivity extends Activity {
         @Override public void run() {
             if (isFinishing() || isDestroyed()) return;
             if (ACTIVE_COPY.get()) {
+                cancelCopyButton.setVisibility(View.VISIBLE);
+                cancelCopyButton.setEnabled(!CANCEL_COPY.get());
                 status.postDelayed(this, 250);
             } else if (!copying) {
+                cancelCopyButton.setVisibility(View.GONE);
                 refresh();
             }
         }
@@ -262,6 +279,10 @@ public final class FileManagerActivity extends Activity {
             status.setText("Finishing file operation…");
             status.removeCallbacks(resumeAfterMutation);
             status.postDelayed(resumeAfterMutation, 250);
+        }
+        if (ACTIVE_COPY.get()) {
+            cancelCopyButton.setVisibility(View.VISIBLE);
+            cancelCopyButton.setEnabled(!CANCEL_COPY.get());
         }
         if (ACTIVE_COPY.get() && !copying) {
             status.setText("Finishing document copy…");
@@ -706,8 +727,11 @@ public final class FileManagerActivity extends Activity {
         // folder refresh. Invalidate that scan rather than abandoning the copy
         // after the destination document has already been created.
         ++generation;
+        CANCEL_COPY.set(false);
         busy = true;
         copying = true;
+        cancelCopyButton.setVisibility(View.VISIBLE);
+        cancelCopyButton.setEnabled(true);
         status.setText("Copying file…");
         try {
             io.execute(() -> {
@@ -733,7 +757,7 @@ public final class FileManagerActivity extends Activity {
                 final long totalBytes = expectedBytes;
                 int consecutiveEmptyReads = 0;
                 while ((count = input.read(buffer)) != -1) {
-                    if (Thread.currentThread().isInterrupted()) throw new IOException("Copy interrupted");
+                    if (Thread.currentThread().isInterrupted() || CANCEL_COPY.get()) throw new IOException("Copy cancelled or interrupted");
                     // A broken document provider may repeatedly return zero without
                     // making progress. Fail instead of holding the copy lock forever.
                     if (count == 0) {
@@ -770,6 +794,7 @@ public final class FileManagerActivity extends Activity {
                         });
                     }
                 }
+                if (CANCEL_COPY.get()) throw new IOException("Copy cancelled");
                 // A provider can close a truncated source stream without throwing.
                 // Do not report success or retain an incomplete destination when
                 // the provider advertised a reliable, positive byte count.
@@ -789,11 +814,13 @@ public final class FileManagerActivity extends Activity {
             }
             ACTIVE_COPY.set(false);
             final boolean copied = success;
+            final boolean cancelled = CANCEL_COPY.get();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 copying = false;
                 busy = false;
-                message(copied ? "Copy saved" : "Copy failed; check destination storage");
+                cancelCopyButton.setVisibility(View.GONE);
+                message(copied ? "Copy saved" : cancelled ? "Copy cancelled; incomplete destination cleanup attempted" : "Copy failed; check destination storage");
                 refresh();
             });
             });
@@ -803,6 +830,7 @@ public final class FileManagerActivity extends Activity {
             ACTIVE_COPY.set(false);
             copying = false;
             busy = false;
+            cancelCopyButton.setVisibility(View.GONE);
             try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
             catch (IOException | RuntimeException ignored) { }
             message("Copy could not start; try again");
