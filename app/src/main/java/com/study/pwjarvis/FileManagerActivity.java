@@ -719,6 +719,18 @@ public final class FileManagerActivity extends Activity {
                 int count;
                 long copiedBytes = 0;
                 long lastReportedBytes = 0;
+                long expectedBytes = -1;
+                // Some SAF providers cannot report a size. In that case keep
+                // showing transferred MiB rather than guessing a percentage.
+                try (Cursor metadata = getContentResolver().query(source,
+                        new String[]{OpenableColumns.SIZE}, null, null, null)) {
+                    if (metadata != null && metadata.moveToFirst() && !metadata.isNull(0)) {
+                        expectedBytes = metadata.getLong(0);
+                    }
+                } catch (RuntimeException unavailable) {
+                    android.util.Log.d("TweakFiles", "Source size unavailable");
+                }
+                final long totalBytes = expectedBytes;
                 while ((count = input.read(buffer)) != -1) {
                     if (Thread.currentThread().isInterrupted()) throw new IOException("Copy interrupted");
                     if (count == 0) continue;
@@ -731,7 +743,15 @@ public final class FileManagerActivity extends Activity {
                         final long progress = copiedBytes;
                         runOnUiThread(() -> {
                             if (!isFinishing() && !isDestroyed() && copying) {
-                                status.setText("Copying… " + (progress / (1024L * 1024L)) + " MiB");
+                                String amount = (progress / (1024L * 1024L)) + " MiB";
+                                if (totalBytes > 0) {
+                                    // Only report 100% after the destination is flushed.
+                                    long percent = Math.min(99, (progress / (double) totalBytes * 100) < 0
+                                            ? 0 : (long) (progress / (double) totalBytes * 100));
+                                    status.setText("Copying… " + percent + "% (" + amount + ")");
+                                } else {
+                                    status.setText("Copying… " + amount);
+                                }
                             }
                         });
                     }
