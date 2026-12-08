@@ -743,6 +743,11 @@ public final class FileManagerActivity extends Activity {
                         continue;
                     }
                     consecutiveEmptyReads = 0;
+                    // Reject an overlong provider stream before writing excess
+                    // bytes into the user's newly selected destination.
+                    if (totalBytes >= 0 && count > totalBytes - copiedBytes) {
+                        throw new IOException("Source delivered more bytes than advertised");
+                    }
                     output.write(buffer, 0, count);
                     copiedBytes += count;
                     // Update at most once per MiB. Avoid flooding the main thread
