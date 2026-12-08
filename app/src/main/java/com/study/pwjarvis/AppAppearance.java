@@ -28,7 +28,35 @@ public final class AppAppearance {
     public static void setTextColor(Context c,int color) { c.getSharedPreferences(PREFS,0).edit().putInt(TEXT,color).apply(); }
     public static void setAccentColor(Context c,int color) { c.getSharedPreferences(PREFS,0).edit().putInt(ACCENT,color).apply(); }
     public static void setBackgroundUri(Context c,String uri) {
-        c.getSharedPreferences(PREFS,0).edit().putString(IMAGE,uri).putBoolean(USE_IMAGE,true).apply();
+        android.content.SharedPreferences prefs = c.getSharedPreferences(PREFS, 0);
+        String previous = prefs.getString(IMAGE, null);
+        if (!prefs.edit().putString(IMAGE, uri).putBoolean(USE_IMAGE, true).commit()) {
+            throw new IllegalStateException("Unable to save wallpaper preference");
+        }
+        deleteReplacedPrivateWallpaper(c, previous, uri);
+    }
+
+    /**
+     * Delete only files created by the private wallpaper importer, and only
+     * after the preference no longer references them. Never delete gallery
+     * documents, user files or an unchanged active wallpaper.
+     */
+    private static void deleteReplacedPrivateWallpaper(Context c, String previous, String current) {
+        if (previous == null || previous.equals(current)) return;
+        try {
+            Uri uri = Uri.parse(previous);
+            if (!"file".equals(uri.getScheme())) return;
+            java.io.File candidate = new java.io.File(uri.getPath()).getCanonicalFile();
+            java.io.File directory = c.getFilesDir().getCanonicalFile();
+            String name = candidate.getName();
+            if (!directory.equals(candidate.getParentFile())
+                    || !name.matches("tweak_wallpaper_[0-9a-fA-F-]{36}\\.jpg")) return;
+            if (candidate.exists() && !candidate.delete()) {
+                android.util.Log.w("TweakAppearance", "Could not remove replaced private wallpaper");
+            }
+        } catch (Exception failure) {
+            android.util.Log.w("TweakAppearance", "Unable to clean up replaced wallpaper", failure);
+        }
     }
     static boolean usesWallpaper(Context c) {
         return backgroundUri(c) != null && c.getSharedPreferences(PREFS,0).getBoolean(USE_IMAGE,true);
@@ -38,7 +66,11 @@ public final class AppAppearance {
         c.getSharedPreferences(PREFS,0).edit().putInt(HOME_FILL,colour).putBoolean(USE_IMAGE,false).apply();
     }
     static boolean hasTextColour(Context c) { return c.getSharedPreferences(PREFS,0).contains(TEXT); }
-    static void reset(Context c) { c.getSharedPreferences(PREFS,0).edit().clear().apply(); }
+    static void reset(Context c) {
+        android.content.SharedPreferences prefs = c.getSharedPreferences(PREFS, 0);
+        String previous = prefs.getString(IMAGE, null);
+        if (prefs.edit().clear().commit()) deleteReplacedPrivateWallpaper(c, previous, null);
+    }
 
     static int readableOn(int preferred, int background) {
         if (AdvancedColours.contrastRatio(preferred, background) >= 4.5) return preferred;
@@ -52,7 +84,11 @@ public final class AppAppearance {
         }
         return androidx.core.graphics.ColorUtils.blendARGB(preferred, target, high);
     }
-    public static void clearBackground(Context c) { c.getSharedPreferences(PREFS,0).edit().remove(IMAGE).apply(); }
+    public static void clearBackground(Context c) {
+        android.content.SharedPreferences prefs = c.getSharedPreferences(PREFS, 0);
+        String previous = prefs.getString(IMAGE, null);
+        if (prefs.edit().remove(IMAGE).commit()) deleteReplacedPrivateWallpaper(c, previous, null);
+    }
 
     public static void apply(Activity activity, View root) {
         applyBackground(activity, root, DEFAULT_BACKGROUND, true);
