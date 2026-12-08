@@ -756,6 +756,13 @@ public final class FileManagerActivity extends Activity {
                         });
                     }
                 }
+                // A provider can close a truncated source stream without throwing.
+                // Do not report success or retain an incomplete destination when
+                // the provider advertised a reliable, positive byte count.
+                if (totalBytes > 0 && copiedBytes != totalBytes) {
+                    throw new IOException("Source size changed or copy was incomplete: "
+                            + copiedBytes + " of " + totalBytes + " bytes");
+                }
                 output.flush();
                 success = true;
             } catch (IOException | RuntimeException error) {
