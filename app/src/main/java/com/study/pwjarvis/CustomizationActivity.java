@@ -218,8 +218,10 @@ public class CustomizationActivity extends Activity {
      * document grant. Only publish the new preference after a complete copy.
      */
     private void savePrivateWallpaperCopy(Uri source) throws java.io.IOException {
-        java.io.File destination = new java.io.File(getFilesDir(), "tweak_wallpaper.jpg");
-        java.io.File temporary = new java.io.File(getFilesDir(), "tweak_wallpaper.pending");
+        // Use unique files so a failed replacement cannot corrupt the active wallpaper.
+        java.io.File temporary = java.io.File.createTempFile("tweak_wallpaper_", ".pending", getFilesDir());
+        java.io.File destination = new java.io.File(getFilesDir(),
+                "tweak_wallpaper_" + java.util.UUID.randomUUID() + ".jpg");
         final long limit = 20L * 1024 * 1024;
         long copied = 0;
         try {
@@ -251,7 +253,14 @@ public class CustomizationActivity extends Activity {
             if (!temporary.renameTo(destination)) {
                 throw new java.io.IOException("Unable to save selected image");
             }
-            AppAppearance.setBackgroundUri(this, Uri.fromFile(destination).toString());
+            try {
+                AppAppearance.setBackgroundUri(this, Uri.fromFile(destination).toString());
+            } catch (RuntimeException failure) {
+                if (!destination.delete()) {
+                    android.util.Log.w("TweakAppearance", "Could not remove uncommitted wallpaper");
+                }
+                throw failure;
+            }
         } finally {
             if (temporary.exists() && !temporary.delete()) {
                 android.util.Log.w("TweakAppearance", "Could not remove temporary wallpaper");
