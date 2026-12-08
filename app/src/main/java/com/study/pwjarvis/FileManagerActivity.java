@@ -817,7 +817,10 @@ public final class FileManagerActivity extends Activity {
                 android.util.Log.w("TweakFiles", "Copy failed", error);
                 transferComplete = false;
             }
-            success = transferComplete;
+            // Stream close may complete after cancellation was requested.
+            // Recheck before publishing success or retaining the destination.
+            success = transferComplete && !CANCEL_COPY.get()
+                    && !Thread.currentThread().isInterrupted();
             if (!success) {
                 // Only the newly created destination is discarded on failure.
                 try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
