@@ -202,8 +202,25 @@ public class CustomizationActivity extends Activity {
                 // ACTION_OPEN_DOCUMENT normally grants persistence, but some gallery
                 // providers return only a temporary read grant on Android 15.
                 if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+                    // A successful grant must not be leaked if saving the selection
+                    // fails. Never release a grant already used by the current image.
+                    String previous = AppAppearance.backgroundUri(this);
+                    boolean alreadySaved = uri.toString().equals(previous);
                     getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    AppAppearance.setBackgroundUri(this, uri.toString());
+                    try {
+                        AppAppearance.setBackgroundUri(this, uri.toString());
+                    } catch (RuntimeException saveFailure) {
+                        if (!alreadySaved) {
+                            try {
+                                getContentResolver().releasePersistableUriPermission(
+                                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            } catch (SecurityException releaseFailure) {
+                                android.util.Log.w("TweakAppearance",
+                                        "Could not release failed wallpaper grant", releaseFailure);
+                            }
+                        }
+                        throw saveFailure;
+                    }
                 } else {
                     savePrivateWallpaperCopy(uri);
                 }
