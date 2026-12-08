@@ -907,7 +907,10 @@ public final class FileManagerActivity extends Activity {
                 if ("content".equals(uri.getScheme())) {
                     // The current folder is the actual parent outside recursive view.
                     if (folder.findFile(value) != null) return false;
-                    return DocumentsContract.renameDocument(getContentResolver(), uri, value) != null;
+                    Uri renamed = DocumentsContract.renameDocument(getContentResolver(), uri, value);
+                    if (renamed == null) return false;
+                    updateRenamedPdfHistory(uri, renamed, e.name, value);
+                    return true;
                 }
                 if (!"file".equals(uri.getScheme()) || uri.getPath() == null) return false;
                 File source = new File(uri.getPath());
@@ -916,11 +919,31 @@ public final class FileManagerActivity extends Activity {
                 // Never use the selected scan root for a descendant's collision check.
                 File target = new File(parent, value);
                 if (target.exists() || protectedMutation(DocumentFile.fromFile(target))) return false;
-                return e.doc.renameTo(value);
+                if (!e.doc.renameTo(value)) return false;
+                updateRenamedPdfHistory(uri, Uri.fromFile(target), e.name, value);
+                return true;
             });
         }));
         dialog.show();
     }
+    /**
+     * Keep Recent PDFs references aligned with a successful file-manager rename.
+     * Only history metadata is touched; no document is opened or removed here.
+     * Older builds recorded both absolute paths and file URIs, so migrate both.
+     */
+    private void updateRenamedPdfHistory(Uri oldUri, Uri newUri, String oldName, String newName) {
+        if (oldName == null || !oldName.toLowerCase(Locale.ROOT).endsWith(".pdf")) return;
+        try {
+            PdfRecentHistory.rename(this, oldUri.toString(), newUri.toString(), newName);
+            if ("file".equals(oldUri.getScheme()) && "file".equals(newUri.getScheme())
+                    && oldUri.getPath() != null && newUri.getPath() != null) {
+                PdfRecentHistory.rename(this, oldUri.getPath(), newUri.getPath(), newName);
+            }
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakFiles", "PDF renamed but recent history could not be updated", error);
+        }
+    }
+
     private interface Operation { boolean run() throws IOException; }
     private void modify(Operation operation) {
         if (busy || copying || ACTIVE_COPY.get() || !ACTIVE_MUTATION.compareAndSet(false, true)) return;
