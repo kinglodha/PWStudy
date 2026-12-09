@@ -29,7 +29,14 @@ class LauncherIconPickerRegression(unittest.TestCase):
         for field in ("names", "colours", "icons"):
             with self.subTest(field=field):
                 self.assertIn(f"palette.{field} != null", body)
-                self.assertIn(f"palette.{field}.length == 120", body)
+                self.assertIn(f"palette.{field}.length != 120", body)
+
+    def test_palette_rejects_missing_names_and_drawables(self):
+        body = self.method("hasCompleteLauncherPalette", "refreshIcon")
+        self.assertIn("palette.names[i] == null", body)
+        self.assertIn("palette.names[i].trim().isEmpty()", body)
+        self.assertIn("palette.icons[i] == 0", body)
+        self.assertIn("return false;", body)
 
     def test_missing_palette_never_opens_named_picker(self):
         body = self.method("chooseAppIcon", "chooseNamedLauncherShade")
