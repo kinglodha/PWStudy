@@ -726,11 +726,10 @@ public final class FileManagerActivity extends Activity {
             return;
         }
         if (ACTIVE_MUTATION.get() || !ACTIVE_COPY.compareAndSet(false, true)) {
-            try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
-            catch (IOException | RuntimeException error) {
-                android.util.Log.w("TweakFiles", "Could not clean up unused copy destination", error);
-            }
-            message("Copy unavailable; unused destination cleanup attempted");
+            // The document picker may return an existing provider document.
+            // Never delete a URI merely because this Activity could not start
+            // a copy: its contents and ownership are not ours to assume.
+            message("Another file operation is running. Copy was not started; destination preserved.");
             return;
         }
         // Returning from the system document picker may trigger an asynchronous
