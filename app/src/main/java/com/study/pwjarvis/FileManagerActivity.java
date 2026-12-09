@@ -169,13 +169,18 @@ public final class FileManagerActivity extends Activity {
             Uri uri = Uri.parse(saved);
             for (UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
                 if (permission.isReadPermission() && uri.equals(permission.getUri())) {
+                    // A temporarily offline document provider must not erase the
+                    // saved folder choice while its persisted grant still exists.
                     return setRoot(uri, documents);
                 }
             }
+            // No persisted read grant remains: this saved URI cannot be restored.
+            getPreferences(MODE_PRIVATE).edit().remove(TREE).apply();
         } catch (RuntimeException e) {
+            // Permission enumeration can fail transiently. Keep the saved URI
+            // so the user can retry after the provider becomes available.
             android.util.Log.w("TweakFiles", "Cannot restore the selected folder", e);
         }
-        getPreferences(MODE_PRIVATE).edit().remove(TREE).apply();
         return false;
     }
     private int dp(int v) { return TweakControls.dp(this, v); }
@@ -388,10 +393,13 @@ public final class FileManagerActivity extends Activity {
             boolean persisted = false;
             if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
                 try {
-                    getContentResolver().takePersistableUriPermission(uri, flags);
+                    // Browsing requires only read access. Do not request a
+                    // persisted write grant when the user selected a read-only
+                    // provider, even if the picker reports additional flags.
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     persisted = true;
                 } catch (RuntimeException error) {
-                    android.util.Log.w("TweakFiles", "Folder permission could not be persisted", error);
+                    android.util.Log.w("TweakFiles", "Folder read permission could not be persisted", error);
                 }
             }
             if (!setRoot(uri, documents)) return;
