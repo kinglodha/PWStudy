@@ -765,7 +765,12 @@ public class SettingsActivity extends Activity {
         intent.setType(export ? "application/json" : "*/*");
         if (export) intent.putExtra(Intent.EXTRA_TITLE, "tweak-reader-settings.json");
         try { startActivityForResult(intent, export ? EXPORT_READER : IMPORT_READER); }
-        catch (android.content.ActivityNotFoundException e) { notifyUser("Document picker unavailable."); }
+        catch (RuntimeException e) {
+            // OEM document providers may throw SecurityException or other runtime
+            // failures while launching. Keep Settings usable if no picker works.
+            android.util.Log.w("TweakSettings", "Document picker unavailable", e);
+            notifyUser("Document picker unavailable.");
+        }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
