@@ -730,12 +730,22 @@ public final class FileManagerActivity extends Activity {
             return false;
         }
         try {
-            return DocumentsContract.isDocumentUri(this, source)
-                    && DocumentsContract.isDocumentUri(this, destination)
-                    && DocumentsContract.getDocumentId(source)
-                            .equals(DocumentsContract.getDocumentId(destination));
+            // Tree roots can identify the same file as a document URI, but
+            // isDocumentUri() alone does not recognize every tree-root form.
+            String sourceId = DocumentsContract.isDocumentUri(this, source)
+                    ? DocumentsContract.getDocumentId(source)
+                    : DocumentsContract.isTreeUri(source)
+                        ? DocumentsContract.getTreeDocumentId(source) : null;
+            String destinationId = DocumentsContract.isDocumentUri(this, destination)
+                    ? DocumentsContract.getDocumentId(destination)
+                    : DocumentsContract.isTreeUri(destination)
+                        ? DocumentsContract.getTreeDocumentId(destination) : null;
+            // Unknown aliases from the same provider must not be assumed safe:
+            // opening an existing destination with "w" may truncate the source.
+            return sourceId == null || destinationId == null
+                    || sourceId.equals(destinationId);
         } catch (RuntimeException malformed) {
-            return false;
+            return true; // Fail closed rather than risk truncating an alias.
         }
     }
 
