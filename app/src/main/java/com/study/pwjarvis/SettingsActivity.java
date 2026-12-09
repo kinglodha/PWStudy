@@ -619,17 +619,57 @@ public class SettingsActivity extends Activity {
             notifyUser("The 120 named launcher icons are unavailable.");
             return;
         }
-        // Snapshot the labels so a recreated Settings screen cannot alter this dialog.
-        String[] labels = palette.names.clone();
-        new AlertDialog.Builder(this)
+        // Search the 120 icons without changing the order of their stable palette IDs.
+        final String[] labels = palette.names.clone();
+        final int[] colours = palette.colours.clone();
+        final ArrayList<Integer> visible = new ArrayList<>();
+        for (int i = 0; i < labels.length; i++) visible.add(i);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("Search icon names");
+        search.setContentDescription("Search 120 launcher icons");
+        search.setPadding(dp(16), dp(10), dp(16), dp(10));
+        content.addView(search);
+        android.widget.ListView list = new android.widget.ListView(this);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
+                this, android.R.layout.simple_list_item_single_choice, new ArrayList<>(java.util.Arrays.asList(labels)));
+        list.setAdapter(adapter);
+        list.setChoiceMode(android.widget.ListView.CHOICE_MODE_SINGLE);
+        list.setItemChecked(currentShade, currentShade >= 0);
+        content.addView(list, new LinearLayout.LayoutParams(-1, dp(360)));
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Choose main app icon · 120 shades")
-                .setSingleChoiceItems(labels, currentShade, (dialog, position) -> {
-                    dialog.dismiss();
-                    if (position < 0 || position >= palette.colours.length) return;
-                    changeLauncher(LauncherIcons.named(palette.colours[position]));
-                })
+                .setView(content)
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= visible.size()) return;
+            int paletteIndex = visible.get(position);
+            dialog.dismiss();
+            changeLauncher(LauncherIcons.named(colours[paletteIndex]));
+        });
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String query = s.toString().trim().toLowerCase(Locale.ROOT);
+                visible.clear();
+                adapter.clear();
+                for (int i = 0; i < labels.length; i++) {
+                    if (labels[i].toLowerCase(Locale.ROOT).contains(query)) {
+                        visible.add(i);
+                        adapter.add(labels[i]);
+                    }
+                }
+                adapter.notifyDataSetChanged();
+                int selected = visible.indexOf(currentShade);
+                list.clearChoices();
+                if (selected >= 0) list.setItemChecked(selected, true);
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        dialog.show();
     }
 
     private void changeLauncher(String alias) {
