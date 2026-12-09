@@ -608,11 +608,15 @@ public class SettingsActivity extends Activity {
         String current = LauncherIcons.current(this);
         int shade = hasCompleteLauncherPalette() ? LauncherIcons.shadeIndex(current, palette) : -1;
         String named = shade >= 0 ? "Named icon · " + palette.names[shade] : "Choose from 120 named icons";
-        String[] choices = {"Original Tweak", "Minimal infinity", named};
-        int checked = shade >= 0 ? 2 : LauncherIcons.MINIMAL.equals(current) ? 1 : 0;
+        // A failed palette load must not offer a picker that cannot open.
+        // Keep the original and minimal aliases available without altering preferences.
+        boolean namedAvailable = hasCompleteLauncherPalette();
+        String[] choices = namedAvailable
+                ? new String[]{"Original Tweak", "Minimal infinity", named}
+                : new String[]{"Original Tweak", "Minimal infinity"};
+        int checked = namedAvailable && shade >= 0 ? 2 : LauncherIcons.MINIMAL.equals(current) ? 1 : 0;
         new AlertDialog.Builder(this).setTitle("Change app icon").setSingleChoiceItems(choices, checked, (dialog, which) -> {
             dialog.dismiss();
-            if (which == 2 && !hasCompleteLauncherPalette()) { notifyUser("Colour palette unavailable. Other icons are still available."); return; }
             if (which == 2) {
                 chooseNamedLauncherShade(shade);
             } else changeLauncher(which == 0 ? LauncherIcons.ORIGINAL : LauncherIcons.MINIMAL);
@@ -643,7 +647,7 @@ public class SettingsActivity extends Activity {
                 this, android.R.layout.simple_list_item_single_choice, new ArrayList<>(java.util.Arrays.asList(labels)));
         list.setAdapter(adapter);
         list.setChoiceMode(android.widget.ListView.CHOICE_MODE_SINGLE);
-        list.setItemChecked(currentShade, currentShade >= 0);
+        if (currentShade >= 0) list.setItemChecked(currentShade, true);
         content.addView(list, new LinearLayout.LayoutParams(-1, dp(360)));
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Choose main app icon · 120 shades")
