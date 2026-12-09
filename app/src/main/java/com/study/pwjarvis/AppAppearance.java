@@ -22,14 +22,44 @@ public final class AppAppearance {
     static final int DEFAULT_BACKGROUND = 0xFF05070C;
     public static final int DEFAULT_TEXT = Color.WHITE;
     public static final int DEFAULT_ACCENT = Color.rgb(35, 112, 210);
-    public static int textColor(Context c) { return c.getSharedPreferences(PREFS,0).getInt(TEXT,DEFAULT_TEXT); }
-    public static int accentColor(Context c) { return c.getSharedPreferences(PREFS,0).getInt(ACCENT,DEFAULT_ACCENT); }
-    public static String backgroundUri(Context c) { return c.getSharedPreferences(PREFS,0).getString(IMAGE,null); }
+    // Older app versions and restored backups can contain incompatible preference
+    // types. A malformed appearance value must not crash Settings or the home screen.
+    // Keep the original value untouched so a future migration can recover it.
+    private static int safeInt(Context c, String key, int fallback) {
+        try {
+            return c.getSharedPreferences(PREFS, 0).getInt(key, fallback);
+        } catch (ClassCastException invalid) {
+            android.util.Log.w("TweakAppearance", "Invalid colour preference: " + key, invalid);
+            return fallback;
+        }
+    }
+
+    private static String safeString(Context c, String key) {
+        try {
+            return c.getSharedPreferences(PREFS, 0).getString(key, null);
+        } catch (ClassCastException invalid) {
+            android.util.Log.w("TweakAppearance", "Invalid image preference: " + key, invalid);
+            return null;
+        }
+    }
+
+    private static boolean safeBoolean(Context c, String key, boolean fallback) {
+        try {
+            return c.getSharedPreferences(PREFS, 0).getBoolean(key, fallback);
+        } catch (ClassCastException invalid) {
+            android.util.Log.w("TweakAppearance", "Invalid appearance flag: " + key, invalid);
+            return fallback;
+        }
+    }
+
+    public static int textColor(Context c) { return safeInt(c, TEXT, DEFAULT_TEXT); }
+    public static int accentColor(Context c) { return safeInt(c, ACCENT, DEFAULT_ACCENT); }
+    public static String backgroundUri(Context c) { return safeString(c, IMAGE); }
     public static void setTextColor(Context c,int color) { c.getSharedPreferences(PREFS,0).edit().putInt(TEXT,color).apply(); }
     public static void setAccentColor(Context c,int color) { c.getSharedPreferences(PREFS,0).edit().putInt(ACCENT,color).apply(); }
     public static void setBackgroundUri(Context c,String uri) {
         android.content.SharedPreferences prefs = c.getSharedPreferences(PREFS, 0);
-        String previous = prefs.getString(IMAGE, null);
+        String previous = safeString(c, IMAGE);
         if (!prefs.edit().putString(IMAGE, uri).putBoolean(USE_IMAGE, true).commit()) {
             throw new IllegalStateException("Unable to save wallpaper preference");
         }
@@ -59,16 +89,16 @@ public final class AppAppearance {
         }
     }
     static boolean usesWallpaper(Context c) {
-        return backgroundUri(c) != null && c.getSharedPreferences(PREFS,0).getBoolean(USE_IMAGE,true);
+        return backgroundUri(c) != null && safeBoolean(c, USE_IMAGE, true);
     }
-    static int homeBackground(Context c) { return c.getSharedPreferences(PREFS,0).getInt(HOME_FILL,DEFAULT_BACKGROUND); }
+    static int homeBackground(Context c) { return safeInt(c, HOME_FILL, DEFAULT_BACKGROUND); }
     static void setHomeBackground(Context c,int colour) {
         c.getSharedPreferences(PREFS,0).edit().putInt(HOME_FILL,colour).putBoolean(USE_IMAGE,false).apply();
     }
     static boolean hasTextColour(Context c) { return c.getSharedPreferences(PREFS,0).contains(TEXT); }
     static void reset(Context c) {
         android.content.SharedPreferences prefs = c.getSharedPreferences(PREFS, 0);
-        String previous = prefs.getString(IMAGE, null);
+        String previous = safeString(c, IMAGE);
         if (prefs.edit().clear().commit()) deleteReplacedPrivateWallpaper(c, previous, null);
     }
 
@@ -86,7 +116,7 @@ public final class AppAppearance {
     }
     public static void clearBackground(Context c) {
         android.content.SharedPreferences prefs = c.getSharedPreferences(PREFS, 0);
-        String previous = prefs.getString(IMAGE, null);
+        String previous = safeString(c, IMAGE);
         if (prefs.edit().remove(IMAGE).commit()) deleteReplacedPrivateWallpaper(c, previous, null);
     }
 
