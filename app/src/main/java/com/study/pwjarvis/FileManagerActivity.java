@@ -381,12 +381,27 @@ public final class FileManagerActivity extends Activity {
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (request == PICK_TREE) {
-            if (!setRoot(uri, documents)) return;
+            // Persist the grant before starting the asynchronous directory scan.
+            // Some providers revoke the transient picker grant as the Activity
+            // resumes; a scan started before persistence can then fail.
             int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            try {
-                getContentResolver().takePersistableUriPermission(uri,flags);
-                getPreferences(MODE_PRIVATE).edit().putString(TREE,uri.toString()).apply();
-            } catch (RuntimeException ignored) { message("Folder access may expire after restart"); }
+            boolean persisted = false;
+            if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+                try {
+                    getContentResolver().takePersistableUriPermission(uri, flags);
+                    persisted = true;
+                } catch (RuntimeException error) {
+                    android.util.Log.w("TweakFiles", "Folder permission could not be persisted", error);
+                }
+            }
+            if (!setRoot(uri, documents)) return;
+            if (persisted) {
+                getPreferences(MODE_PRIVATE).edit().putString(TREE, uri.toString()).apply();
+            } else {
+                // Do not replace a previously working saved folder with a URI
+                // that will become inaccessible after process restart.
+                message("Folder access is temporary; choose it again after restart");
+            }
         } else if (request == PICK_FILE) {
             openPickedFile(uri);
         }
@@ -394,7 +409,9 @@ public final class FileManagerActivity extends Activity {
     private boolean setRoot(Uri uri, boolean documents) {
         try {
             DocumentFile root = DocumentFile.fromTreeUri(this,uri);
-            if (root == null) throw new IllegalArgumentException();
+            if (root == null || !root.exists() || !root.isDirectory() || !root.canRead()) {
+                throw new SecurityException("Selected folder is not readable");
+            }
             automaticRoot = false; allDocuments = documents;
             folders.clear(); folders.add(root); search.setText(""); refresh();
             return true;
