@@ -718,10 +718,31 @@ public final class FileManagerActivity extends Activity {
         }
     }
 
+    /**
+     * A provider may expose the same document through a direct document URI
+     * and a tree-document URI. Compare provider document IDs before opening
+     * the destination: opening an alias for writing could truncate the source.
+     */
+    private boolean sameDocument(Uri source, Uri destination) {
+        if (source.equals(destination)) return true;
+        if (!"content".equals(source.getScheme()) || !"content".equals(destination.getScheme())
+                || !java.util.Objects.equals(source.getAuthority(), destination.getAuthority())) {
+            return false;
+        }
+        try {
+            return DocumentsContract.isDocumentUri(this, source)
+                    && DocumentsContract.isDocumentUri(this, destination)
+                    && DocumentsContract.getDocumentId(source)
+                            .equals(DocumentsContract.getDocumentId(destination));
+        } catch (RuntimeException malformed) {
+            return false;
+        }
+    }
+
     private void copyToDestination(Uri source, Uri destination) {
         // ACTION_CREATE_DOCUMENT may already have created an empty destination.
         // Never delete it when the provider returned the source itself.
-        if (source.equals(destination)) {
+        if (sameDocument(source, destination)) {
             message("Source and destination are the same; source preserved");
             return;
         }
