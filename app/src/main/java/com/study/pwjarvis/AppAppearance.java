@@ -148,9 +148,9 @@ public final class AppAppearance {
                     }
                 }
             } catch (SecurityException denied) {
-                // A revoked document grant cannot be recovered without a new picker selection.
-                android.util.Log.w("TweakAppearance", "Wallpaper access was revoked", denied);
-                clearBackground(activity);
+                // Keep the selected URI: access can be restored by the user or provider.
+                // Clearing it here would silently discard a user's wallpaper preference.
+                android.util.Log.w("TweakAppearance", "Wallpaper access unavailable; retaining selection", denied);
             } catch (Exception transientFailure) {
                 // Do not erase the saved wallpaper for a temporary provider/I/O failure.
                 // The solid fill remains usable and the URI can be retried next launch.
