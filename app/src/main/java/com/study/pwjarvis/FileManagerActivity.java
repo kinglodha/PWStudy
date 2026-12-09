@@ -831,9 +831,11 @@ public final class FileManagerActivity extends Activity {
             success = transferComplete && !CANCEL_COPY.get()
                     && !Thread.currentThread().isInterrupted();
             if (!success) {
-                // Only the newly created destination is discarded on failure.
-                try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
-                catch (RuntimeException | IOException ignored) { }
+                // ACTION_CREATE_DOCUMENT does not prove this URI was newly created:
+                // some providers may return an existing document. Never delete a
+                // user-selected URI automatically, even after a partial transfer.
+                // The user can inspect and explicitly remove an incomplete copy.
+                android.util.Log.w("TweakFiles", "Copy incomplete; destination retained for user review");
             }
             ACTIVE_COPY.set(false);
             final boolean copied = success;
@@ -843,20 +845,20 @@ public final class FileManagerActivity extends Activity {
                 copying = false;
                 busy = false;
                 cancelCopyButton.setVisibility(View.GONE);
-                message(copied ? "Copy saved" : cancelled ? "Copy cancelled; incomplete destination cleanup attempted" : "Copy failed; check destination storage");
+                message(copied ? "Copy saved" : cancelled
+                        ? "Copy cancelled; check destination for an incomplete file"
+                        : "Copy failed; check destination for an incomplete file");
                 refresh();
             });
             });
         } catch (java.util.concurrent.RejectedExecutionException unavailable) {
-            // The picker created the destination, but no transfer was started.
-            // Do not leave an empty document or a process-wide copy lock.
+            // The picker returned a destination but no transfer started.
+            // Do not assume it is ours to delete; preserve the user's document.
             ACTIVE_COPY.set(false);
             copying = false;
             busy = false;
             cancelCopyButton.setVisibility(View.GONE);
-            try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
-            catch (IOException | RuntimeException ignored) { }
-            message("Copy could not start; try again");
+            message("Copy could not start; check destination before retrying");
             refresh();
         }
     }
