@@ -240,6 +240,7 @@ public final class PdfRecentHistory {
         // Move it out of both sets atomically so a stale duplicate does not
         // reappear with missing metadata after the rename.
         Set<String> recoveredAfterRename = null;
+        Set<String> normalAfterRename = null;
         if (!recover && recoveryIds.contains(oldId)) {
             recoveredAfterRename = new HashSet<>();
             for (Object entry : recoveryIds) {
@@ -250,6 +251,20 @@ public final class PdfRecentHistory {
                 recoveredAfterRename.add((String) entry);
             }
             recoveredAfterRename.remove(oldId);
+        }
+        // If recovery owns the source, an older normal-set duplicate must also
+        // disappear. Validate the entire set before rewriting it, preserving
+        // malformed legacy data rather than dropping unknown entries.
+        if (recover && normalValue instanceof Set<?> && ((Set<?>) normalValue).contains(oldId)) {
+            normalAfterRename = new HashSet<>();
+            for (Object entry : (Set<?>) normalValue) {
+                if (!(entry instanceof String)) {
+                    Log.w("TweakRecentPdf", "Cannot rename mixed-type normal history");
+                    return;
+                }
+                normalAfterRename.add((String) entry);
+            }
+            normalAfterRename.remove(oldId);
         }
         ids.remove(oldId);
         ids.add(newId);
@@ -277,6 +292,9 @@ public final class PdfRecentHistory {
         }
         if (recoveredAfterRename != null) {
             edit.putStringSet("recent_recovery", recoveredAfterRename);
+        }
+        if (normalAfterRename != null) {
+            edit.putStringSet("recent", normalAfterRename);
         }
         edit.apply();
         } catch (RuntimeException error) {
