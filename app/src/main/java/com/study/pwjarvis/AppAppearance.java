@@ -140,8 +140,17 @@ public final class AppAppearance {
                 if(bounds.outWidth>0 && bounds.outHeight>0){
                     BitmapFactory.Options options=new BitmapFactory.Options();
                     int max=Math.max(1080,Math.min(2400,Math.max(activity.getResources().getDisplayMetrics().widthPixels,activity.getResources().getDisplayMetrics().heightPixels)));
-                    options.inSampleSize=1;
-                    while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>max*2) options.inSampleSize*=2;
+                    // Bound both dimensions and total decoded pixels. A very wide
+                    // panorama can otherwise allocate a large bitmap despite sampling.
+                    // Use long arithmetic to avoid overflow on malformed image bounds.
+                    options.inSampleSize = 1;
+                    final long maxPixels = 8_000_000L;
+                    while ((long) Math.max(bounds.outWidth, bounds.outHeight) / options.inSampleSize > max
+                            || ((long) bounds.outWidth * bounds.outHeight)
+                                    / options.inSampleSize / options.inSampleSize > maxPixels) {
+                        if (options.inSampleSize > (1 << 28)) break;
+                        options.inSampleSize *= 2;
+                    }
                     try(java.io.InputStream image=activity.getContentResolver().openInputStream(Uri.parse(saved))){
                         Bitmap bitmap=BitmapFactory.decodeStream(image,null,options);
                         if(bitmap!=null)root.setBackground(new BitmapDrawable(activity.getResources(),bitmap));
