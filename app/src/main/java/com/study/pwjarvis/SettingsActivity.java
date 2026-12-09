@@ -600,17 +600,36 @@ public class SettingsActivity extends Activity {
     private void chooseAppIcon() {
         String current = LauncherIcons.current(this);
         int shade = palette == null ? -1 : LauncherIcons.shadeIndex(current, palette);
-        String named = shade >= 0 ? "Named colour · " + palette.names[shade] : "Named colour wheel";
+        String named = shade >= 0 ? "Named icon · " + palette.names[shade] : "Choose from 120 named icons";
         String[] choices = {"Original Tweak", "Minimal infinity", named};
         int checked = shade >= 0 ? 2 : LauncherIcons.MINIMAL.equals(current) ? 1 : 0;
         new AlertDialog.Builder(this).setTitle("Change app icon").setSingleChoiceItems(choices, checked, (dialog, which) -> {
             dialog.dismiss();
             if (which == 2 && palette == null) { notifyUser("Colour palette unavailable. Other icons are still available."); return; }
             if (which == 2) {
-                int initial = shade >= 0 ? palette.colours[shade] : Color.TRANSPARENT;
-                startActivityForResult(ColourWheelActivity.picker(this, "App icon colour", initial, true), NAMED_ICON);
+                chooseNamedLauncherShade(shade);
             } else changeLauncher(which == 0 ? LauncherIcons.ORIGINAL : LauncherIcons.MINIMAL);
         }).setNegativeButton("Cancel", null).show();
+    }
+
+    /** Icon choices are launcher aliases, not an app-customization colour wheel. */
+    private void chooseNamedLauncherShade(int currentShade) {
+        if (palette == null || palette.names == null || palette.colours == null
+                || palette.names.length != 120 || palette.colours.length != 120) {
+            notifyUser("The 120 named launcher icons are unavailable.");
+            return;
+        }
+        // Snapshot the labels so a recreated Settings screen cannot alter this dialog.
+        String[] labels = palette.names.clone();
+        new AlertDialog.Builder(this)
+                .setTitle("Choose main app icon · 120 shades")
+                .setSingleChoiceItems(labels, currentShade, (dialog, position) -> {
+                    dialog.dismiss();
+                    if (position < 0 || position >= palette.colours.length) return;
+                    changeLauncher(LauncherIcons.named(palette.colours[position]));
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void changeLauncher(String alias) {
