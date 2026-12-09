@@ -48,7 +48,16 @@ public final class AdvancedColours {
     }
 
     public static int get(Context context, String key) {
-        return prefs(context).getInt(key, defaultFor(key));
+        // Restored backups or older releases may store a colour slot as a String.
+        // Never let a malformed preference crash Settings, PDF or the player.
+        int fallback = defaultFor(key);
+        try {
+            return prefs(context).getInt(key, fallback);
+        } catch (ClassCastException malformed) {
+            android.util.Log.w("TweakColours", "Invalid saved colour for " + key, malformed);
+            // Keep the original preference for a future migration; do not erase it.
+            return fallback;
+        }
     }
 
     public static void save(Context context, String key, int colour) {
