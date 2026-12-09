@@ -1,0 +1,55 @@
+"""Regression checks for launcher icon picker selection and safe fallbacks.
+
+Run: python3 -m unittest discover -s tools -p 'test_launcher_icon_picker.py'
+These source-contract checks complement (but do not replace) Android device tests.
+"""
+from pathlib import Path
+import re
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[1] / "app/src/main/java/com/study/pwjarvis/SettingsActivity.java"
+
+
+class LauncherIconPickerRegression(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = SOURCE.read_text(encoding="utf-8")
+
+    def method(self, start, end):
+        match = re.search(
+            r"private (?:boolean|void) " + re.escape(start) + r"\([^)]*\)\s*\{",
+            self.source,
+        )
+        self.assertIsNotNone(match, f"Missing {start}")
+        boundary = self.source.find("    private ", match.end())
+        return self.source[match.start():boundary if boundary >= 0 else None]
+
+    def test_palette_requires_all_generated_arrays(self):
+        body = self.method("hasCompleteLauncherPalette", "refreshIcon")
+        for field in ("names", "colours", "icons"):
+            with self.subTest(field=field):
+                self.assertIn(f"palette.{field} != null", body)
+                self.assertIn(f"palette.{field}.length == 120", body)
+
+    def test_missing_palette_never_opens_named_picker(self):
+        body = self.method("chooseAppIcon", "chooseNamedLauncherShade")
+        self.assertIn("boolean namedAvailable = hasCompleteLauncherPalette()", body)
+        self.assertIn('new String[]{"Original Tweak", "Minimal infinity"}', body)
+        self.assertIn("if (which == 2)", body)
+
+    def test_filtered_click_uses_original_palette_index(self):
+        body = self.method("chooseNamedLauncherShade", "changeLauncher")
+        self.assertIn("visible.add(i)", body)
+        self.assertIn("if (position < 0 || position >= visible.size()) return;", body)
+        self.assertIn("int paletteIndex = visible.get(position);", body)
+        self.assertIn("LauncherIcons.named(colours[paletteIndex])", body)
+        self.assertNotIn("LauncherIcons.named(colours[position])", body)
+
+    def test_filter_handles_unselected_shade_without_negative_selection(self):
+        body = self.method("chooseNamedLauncherShade", "changeLauncher")
+        self.assertIn("list.clearChoices()", body)
+        self.assertIn("if (selected >= 0) list.setItemChecked(selected, true)", body)
+
+
+if __name__ == "__main__":
+    unittest.main()
