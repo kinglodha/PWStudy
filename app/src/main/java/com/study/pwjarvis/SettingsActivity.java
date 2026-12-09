@@ -587,9 +587,16 @@ public class SettingsActivity extends Activity {
         for (TextView heading : headings) heading.setTextColor(safeAccent());
     }
 
+    /** A partially generated palette must never crash Settings or the icon picker. */
+    private boolean hasCompleteLauncherPalette() {
+        return palette != null && palette.names != null && palette.colours != null
+                && palette.icons != null && palette.names.length == 120
+                && palette.colours.length == 120 && palette.icons.length == 120;
+    }
+
     private void refreshIcon() {
         String current = LauncherIcons.current(this);
-        int shade = palette == null ? -1 : LauncherIcons.shadeIndex(current, palette);
+        int shade = hasCompleteLauncherPalette() ? LauncherIcons.shadeIndex(current, palette) : -1;
         boolean minimal = LauncherIcons.MINIMAL.equals(current);
         if (iconSummary == null || iconPreview == null) return;
         String name = shade >= 0 ? palette.names[shade] : minimal ? "Minimal infinity" : "Original Tweak";
@@ -599,13 +606,13 @@ public class SettingsActivity extends Activity {
 
     private void chooseAppIcon() {
         String current = LauncherIcons.current(this);
-        int shade = palette == null ? -1 : LauncherIcons.shadeIndex(current, palette);
+        int shade = hasCompleteLauncherPalette() ? LauncherIcons.shadeIndex(current, palette) : -1;
         String named = shade >= 0 ? "Named icon · " + palette.names[shade] : "Choose from 120 named icons";
         String[] choices = {"Original Tweak", "Minimal infinity", named};
         int checked = shade >= 0 ? 2 : LauncherIcons.MINIMAL.equals(current) ? 1 : 0;
         new AlertDialog.Builder(this).setTitle("Change app icon").setSingleChoiceItems(choices, checked, (dialog, which) -> {
             dialog.dismiss();
-            if (which == 2 && palette == null) { notifyUser("Colour palette unavailable. Other icons are still available."); return; }
+            if (which == 2 && !hasCompleteLauncherPalette()) { notifyUser("Colour palette unavailable. Other icons are still available."); return; }
             if (which == 2) {
                 chooseNamedLauncherShade(shade);
             } else changeLauncher(which == 0 ? LauncherIcons.ORIGINAL : LauncherIcons.MINIMAL);
@@ -614,8 +621,7 @@ public class SettingsActivity extends Activity {
 
     /** Icon choices are launcher aliases, not an app-customization colour wheel. */
     private void chooseNamedLauncherShade(int currentShade) {
-        if (palette == null || palette.names == null || palette.colours == null
-                || palette.names.length != 120 || palette.colours.length != 120) {
+        if (!hasCompleteLauncherPalette()) {
             notifyUser("The 120 named launcher icons are unavailable.");
             return;
         }
