@@ -41,8 +41,8 @@ class NamedColoursRegression(unittest.TestCase):
     def test_advanced_palette_has_stable_unique_names_and_reverse_lookup(self):
         """Keep the separate in-app 24-by-5 colour wheel stable across releases."""
         source = (PALETTE.parent / "src/main/java/com/study/pwjarvis/AdvancedColours.java").read_text(encoding="utf-8")
-        hue_block = re.search(r'HUE_NAMES\\s*=\\s*\\{([^}]+)\\}', source, re.S)
-        ring_block = re.search(r'SHADE_NAMES\\s*=\\s*\\{([^}]+)\\}', source, re.S)
+        hue_block = re.search(r'HUE_NAMES\s*=\s*\{([^}]+)\}', source, re.S)
+        ring_block = re.search(r'SHADE_NAMES\s*=\s*\{([^}]+)\}', source, re.S)
         self.assertIsNotNone(hue_block)
         self.assertIsNotNone(ring_block)
         hues = re.findall(r'"([^"]+)"', hue_block.group(1))
