@@ -589,9 +589,17 @@ public class SettingsActivity extends Activity {
 
     /** A partially generated palette must never crash Settings or the icon picker. */
     private boolean hasCompleteLauncherPalette() {
-        return palette != null && palette.names != null && palette.colours != null
-                && palette.icons != null && palette.names.length == 120
-                && palette.colours.length == 120 && palette.icons.length == 120;
+        if (palette == null || palette.names == null || palette.colours == null
+                || palette.icons == null || palette.names.length != 120
+                || palette.colours.length != 120 || palette.icons.length != 120) return false;
+        // Resource generation can succeed with a missing name or drawable entry.
+        // Treat that as an incomplete palette rather than crashing while filtering
+        // names or rendering the selected icon preview.
+        for (int i = 0; i < 120; i++) {
+            if (palette.names[i] == null || palette.names[i].trim().isEmpty()
+                    || palette.icons[i] == 0) return false;
+        }
+        return true;
     }
 
     private void refreshIcon() {
