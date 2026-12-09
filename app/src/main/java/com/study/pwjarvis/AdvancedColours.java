@@ -70,9 +70,43 @@ public final class AdvancedColours {
         prefs(context).edit().remove(key).apply();
     }
 
-    public static int paletteColour(int sector, int ring) {
+    // Stable names for all 24 hue sectors and five shade rings (120 unique shades).
+    // Keep these indices stable: saved palette selections must not change meaning.
+    private static final String[] HUE_NAMES = {
+        "Red", "Vermilion", "Orange", "Amber", "Gold", "Lime",
+        "Chartreuse", "Leaf", "Green", "Jade", "Turquoise", "Aqua",
+        "Cyan", "Azure", "Blue", "Indigo", "Violet", "Purple",
+        "Magenta", "Orchid", "Rose", "Crimson", "Ruby", "Scarlet"
+    };
+    private static final String[] SHADE_NAMES = {
+        "Deep", "Dark", "Balanced", "Light", "Pastel"
+    };
+
+    private static void checkPalettePosition(int sector, int ring) {
         if (sector < 0 || sector >= HUE_SECTORS || ring < 0 || ring >= SHADE_RINGS)
             throw new IllegalArgumentException("Palette position out of bounds");
+    }
+
+    /** Human-readable, unique and stable name for each of the 120 palette swatches. */
+    public static String paletteName(int sector, int ring) {
+        checkPalettePosition(sector, ring);
+        return SHADE_NAMES[ring] + " " + HUE_NAMES[sector];
+    }
+
+    /** Resolve a shade name to its stable swatch index, or -1 if unknown. */
+    public static int paletteIndex(String name) {
+        if (name == null) return -1;
+        for (int sector = 0; sector < HUE_SECTORS; sector++) {
+            for (int ring = 0; ring < SHADE_RINGS; ring++) {
+                if (paletteName(sector, ring).equalsIgnoreCase(name.trim()))
+                    return sector * SHADE_RINGS + ring;
+            }
+        }
+        return -1;
+    }
+
+    public static int paletteColour(int sector, int ring) {
+        checkPalettePosition(sector, ring);
         float hue = sector * (360f / HUE_SECTORS);
         float[] saturation = {0.86f, 0.78f, 0.70f, 0.56f, 0.32f};
         float[] value = {0.28f, 0.46f, 0.66f, 0.84f, 0.98f};
