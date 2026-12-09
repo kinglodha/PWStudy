@@ -38,6 +38,23 @@ class NamedColoursRegression(unittest.TestCase):
         self.assertEqual(120, len(set(aliases)), "Duplicate launcher aliases")
 
 
+    def test_advanced_palette_has_stable_unique_names_and_reverse_lookup(self):
+        """Keep the separate in-app 24-by-5 colour wheel stable across releases."""
+        source = (PALETTE.parent / "src/main/java/com/study/pwjarvis/AdvancedColours.java").read_text(encoding="utf-8")
+        hue_block = re.search(r'HUE_NAMES\\s*=\\s*\\{([^}]+)\\}', source, re.S)
+        ring_block = re.search(r'SHADE_NAMES\\s*=\\s*\\{([^}]+)\\}', source, re.S)
+        self.assertIsNotNone(hue_block)
+        self.assertIsNotNone(ring_block)
+        hues = re.findall(r'"([^"]+)"', hue_block.group(1))
+        rings = re.findall(r'"([^"]+)"', ring_block.group(1))
+        self.assertEqual(24, len(hues))
+        self.assertEqual(5, len(rings))
+        labels = [ring + " " + hue for hue in hues for ring in rings]
+        self.assertEqual(120, len(set(label.casefold() for label in labels)))
+        self.assertIn('return sector * SHADE_RINGS + ring;', source)
+        self.assertIn('checkPalettePosition(sector, ring);', source)
+        self.assertIn('equalsIgnoreCase(name.trim())', source)
+
     def test_generator_wires_resources_and_manifest_for_every_variant(self):
         generator = (PALETTE.parent / "launcher-colours.gradle").read_text(encoding="utf-8")
         self.assertIn("variant.sources.res.addGeneratedSourceDirectory(task)", generator)
