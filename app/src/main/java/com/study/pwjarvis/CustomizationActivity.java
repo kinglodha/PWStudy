@@ -64,6 +64,9 @@ public class CustomizationActivity extends Activity {
         colourRow("Text colour", AppAppearance.textColor(this), TEXT);
         colourRow("Home background", AppAppearance.homeBackground(this), FILL);
         action("Classic colour presets", this::showPresets);
+        if (palette != null) {
+            action("120 named shades", this::showNamedShades);
+        }
         section("Background image");
         action("Choose image from device", this::pickImage);
         String stored = AppAppearance.backgroundUri(this);
@@ -110,6 +113,26 @@ public class CustomizationActivity extends Activity {
             render();
         }));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(6); root.addView(row, p);
+    }
+
+    private void showNamedShades() {
+        if (palette == null) return;
+        new AlertDialog.Builder(this).setTitle("Apply a named shade")
+                .setItems(new String[]{"Accent colour", "Text colour", "Home background"}, (dialog, target) -> {
+                    int current = target == 0 ? AppAppearance.accentColor(this)
+                            : target == 1 ? AppAppearance.textColor(this)
+                            : AppAppearance.homeBackground(this);
+                    int selected = palette.indexOf(current);
+                    new AlertDialog.Builder(this).setTitle("120 named shades")
+                            .setSingleChoiceItems(palette.names, selected, (picker, index) -> {
+                                int chosen = palette.colours[index];
+                                if (target == 0) AppAppearance.setAccentColor(this, chosen);
+                                else if (target == 1) AppAppearance.setTextColor(this, chosen);
+                                else AppAppearance.setHomeBackground(this, chosen);
+                                picker.dismiss();
+                                render();
+                            }).setNegativeButton("Cancel", null).show();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private void showPresets() {
