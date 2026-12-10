@@ -74,12 +74,15 @@ class LauncherIconPickerRegression(unittest.TestCase):
         start = source.index("if (request == NAMED_ACCENT || request == NAMED_ICON)")
         end = source.index("if (request == IMPORT_ICON)", start)
         body = source[start:end]
-        self.assertIn("if (palette == null)", body)
-        self.assertIn("palette = new NamedPalette(this);", body)
-        self.assertIn("catch (RuntimeException error)", body)
+        self.assertIn("if (!ensureNamedPalette())", body)
+        self.assertIn("Colour palette unavailable. Try again.", body)
         self.assertIn("if (palette.indexOf(colour) < 0)", body)
-        self.assertLess(body.index("palette = new NamedPalette(this);"),
+        self.assertLess(body.index("if (!ensureNamedPalette())"),
                         body.index("palette.indexOf(colour)"))
+        # A non-null but incomplete palette must also be rejected.
+        helper = self.method("ensureNamedPalette", "hasCompleteLauncherPalette")
+        self.assertIn("if (hasCompleteLauncherPalette()) return true;", helper)
+        self.assertIn("return hasCompleteLauncherPalette();", helper)
 
 
 class PhotoPickerResultRegression(unittest.TestCase):
