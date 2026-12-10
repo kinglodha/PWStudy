@@ -831,6 +831,13 @@ public class SettingsActivity extends Activity {
                     notifyUser("Select only one shortcut photo.");
                     return;
                 }
+                // A primary URI and a different ClipData URI are ambiguous too.
+                if (image != null && clips != null && clips.getItemCount() == 1
+                        && clips.getItemAt(0) != null && clips.getItemAt(0).getUri() != null
+                        && !image.equals(clips.getItemAt(0).getUri())) {
+                    notifyUser("Select only one shortcut photo.");
+                    return;
+                }
                 if (image == null && clips != null && clips.getItemCount() == 1
                         && clips.getItemAt(0) != null) {
                     image = clips.getItemAt(0).getUri();
@@ -864,6 +871,13 @@ public class SettingsActivity extends Activity {
             // Reject ambiguous multi-file results even when getData() is populated.
             android.content.ClipData clips = data.getClipData();
             if (clips != null && clips.getItemCount() > 1) {
+                notifyUser("Select only one backup document.");
+                return;
+            }
+            // Do not accept conflicting single-item URIs from an OEM picker.
+            if (selected != null && clips != null && clips.getItemCount() == 1
+                    && clips.getItemAt(0) != null && clips.getItemAt(0).getUri() != null
+                    && !selected.equals(clips.getItemAt(0).getUri())) {
                 notifyUser("Select only one backup document.");
                 return;
             }
