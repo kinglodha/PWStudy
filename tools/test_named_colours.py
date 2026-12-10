@@ -75,6 +75,19 @@ class NamedColoursRegression(unittest.TestCase):
         self.assertIn('if (matches.isEmpty())', source)
         self.assertIn('AppAppearance.setHomeBackground(this, colour)', source)
 
+    def test_search_supports_rgb_hex_without_losing_palette_index(self):
+        source = (PALETTE.parent / "src/main/java/com/study/pwjarvis/CustomizationActivity.java").read_text(encoding="utf-8")
+        self.assertIn('needle.startsWith("#")', source)
+        self.assertIn('palette.colours[i] & 0x00FFFFFF', source)
+        self.assertIn('rgb.equals(needle)', source)
+        self.assertIn('matches.add(i);', source)
+        self.assertIn('palette.colours[matches.get(choice)]', source)
+        self.assertIn('rgb.toUpperCase(java.util.Locale.ROOT)', source)
+        # Every generated RGB value must have an unambiguous six-digit lookup.
+        codes = [row[0].lower() for row in self.rows]
+        self.assertEqual(120, len(set(codes)))
+        self.assertTrue(all(len(code) == 6 for code in codes))
+
     def test_generator_wires_resources_and_manifest_for_every_variant(self):
         generator = (PALETTE.parent / "launcher-colours.gradle").read_text(encoding="utf-8")
         self.assertIn("variant.sources.res.addGeneratedSourceDirectory(task)", generator)
