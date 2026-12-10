@@ -922,7 +922,10 @@ public class SettingsActivity extends Activity {
             return;
         }
         if (backupUri == null) { notifyUser("No backup document selected."); return; }
-        if (!isLocalPickerUri(backupUri)) {
+        // Backup import/export uses the Storage Access Framework: accept only
+        // provider-issued content URIs, never direct file paths for writes.
+        if (!"content".equalsIgnoreCase(backupUri.getScheme())
+                || !isLocalPickerUri(backupUri)) {
             notifyUser("Choose a local backup document.");
             return;
         }
