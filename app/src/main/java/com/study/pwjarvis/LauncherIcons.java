@@ -2,6 +2,8 @@ package com.study.pwjarvis;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import java.util.ArrayList;
@@ -14,34 +16,40 @@ final class LauncherIcons {
     static final String MINIMAL = PREFIX + "InfinityLauncher";
     private static final String COLOURED = PREFIX + "Colour";
 
-    static String named(int colour) { return COLOURED + AdvancedColours.toHex(colour, false).substring(1); }
+    static void migrateLegacyLaunch(Context context, Intent intent) {
+        ComponentName entry = intent == null ? null : intent.getComponent();
+        if (entry == null || !context.getPackageName().equals(entry.getPackageName())
+                || !entry.getClassName().startsWith(COLOURED)) return;
+        try {
+            // A restored task can still carry an alias the user has since disabled.
+            if (isEnabled(context.getPackageManager(), entry)) select(context, ORIGINAL);
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakLauncher", "Could not migrate the old launcher icon", error);
+        }
+    }
 
-    static int shadeIndex(String alias, NamedPalette palette) {
-        if (!alias.startsWith(COLOURED)) return -1;
-        for (int i = 0; i < palette.colours.length; i++) if (named(palette.colours[i]).equals(alias)) return i;
-        return -1;
+    private static boolean isEnabled(PackageManager pm, ComponentName component) {
+        int state = pm.getComponentEnabledSetting(component);
+        return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                    && ORIGINAL.equals(component.getClassName()));
     }
 
     private static List<ComponentName> enabled(Context context) {
-        // Launcher queries are cached by some home apps and may omit aliases
-        // that were just enabled. Inspect our declared aliases directly.
         PackageManager pm = context.getPackageManager();
         ArrayList<ComponentName> result = new ArrayList<>();
-        ArrayList<String> aliases = new ArrayList<>();
-        aliases.add(ORIGINAL);
-        aliases.add(MINIMAL);
-        NamedPalette palette = new NamedPalette(context);
-        for (int colour : palette.colours) aliases.add(named(colour));
-        for (String alias : aliases) {
-            ComponentName component = new ComponentName(context, alias);
-            int state = pm.getComponentEnabledSetting(component);
-            // The original launcher is enabled in the manifest; all optional
-            // aliases are disabled by default until explicitly selected.
-            if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                    || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-                        && ORIGINAL.equals(alias))) {
-                result.add(component);
+        try {
+            ActivityInfo[] activities = pm.getPackageInfo(context.getPackageName(),
+                    PackageManager.GET_ACTIVITIES | PackageManager.MATCH_DISABLED_COMPONENTS).activities;
+            for (ActivityInfo activity : activities) {
+                String name = activity.name;
+                if (!MainActivity.class.getName().equals(activity.targetActivity)
+                        || !(ORIGINAL.equals(name) || MINIMAL.equals(name) || name.startsWith(COLOURED))) continue;
+                ComponentName component = new ComponentName(context, name);
+                if (isEnabled(pm, component)) result.add(component);
             }
+        } catch (PackageManager.NameNotFoundException error) {
+            throw new IllegalStateException("Cannot read TWEAK's launcher components", error);
         }
         return result;
     }
@@ -69,8 +77,7 @@ final class LauncherIcons {
 
     static void select(Context context, String alias) {
         // Reject unknown aliases before touching the active launcher component.
-        if (alias == null || !(ORIGINAL.equals(alias) || MINIMAL.equals(alias)
-                || shadeIndex(alias, new NamedPalette(context)) >= 0)) {
+        if (!ORIGINAL.equals(alias) && !MINIMAL.equals(alias)) {
             throw new IllegalArgumentException("Unknown launcher icon alias");
         }
         PackageManager pm = context.getPackageManager();
@@ -101,7 +108,7 @@ final class LauncherIcons {
         // Android 13–15 while the home launcher refreshes its icon cache.
         // Verify the authoritative component overrides instead of treating a
         // stale launcher query as a failed icon switch.
-        if (pm.getComponentEnabledSetting(target) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+        if (!isEnabled(pm, target)) {
             throw new IllegalStateException("Launcher component was not enabled: " + target);
         }
         for (ComponentName old : previous) {

@@ -24,7 +24,6 @@
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".PdfToolbarEditorActivity" android:exported="false" />
         <activity android:name=".PdfStudyToolsActivity" android:exported="false" />
-        <activity android:name=".ColourWheelActivity" android:theme="@android:style/Theme.Material.NoActionBar" android:exported="false" />
         <activity android:name=".CustomizationActivity" android:exported="false" />
         <activity android:name=".FileManagerActivity" android:exported="false" />
         <activity android:name=".DeviceDocumentsActivity" android:exported="false" />
