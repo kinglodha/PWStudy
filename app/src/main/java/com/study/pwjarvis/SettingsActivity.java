@@ -588,6 +588,19 @@ public class SettingsActivity extends Activity {
     }
 
     /** A partially generated palette must never crash Settings or the icon picker. */
+    /** Retry palette loading when Settings was recreated or an earlier load failed. */
+    private boolean ensureNamedPalette() {
+        if (hasCompleteLauncherPalette()) return true;
+        try {
+            palette = new NamedPalette(this);
+            return hasCompleteLauncherPalette();
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakSettings", "Named palette could not be loaded", error);
+            palette = null;
+            return false;
+        }
+    }
+
     private boolean hasCompleteLauncherPalette() {
         if (palette == null || palette.names == null || palette.colours == null
                 || palette.icons == null || palette.names.length != 120
@@ -614,7 +627,7 @@ public class SettingsActivity extends Activity {
 
     private void chooseAppIcon() {
         String current = LauncherIcons.current(this);
-        int shade = hasCompleteLauncherPalette() ? LauncherIcons.shadeIndex(current, palette) : -1;
+        int shade = ensureNamedPalette() ? LauncherIcons.shadeIndex(current, palette) : -1;
         String named = shade >= 0 ? "Named icon · " + palette.names[shade] : "Choose from 120 named icons";
         // A failed palette load must not offer a picker that cannot open.
         // Keep the original and minimal aliases available without altering preferences.
@@ -633,7 +646,7 @@ public class SettingsActivity extends Activity {
 
     /** Icon choices are launcher aliases, not an app-customization colour wheel. */
     private void chooseNamedLauncherShade(int currentShade) {
-        if (!hasCompleteLauncherPalette()) {
+        if (!ensureNamedPalette()) {
             notifyUser("The 120 named launcher icons are unavailable.");
             return;
         }
