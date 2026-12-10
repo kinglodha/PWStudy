@@ -66,6 +66,7 @@ public class CustomizationActivity extends Activity {
         action("Classic colour presets", this::showPresets);
         if (palette != null) {
             action("120 named shades", this::showNamedShades);
+            action("Search named shades", this::searchNamedShades);
         }
         section("Background image");
         action("Choose image from device", this::pickImage);
@@ -132,6 +133,56 @@ public class CustomizationActivity extends Activity {
                                 picker.dismiss();
                                 render();
                             }).setNegativeButton("Cancel", null).show();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    /** Search by shade name without changing the full 120-shade selector. */
+    private void searchNamedShades() {
+        if (palette == null) return;
+        EditText query = new EditText(this);
+        query.setSingleLine(true);
+        query.setHint("e.g. blue, green, violet");
+        int inset = dp(20);
+        LinearLayout container = new LinearLayout(this);
+        container.setPadding(inset, 0, inset, 0);
+        container.addView(query, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this).setTitle("Find a named shade")
+                .setView(container)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Search", (dialog, which) ->
+                        showMatchingShades(query.getText().toString().trim())).show();
+    }
+
+    private void showMatchingShades(String search) {
+        if (palette == null) return;
+        java.util.ArrayList<Integer> matches = new java.util.ArrayList<>();
+        java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        for (int i = 0; i < palette.names.length; i++) {
+            if (palette.names[i].toLowerCase(java.util.Locale.ROOT)
+                    .contains(search.toLowerCase(java.util.Locale.ROOT))) {
+                matches.add(i);
+                names.add(palette.names[i]);
+            }
+        }
+        if (matches.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("No matching shades")
+                    .setMessage("Try a different colour name.")
+                    .setPositiveButton("Search again", (d, w) -> searchNamedShades())
+                    .setNegativeButton("Cancel", null).show();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Matching named shades")
+                .setItems(names.toArray(new String[0]), (dialog, choice) -> {
+                    int colour = palette.colours[matches.get(choice)];
+                    new AlertDialog.Builder(this).setTitle("Apply " + names.get(choice))
+                            .setItems(new String[]{"Accent colour", "Text colour", "Home background"},
+                                    (d, target) -> {
+                                        if (target == 0) AppAppearance.setAccentColor(this, colour);
+                                        else if (target == 1) AppAppearance.setTextColor(this, colour);
+                                        else AppAppearance.setHomeBackground(this, colour);
+                                        render();
+                                    })
+                            .setNegativeButton("Cancel", null).show();
                 }).setNegativeButton("Cancel", null).show();
     }
 
