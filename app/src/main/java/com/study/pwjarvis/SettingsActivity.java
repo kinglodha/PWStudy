@@ -849,16 +849,26 @@ public class SettingsActivity extends Activity {
             }
             return;
         }
-        if (data.getData() == null) return;
+        // Backup providers can return malformed parcelables on some Android builds.
+        // Resolve the URI once and keep the Settings screen alive on failure.
+        if (request != EXPORT_READER && request != IMPORT_READER) return;
+        final android.net.Uri backupUri;
+        try { backupUri = data.getData(); }
+        catch (RuntimeException error) {
+            android.util.Log.w("TweakSettings", "Invalid backup document result", error);
+            notifyUser("The document picker returned an unreadable file.");
+            return;
+        }
+        if (backupUri == null) { notifyUser("No backup document selected."); return; }
         if (request == EXPORT_READER) {
-            try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
+            try (OutputStream out = getContentResolver().openOutputStream(backupUri, "wt")) {
                 if (out == null) throw new java.io.IOException("Cannot open destination");
                 out.write(PdfReaderSettings.exportDefaults(this).toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 out.flush();
                 notifyUser("Reader preferences exported.");
             } catch (Exception e) { notifyUser("Could not export reader preferences."); }
         } else if (request == IMPORT_READER) {
-            try (InputStream in = getContentResolver().openInputStream(data.getData())) {
+            try (InputStream in = getContentResolver().openInputStream(backupUri)) {
                 if (in == null) throw new java.io.IOException("Cannot open backup");
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                 byte[] buffer = new byte[2048];
