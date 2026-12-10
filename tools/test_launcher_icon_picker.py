@@ -58,6 +58,19 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertIn("if (selected >= 0) list.setItemChecked(selected, true)", body)
 
 
+    def test_colour_picker_restores_palette_after_activity_recreation(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("if (request == NAMED_ACCENT || request == NAMED_ICON)")
+        end = source.index("if (request == IMPORT_ICON)", start)
+        body = source[start:end]
+        self.assertIn("if (palette == null)", body)
+        self.assertIn("palette = new NamedPalette(this);", body)
+        self.assertIn("catch (RuntimeException error)", body)
+        self.assertIn("if (palette.indexOf(colour) < 0)", body)
+        self.assertLess(body.index("palette = new NamedPalette(this);"),
+                        body.index("palette.indexOf(colour)"))
+
+
 class PhotoPickerResultRegression(unittest.TestCase):
     """Photo shortcuts must not silently accept ambiguous multi-image results."""
 
