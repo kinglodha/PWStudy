@@ -133,6 +133,16 @@ class LocalPickerUriRegression(unittest.TestCase):
         self.assertIn("Choose a local photo from your device.", source)
         self.assertIn("Choose a local backup document.", source)
 
+    def test_backup_requires_saf_content_uri_before_opening_streams(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("if (backupUri == null)")
+        end = source.index("if (request == EXPORT_READER)", start)
+        guard = source[start:end]
+        self.assertIn('"content".equalsIgnoreCase(backupUri.getScheme())', guard)
+        self.assertIn("!isLocalPickerUri(backupUri)", guard)
+        self.assertIn("Choose a local backup document.", guard)
+        self.assertLess(guard.index('"content".equalsIgnoreCase'), guard.index("!isLocalPickerUri"))
+
     def test_only_absolute_local_file_and_content_uris_are_accepted(self):
         source = SOURCE.read_text(encoding="utf-8")
         start = source.index("private boolean isLocalPickerUri(")
