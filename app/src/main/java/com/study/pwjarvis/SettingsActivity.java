@@ -815,14 +815,11 @@ public class SettingsActivity extends Activity {
             }
             // Android can recreate Settings while the colour picker is open.
             // Rebuild the palette before validating a legitimate picker result.
-            if (palette == null) {
-                try {
-                    palette = new NamedPalette(this);
-                } catch (RuntimeException error) {
-                    android.util.Log.w("TweakSettings", "Unable to restore colour palette", error);
-                    notifyUser("Colour palette unavailable. Try again.");
-                    return;
-                }
+            // A non-null palette can still be incomplete after resource generation
+            // or Activity recreation. Validate every entry before calling indexOf.
+            if (!ensureNamedPalette()) {
+                notifyUser("Colour palette unavailable. Try again.");
+                return;
             }
             if (palette.indexOf(colour) < 0) {
                 notifyUser("Selected colour is not in the 120-shade palette.");
