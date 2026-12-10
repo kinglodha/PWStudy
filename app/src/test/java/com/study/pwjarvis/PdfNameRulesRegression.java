@@ -67,6 +67,12 @@ public final class PdfNameRulesRegression {
         equal("Needs review", PdfNameRules.subject("Physics and Chemistry.pdf", null));
         equal("\"' =SUM(1,1)\"", PdfNameRules.csv(" =SUM(1,1)"));
         equal("\"safe\"\"name\"", PdfNameRules.csv("safe\"name"));
+        // Spreadsheet importers may ignore invisible prefixes before a formula.
+        equal("\"'\\uFEFF=1+1\"", PdfNameRules.csv("\\uFEFF=1+1"));
+        equal("\"'\\u200B+SUM(1,2)\"", PdfNameRules.csv("\\u200B+SUM(1,2)"));
+        equal("\"'\\u00A0@SUM(1,2)\"", PdfNameRules.csv("\\u00A0@SUM(1,2)"));
+        equal("\"'\\u200E-1+2\"", PdfNameRules.csv("\\u200E-1+2"));
+        equal("\"Normal notes\"", PdfNameRules.csv("Normal notes"));
         System.out.println("PDF filename and CSV regression checks passed");
     }
 }
