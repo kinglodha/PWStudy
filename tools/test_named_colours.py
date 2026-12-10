@@ -55,6 +55,16 @@ class NamedColoursRegression(unittest.TestCase):
         self.assertIn('checkPalettePosition(sector, ring);', source)
         self.assertIn('equalsIgnoreCase(name.trim())', source)
 
+    def test_customization_exposes_named_shades_without_shortcuts(self):
+        source = (PALETTE.parent / "src/main/java/com/study/pwjarvis/CustomizationActivity.java").read_text(encoding="utf-8")
+        self.assertIn('action("120 named shades", this::showNamedShades)', source)
+        self.assertIn('if (palette != null)', source)
+        self.assertIn('setSingleChoiceItems(palette.names, selected', source)
+        self.assertIn('int chosen = palette.colours[index];', source)
+        for setter in ('setAccentColor', 'setTextColor', 'setHomeBackground'):
+            self.assertIn('AppAppearance.' + setter + '(this, chosen)', source)
+        self.assertNotIn('ShortcutManager', source)
+
     def test_generator_wires_resources_and_manifest_for_every_variant(self):
         generator = (PALETTE.parent / "launcher-colours.gradle").read_text(encoding="utf-8")
         self.assertIn("variant.sources.res.addGeneratedSourceDirectory(task)", generator)
