@@ -847,6 +847,10 @@ public class SettingsActivity extends Activity {
                 notifyUser("The image picker returned an unreadable photo. Try Browse files.");
                 return;
             }
+            if (image != null && !isLocalPickerUri(image)) {
+                notifyUser("Choose a local photo from your device.");
+                return;
+            }
             if (image == null) {
                 notifyUser("The picker did not return a photo.");
             } else {
@@ -894,6 +898,10 @@ public class SettingsActivity extends Activity {
             return;
         }
         if (backupUri == null) { notifyUser("No backup document selected."); return; }
+        if (!isLocalPickerUri(backupUri)) {
+            notifyUser("Choose a local backup document.");
+            return;
+        }
         if (request == EXPORT_READER) {
             try (OutputStream out = getContentResolver().openOutputStream(backupUri, "wt")) {
                 if (out == null) throw new java.io.IOException("Cannot open destination");
@@ -925,6 +933,21 @@ public class SettingsActivity extends Activity {
                     }).show();
             } catch (Exception e) { notifyUser("Invalid or unreadable reader backup. No settings changed."); }
         }
+    }
+
+    /** Never forward remote or opaque URI schemes returned by external pickers. */
+    private boolean isLocalPickerUri(android.net.Uri uri) {
+        if (uri == null) return false;
+        String scheme = uri.getScheme();
+        if ("content".equalsIgnoreCase(scheme)) {
+            return uri.getAuthority() != null && !uri.getAuthority().isEmpty();
+        }
+        if ("file".equalsIgnoreCase(scheme)) {
+            String authority = uri.getAuthority();
+            String path = uri.getPath();
+            return (authority == null || authority.isEmpty()) && path != null && path.startsWith("/");
+        }
+        return false;
     }
 
     private void notifyUser(String message) {
