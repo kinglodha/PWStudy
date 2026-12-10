@@ -141,7 +141,7 @@ public class CustomizationActivity extends Activity {
         if (palette == null) return;
         EditText query = new EditText(this);
         query.setSingleLine(true);
-        query.setHint("e.g. blue, green, violet");
+        query.setHint("Name or RGB hex, e.g. blue or #006EFF");
         int inset = dp(20);
         LinearLayout container = new LinearLayout(this);
         container.setPadding(inset, 0, inset, 0);
@@ -157,11 +157,17 @@ public class CustomizationActivity extends Activity {
         if (palette == null) return;
         java.util.ArrayList<Integer> matches = new java.util.ArrayList<>();
         java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        // Match the visible shade name or its exact RGB hex code. Keep the
+        // original palette index so filtering never applies a different colour.
+        String needle = search.trim().toLowerCase(java.util.Locale.ROOT);
+        if (needle.startsWith("#")) needle = needle.substring(1);
         for (int i = 0; i < palette.names.length; i++) {
-            if (palette.names[i].toLowerCase(java.util.Locale.ROOT)
-                    .contains(search.toLowerCase(java.util.Locale.ROOT))) {
+            String label = palette.names[i].toLowerCase(java.util.Locale.ROOT);
+            String rgb = String.format(java.util.Locale.ROOT, "%06x",
+                    palette.colours[i] & 0x00FFFFFF);
+            if (label.contains(needle) || rgb.equals(needle)) {
                 matches.add(i);
-                names.add(palette.names[i]);
+                names.add(palette.names[i] + "  #" + rgb.toUpperCase(java.util.Locale.ROOT));
             }
         }
         if (matches.isEmpty()) {
