@@ -44,6 +44,17 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertIn('new String[]{"Original Tweak", "Minimal infinity"}', body)
         self.assertIn("if (which == 2)", body)
 
+    def test_named_icon_picker_retries_palette_after_failed_initialization(self):
+        helper = self.method("ensureNamedPalette", "hasCompleteLauncherPalette")
+        self.assertIn("if (hasCompleteLauncherPalette()) return true;", helper)
+        self.assertIn("palette = new NamedPalette(this);", helper)
+        self.assertIn("catch (RuntimeException error)", helper)
+        self.assertIn("palette = null;", helper)
+        choose = self.method("chooseAppIcon", "chooseNamedLauncherShade")
+        self.assertIn("int shade = ensureNamedPalette()", choose)
+        named = self.method("chooseNamedLauncherShade", "changeLauncher")
+        self.assertIn("if (!ensureNamedPalette())", named)
+
     def test_filtered_click_uses_original_palette_index(self):
         body = self.method("chooseNamedLauncherShade", "changeLauncher")
         self.assertIn("visible.add(i)", body)
