@@ -83,6 +83,7 @@ public final class PdfNameRules {
         while (first < s.length()) {
             int cp = s.codePointAt(first);
             if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)
+                    && !Character.isISOControl(cp)
                     && Character.getType(cp) != Character.FORMAT) break;
             first += Character.charCount(cp);
         }
