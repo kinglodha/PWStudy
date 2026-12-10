@@ -77,8 +77,17 @@ public final class PdfNameRules {
 
     public static String csv(String value) {
         String s = value == null ? "" : value;
-        // Avoid spreadsheet formula interpretation of untrusted document names.
-        if (s.matches("^[\\s]*[=+@-].*") || s.startsWith("\t") || s.startsWith("\r")) {
+        // Treat invisible Unicode format marks and whitespace as potential formula
+        // prefixes. Spreadsheet importers disagree about which marks they ignore.
+        int first = 0;
+        while (first < s.length()) {
+            int cp = s.codePointAt(first);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)
+                    && Character.getType(cp) != Character.FORMAT) break;
+            first += Character.charCount(cp);
+        }
+        if (first < s.length() && "=+@-".indexOf(s.charAt(first)) >= 0
+                || s.startsWith("\\t") || s.startsWith("\\r")) {
             s = "'" + s;
         }
         return "\"" + s.replace("\"", "\"\"") + "\"";
