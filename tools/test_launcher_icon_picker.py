@@ -58,6 +58,21 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertIn("if (selected >= 0) list.setItemChecked(selected, true)", body)
 
 
+class PhotoPickerResultRegression(unittest.TestCase):
+    """Photo shortcuts must not silently accept ambiguous multi-image results."""
+
+    def test_photo_picker_rejects_multiple_items_even_with_data_uri(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("if (request == IMPORT_ICON)")
+        end = source.index("// Backup providers can return malformed parcelables", start)
+        body = source[start:end]
+        self.assertIn("android.content.ClipData clips = data.getClipData();", body)
+        self.assertIn("clips.getItemCount() > 1", body)
+        self.assertIn("Select only one shortcut photo.", body)
+        self.assertLess(body.index("clips.getItemCount() > 1"), body.index("if (image == null && clips"))
+        self.assertIn("catch (RuntimeException e)", body)
+
+
 class BackupDocumentResultRegression(unittest.TestCase):
     """Source-level guard against malformed OEM document picker results."""
 
@@ -67,7 +82,7 @@ class BackupDocumentResultRegression(unittest.TestCase):
         end = source.index("if (request == EXPORT_READER)", start)
         guarded = source[start:end]
         self.assertIn("android.net.Uri selected = data.getData();", guarded)
-        self.assertIn("if (selected == null)", guarded)
+        self.assertIn("if (selected == null && clips != null", guarded)
         self.assertIn("data.getClipData()", guarded)
         self.assertIn("clips.getItemCount() == 1", guarded)
         self.assertIn("clips.getItemCount() > 1", guarded)
