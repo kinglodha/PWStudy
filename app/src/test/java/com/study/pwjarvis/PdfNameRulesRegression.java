@@ -74,9 +74,9 @@ public final class PdfNameRulesRegression {
         equal("\"'\u200E-1+2\"", PdfNameRules.csv("\u200E-1+2"));
         equal("\"Normal notes\"", PdfNameRules.csv("Normal notes"));
         // Actual control characters must be escaped as text, not treated as safe formulas.
-        equal("\\\"'\\t=1+1\\\"", PdfNameRules.csv("\\t=1+1"));
-        equal("\\\"'\\r+SUM(1,2)\\\"", PdfNameRules.csv("\\r+SUM(1,2)"));
-        equal("\\\"Normal\\tNotes\\\"", PdfNameRules.csv("Normal\\tNotes"));
+        equal("\"'\t=1+1\"", PdfNameRules.csv("\t=1+1"));
+        equal("\"'\r+SUM(1,2)\"", PdfNameRules.csv("\r+SUM(1,2)"));
+        equal("\"Normal\tNotes\"", PdfNameRules.csv("Normal\tNotes"));
         System.out.println("PDF filename and CSV regression checks passed");
     }
 }
