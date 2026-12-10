@@ -132,7 +132,7 @@ class LocalPickerUriRegression(unittest.TestCase):
     def test_photo_and_backup_validate_selected_uri(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertIn("image != null && !isLocalPickerUri(image)", source)
-        self.assertIn("if (!isLocalPickerUri(backupUri))", source)
+        self.assertIn('|| !isLocalPickerUri(backupUri)', source)
         self.assertIn("Choose a local photo from your device.", source)
         self.assertIn("Choose a local backup document.", source)
 
