@@ -825,8 +825,14 @@ public class SettingsActivity extends Activity {
                 // Some OEM pickers return a ClipData item instead of data.getData().
                 // Malformed result parcelables must not crash Settings before the
                 // photo shortcut's existing error handling gets a chance to run.
-                android.content.ClipData clips = image == null ? data.getClipData() : null;
-                if (clips != null && clips.getItemCount() == 1 && clips.getItemAt(0) != null) {
+                android.content.ClipData clips = data.getClipData();
+                // Never silently select the first photo from an ambiguous picker result.
+                if (clips != null && clips.getItemCount() > 1) {
+                    notifyUser("Select only one shortcut photo.");
+                    return;
+                }
+                if (image == null && clips != null && clips.getItemCount() == 1
+                        && clips.getItemAt(0) != null) {
                     image = clips.getItemAt(0).getUri();
                 }
             } catch (RuntimeException e) {
