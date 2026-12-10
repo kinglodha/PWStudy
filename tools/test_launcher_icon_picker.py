@@ -68,6 +68,8 @@ class PhotoPickerResultRegression(unittest.TestCase):
         body = source[start:end]
         self.assertIn("android.content.ClipData clips = data.getClipData();", body)
         self.assertIn("clips.getItemCount() > 1", body)
+        self.assertIn("!image.equals(clips.getItemAt(0).getUri())", body)
+        self.assertLess(body.index("!image.equals("), body.index("if (image == null && clips"))
         self.assertIn("Select only one shortcut photo.", body)
         self.assertLess(body.index("clips.getItemCount() > 1"), body.index("if (image == null && clips"))
         self.assertIn("catch (RuntimeException e)", body)
@@ -86,6 +88,8 @@ class BackupDocumentResultRegression(unittest.TestCase):
         self.assertIn("data.getClipData()", guarded)
         self.assertIn("clips.getItemCount() == 1", guarded)
         self.assertIn("clips.getItemCount() > 1", guarded)
+        self.assertIn("!selected.equals(clips.getItemAt(0).getUri())", guarded)
+        self.assertLess(guarded.index("!selected.equals("), guarded.index("backupUri = selected;"))
         self.assertIn("Select only one backup document.", guarded)
         self.assertLess(guarded.index("clips.getItemCount() > 1"), guarded.index("backupUri = selected;"))
         self.assertIn("backupUri = selected;", guarded)
