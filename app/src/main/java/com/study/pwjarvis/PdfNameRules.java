@@ -87,7 +87,7 @@ public final class PdfNameRules {
             first += Character.charCount(cp);
         }
         if (first < s.length() && "=+@-".indexOf(s.charAt(first)) >= 0
-                || s.startsWith("\\t") || s.startsWith("\\r")) {
+                || s.startsWith("\t") || s.startsWith("\r")) {
             s = "'" + s;
         }
         return "\"" + s.replace("\"", "\"\"") + "\"";
