@@ -58,5 +58,20 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertIn("if (selected >= 0) list.setItemChecked(selected, true)", body)
 
 
+class BackupDocumentResultRegression(unittest.TestCase):
+    """Source-level guard against malformed OEM document picker results."""
+
+    def test_backup_result_uri_is_resolved_once_and_guarded(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("if (request != EXPORT_READER && request != IMPORT_READER) return;")
+        end = source.index("if (request == EXPORT_READER)", start)
+        guarded = source[start:end]
+        self.assertIn("try { backupUri = data.getData(); }", guarded)
+        self.assertIn("catch (RuntimeException error)", guarded)
+        self.assertIn("if (backupUri == null)", guarded)
+        self.assertIn("openOutputStream(backupUri", source)
+        self.assertIn("openInputStream(backupUri", source)
+
+
 if __name__ == "__main__":
     unittest.main()
