@@ -855,13 +855,16 @@ public class SettingsActivity extends Activity {
         final android.net.Uri backupUri;
         try {
             android.net.Uri selected = data.getData();
+            // Reject ambiguous multi-file results even when getData() is populated.
+            android.content.ClipData clips = data.getClipData();
+            if (clips != null && clips.getItemCount() > 1) {
+                notifyUser("Select only one backup document.");
+                return;
+            }
             // Some document providers return the selected URI only in ClipData.
-            // Accept exactly one item; never silently choose among multiple files.
-            if (selected == null) {
-                android.content.ClipData clips = data.getClipData();
-                if (clips != null && clips.getItemCount() == 1 && clips.getItemAt(0) != null) {
-                    selected = clips.getItemAt(0).getUri();
-                }
+            if (selected == null && clips != null && clips.getItemCount() == 1
+                    && clips.getItemAt(0) != null) {
+                selected = clips.getItemAt(0).getUri();
             }
             backupUri = selected;
         }
