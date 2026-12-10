@@ -99,5 +99,27 @@ class BackupDocumentResultRegression(unittest.TestCase):
         self.assertIn("openInputStream(backupUri", source)
 
 
+class LocalPickerUriRegression(unittest.TestCase):
+    """External pickers must not pass remote or malformed URIs to file handlers."""
+
+    def test_photo_and_backup_validate_selected_uri(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        self.assertIn("image != null && !isLocalPickerUri(image)", source)
+        self.assertIn("if (!isLocalPickerUri(backupUri))", source)
+        self.assertIn("Choose a local photo from your device.", source)
+        self.assertIn("Choose a local backup document.", source)
+
+    def test_only_absolute_local_file_and_content_uris_are_accepted(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("private boolean isLocalPickerUri(")
+        end = source.index("private void notifyUser(", start)
+        body = source[start:end]
+        self.assertIn('"content".equalsIgnoreCase(scheme)', body)
+        self.assertIn('"file".equalsIgnoreCase(scheme)', body)
+        self.assertIn("uri.getAuthority() != null", body)
+        self.assertIn("path.startsWith(\"/\")", body)
+        self.assertIn("return false;", body)
+
+
 if __name__ == "__main__":
     unittest.main()
