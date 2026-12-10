@@ -853,7 +853,18 @@ public class SettingsActivity extends Activity {
         // Resolve the URI once and keep the Settings screen alive on failure.
         if (request != EXPORT_READER && request != IMPORT_READER) return;
         final android.net.Uri backupUri;
-        try { backupUri = data.getData(); }
+        try {
+            android.net.Uri selected = data.getData();
+            // Some document providers return the selected URI only in ClipData.
+            // Accept exactly one item; never silently choose among multiple files.
+            if (selected == null) {
+                android.content.ClipData clips = data.getClipData();
+                if (clips != null && clips.getItemCount() == 1 && clips.getItemAt(0) != null) {
+                    selected = clips.getItemAt(0).getUri();
+                }
+            }
+            backupUri = selected;
+        }
         catch (RuntimeException error) {
             android.util.Log.w("TweakSettings", "Invalid backup document result", error);
             notifyUser("The document picker returned an unreadable file.");
