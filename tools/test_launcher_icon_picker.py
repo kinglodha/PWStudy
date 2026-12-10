@@ -66,7 +66,11 @@ class BackupDocumentResultRegression(unittest.TestCase):
         start = source.index("if (request != EXPORT_READER && request != IMPORT_READER) return;")
         end = source.index("if (request == EXPORT_READER)", start)
         guarded = source[start:end]
-        self.assertIn("try { backupUri = data.getData(); }", guarded)
+        self.assertIn("android.net.Uri selected = data.getData();", guarded)
+        self.assertIn("if (selected == null)", guarded)
+        self.assertIn("data.getClipData()", guarded)
+        self.assertIn("clips.getItemCount() == 1", guarded)
+        self.assertIn("backupUri = selected;", guarded)
         self.assertIn("catch (RuntimeException error)", guarded)
         self.assertIn("if (backupUri == null)", guarded)
         self.assertIn("openOutputStream(backupUri", source)
