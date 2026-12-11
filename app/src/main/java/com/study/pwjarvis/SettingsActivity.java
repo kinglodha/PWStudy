@@ -664,9 +664,20 @@ public class SettingsActivity extends Activity {
                 .setMessage(details[i] + "\n\nYour files, home layout and saved reading positions remain untouched. Battery savings depend on your display and device.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Apply", (dialog, which) -> {
-                    PdfReaderSettings.applyDefaults(this, i == 0 ? 0 : 2, true, true, true,
-                        i == 0, i == 0 ? 0 : i == 1 ? 4 : 2);
-                    recreate();
+                    try {
+                        PdfReaderSettings.applyDefaults(this, i == 0 ? 0 : 2, true, true, true,
+                            i == 0, i == 0 ? 0 : i == 1 ? 4 : 2);
+                    } catch (RuntimeException error) {
+                        android.util.Log.e("TweakSettings", "Reader preset could not be applied", error);
+                        notifyUser("Could not apply this reader preset. Your documents were not changed.");
+                        return;
+                    }
+                    try {
+                        recreate();
+                    } catch (RuntimeException error) {
+                        android.util.Log.e("TweakSettings", "Reader preset refresh failed", error);
+                        notifyUser("Preset saved. Reopen Settings to refresh.");
+                    }
                 }).show()).setNegativeButton("Cancel", null).show();
     }
 
