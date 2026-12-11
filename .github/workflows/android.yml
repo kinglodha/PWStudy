@@ -55,6 +55,9 @@ jobs:
       - name: Run Recent PDF identifier regression tests
         run: python3 -m unittest discover -s tools -p 'test_recent_pdf_*.py' -v
 
+      - name: Run Downloads export regression tests
+        run: python3 -m unittest discover -s tools -p 'test_library_downloads_export.py' -v
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
