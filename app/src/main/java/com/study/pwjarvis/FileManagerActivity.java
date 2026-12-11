@@ -781,6 +781,20 @@ public final class FileManagerActivity extends Activity {
             message("Source and destination are the same; source preserved");
             return;
         }
+        // A nonconforming ACTION_CREATE_DOCUMENT provider can return an existing
+        // document instead of creating a unique name. Never open a populated
+        // destination with "w": that would truncate unrelated user data.
+        try (Cursor existing = getContentResolver().query(destination,
+                new String[]{OpenableColumns.SIZE}, null, null, null)) {
+            if (existing != null && existing.moveToFirst() && !existing.isNull(0)
+                    && existing.getLong(0) > 0) {
+                message("Destination already contains data; choose a different file name");
+                return;
+            }
+        } catch (RuntimeException unavailable) {
+            // Some providers cannot supply size metadata for a newly created file.
+            android.util.Log.w("TweakFiles", "Destination size unavailable before copy", unavailable);
+        }
         if (ACTIVE_MUTATION.get() || !ACTIVE_COPY.compareAndSet(false, true)) {
             // The document picker may return an existing provider document.
             // Never delete a URI merely because this Activity could not start
