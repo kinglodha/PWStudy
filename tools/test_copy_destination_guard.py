@@ -30,6 +30,18 @@ class CopyDestinationGuardTests(unittest.TestCase):
         self.assertLess(self.copy.index("sameDocument(source, destination)"),
                         self.copy.index("query(destination,"))
 
+    def test_unknown_or_misreported_size_requires_empty_stream(self):
+        self.assertIn("openInputStream(destination)", self.copy)
+        self.assertIn("probe.read() != -1", self.copy)
+        self.assertLess(self.copy.index("probe.read() != -1"),
+                        self.copy.index('openOutputStream(destination, "w")'))
+
+    def test_unreadable_destination_fails_closed(self):
+        self.assertIn("Cannot verify destination is empty", self.copy)
+        self.assertIn("copy cancelled to protect existing files", self.copy)
+        self.assertLess(self.copy.index("Cannot verify destination is empty"),
+                        self.copy.index("ACTIVE_COPY.compareAndSet(false, true)"))
+
 
 if __name__ == "__main__":
     unittest.main()
