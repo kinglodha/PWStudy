@@ -265,13 +265,16 @@ public class LibraryActivity extends Activity {
             Toast.makeText(this, "Save to Downloads requires Android 10 or newer.", Toast.LENGTH_LONG).show();
             return;
         }
+        Uri uri = null;
         try {
             ContentValues values = new ContentValues();
+            // Keep incomplete exports hidden until every byte has been written.
+            values.put(MediaStore.Downloads.IS_PENDING, 1);
             values.put(MediaStore.Downloads.DISPLAY_NAME, file.getName());
             values.put(MediaStore.Downloads.MIME_TYPE, file.getName().toLowerCase().endsWith(".pdf")
                     ? "application/pdf" : "application/octet-stream");
             values.put(MediaStore.Downloads.RELATIVE_PATH, "Download/PWStudy");
-            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
             if (uri == null) throw new Exception("Could not create Downloads entry");
             try (FileInputStream in = new FileInputStream(file);
                  OutputStream out = getContentResolver().openOutputStream(uri)) {
@@ -281,8 +284,21 @@ public class LibraryActivity extends Activity {
                 while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
                 out.flush();
             }
+            ContentValues complete = new ContentValues();
+            complete.put(MediaStore.Downloads.IS_PENDING, 0);
+            if (getContentResolver().update(uri, complete, null, null) != 1) {
+                throw new Exception("Could not finalize Downloads entry");
+            }
             Toast.makeText(this, "Saved to Downloads/PWStudy", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
+            // Never leave a truncated or pending document in the user's Downloads.
+            if (uri != null) {
+                try {
+                    getContentResolver().delete(uri, null, null);
+                } catch (Exception cleanupFailure) {
+                    android.util.Log.w("LibraryActivity", "Could not clean up failed export", cleanupFailure);
+                }
+            }
             Toast.makeText(this, "Export failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
