@@ -1,0 +1,29 @@
+"""Source-level regression checks for safe Recent PDF identifiers."""
+from pathlib import Path
+import unittest
+
+SOURCE = (Path(__file__).resolve().parents[1] /
+          "app/src/main/java/com/study/pwjarvis/PdfRecentHistory.java").read_text()
+
+
+class RecentPdfIdentifierSafety(unittest.TestCase):
+    def test_rejects_control_characters_before_local_path_acceptance(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertIn("ch < 0x20 || ch == 0x7f", validator)
+        self.assertLess(validator.index("ch < 0x20"), validator.index('id.startsWith("/")'))
+
+    def test_rejects_ambiguous_double_slash_paths(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertLess(validator.index('id.startsWith("//")'),
+                        validator.index('id.startsWith("/")'))
+
+    def test_history_reads_and_writes_share_validation(self):
+        self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)
+        self.assertIn("if (!validId(id)) return;", SOURCE)
+        self.assertIn("if (!validId(oldId) || !validId(newId)) return;", SOURCE)
+
+
+if __name__ == "__main__":
+    unittest.main()
