@@ -796,6 +796,15 @@ public final class FileManagerActivity extends Activity {
         }
     }
 
+    private java.io.InputStream openRequiredCopySource(Uri source) throws IOException {
+        // Java evaluates try-with-resources initializers left to right.
+        // Refuse to open the destination in truncating mode when the source
+        // provider cannot supply a readable stream.
+        java.io.InputStream input = getContentResolver().openInputStream(source);
+        if (input == null) throw new IOException("Source document stream unavailable");
+        return input;
+    }
+
     private void copyToDestination(Uri source, Uri destination) {
         // ACTION_CREATE_DOCUMENT may already have created an empty destination.
         // Never delete it when the provider returned the source itself.
@@ -827,9 +836,9 @@ public final class FileManagerActivity extends Activity {
             try {
                 verifyEmptyCopyDestination(destination);
                 if (CANCEL_COPY.get()) throw new IOException("Copy cancelled before opening destination");
-                try (java.io.InputStream input = getContentResolver().openInputStream(source);
+                try (java.io.InputStream input = openRequiredCopySource(source);
                      java.io.OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
-                if (input == null || output == null) throw new IOException("Document stream unavailable");
+                if (output == null) throw new IOException("Destination document stream unavailable");
                 byte[] buffer = new byte[64 * 1024];
                 int count;
                 long copiedBytes = 0;
