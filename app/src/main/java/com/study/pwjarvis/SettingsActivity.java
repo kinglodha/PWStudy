@@ -631,8 +631,13 @@ public class SettingsActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("120 named shades")
                 .setSingleChoiceItems(palette.names, palette.indexOf(selectedAccent()), (dialog, index) -> {
                     dialog.dismiss();
-                    AppAppearance.setAccentColor(this, palette.colours[index]);
-                    recreate();
+                    try {
+                        AppAppearance.setAccentColor(this, palette.colours[index]);
+                        recreate();
+                    } catch (RuntimeException error) {
+                        android.util.Log.e("TweakSettings", "Unable to save named accent", error);
+                        notifyUser("Could not save this shade. Your previous colour is unchanged.");
+                    }
                 }).setNegativeButton("Cancel", null).show();
     }
 
