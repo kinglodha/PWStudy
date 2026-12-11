@@ -630,13 +630,24 @@ public class SettingsActivity extends Activity {
         }
         new AlertDialog.Builder(this).setTitle("120 named shades")
                 .setSingleChoiceItems(palette.names, palette.indexOf(selectedAccent()), (dialog, index) -> {
-                    dialog.dismiss();
+                    if (index < 0 || index >= palette.colours.length) {
+                        android.util.Log.w("TweakSettings", "Invalid named-shade selection: " + index);
+                        notifyUser("This shade is unavailable. Please choose another.");
+                        return;
+                    }
                     try {
                         AppAppearance.setAccentColor(this, palette.colours[index]);
-                        recreate();
                     } catch (RuntimeException error) {
                         android.util.Log.e("TweakSettings", "Unable to save named accent", error);
-                        notifyUser("Could not save this shade. Your previous colour is unchanged.");
+                        notifyUser("Could not save this shade. Please try again.");
+                        return;
+                    }
+                    dialog.dismiss();
+                    try {
+                        recreate();
+                    } catch (RuntimeException error) {
+                        android.util.Log.e("TweakSettings", "Unable to refresh after shade change", error);
+                        notifyUser("Shade saved. Reopen Settings to refresh its appearance.");
                     }
                 }).setNegativeButton("Cancel", null).show();
     }
