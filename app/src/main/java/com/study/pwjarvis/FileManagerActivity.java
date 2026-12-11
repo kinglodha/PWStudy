@@ -774,38 +774,33 @@ public final class FileManagerActivity extends Activity {
         }
     }
 
-    private void copyToDestination(Uri source, Uri destination) {
-        // ACTION_CREATE_DOCUMENT may already have created an empty destination.
-        // Never delete it when the provider returned the source itself.
-        if (sameDocument(source, destination)) {
-            message("Source and destination are the same; source preserved");
-            return;
-        }
-        // ACTION_CREATE_DOCUMENT can return an existing file. Providers may omit or
-        // misreport SIZE, so probe the first byte before opening a truncating stream.
-        // Fail closed when neither metadata nor a readable stream can establish
-        // that the destination is empty; never overwrite an unknown user document.
-        try {
-            try (Cursor existing = getContentResolver().query(destination,
-                    new String[]{OpenableColumns.SIZE}, null, null, null)) {
-                if (existing != null && existing.moveToFirst() && !existing.isNull(0)
-                        && existing.getLong(0) > 0) {
-                    message("Destination already contains data; choose a different file name");
-                    return;
-                }
+    /** Run provider I/O on the copy worker, never on the Activity UI thread. */
+    private void verifyEmptyCopyDestination(Uri destination) throws IOException {
+        // A provider may return an existing document even for ACTION_CREATE_DOCUMENT.
+        // Unknown or unreadable contents must never be opened with truncating mode.
+        try (Cursor existing = getContentResolver().query(destination,
+                new String[]{OpenableColumns.SIZE}, null, null, null)) {
+            if (existing != null && existing.moveToFirst() && !existing.isNull(0)
+                    && existing.getLong(0) > 0) {
+                throw new IOException("Destination already contains data");
             }
         } catch (RuntimeException unavailable) {
             android.util.Log.w("TweakFiles", "Destination size unavailable before copy", unavailable);
         }
         try (java.io.InputStream probe = getContentResolver().openInputStream(destination)) {
-            if (probe == null) throw new IOException("Destination cannot be inspected");
-            if (probe.read() != -1) {
-                message("Destination already contains data; choose a different file name");
-                return;
+            if (probe == null || probe.read() != -1) {
+                throw new IOException("Destination is not verifiably empty");
             }
-        } catch (IOException | RuntimeException unavailable) {
-            android.util.Log.w("TweakFiles", "Cannot verify empty copy destination", unavailable);
-            message("Cannot verify destination is empty; copy cancelled to protect existing files");
+        } catch (RuntimeException unavailable) {
+            throw new IOException("Cannot inspect copy destination", unavailable);
+        }
+    }
+
+    private void copyToDestination(Uri source, Uri destination) {
+        // ACTION_CREATE_DOCUMENT may already have created an empty destination.
+        // Never delete it when the provider returned the source itself.
+        if (sameDocument(source, destination)) {
+            message("Source and destination are the same; source preserved");
             return;
         }
         if (ACTIVE_MUTATION.get() || !ACTIVE_COPY.compareAndSet(false, true)) {
@@ -829,8 +824,11 @@ public final class FileManagerActivity extends Activity {
             io.execute(() -> {
             boolean success = false;
             boolean transferComplete = false;
-            try (java.io.InputStream input = getContentResolver().openInputStream(source);
-                 java.io.OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
+            try {
+                verifyEmptyCopyDestination(destination);
+                if (CANCEL_COPY.get()) throw new IOException("Copy cancelled before opening destination");
+                try (java.io.InputStream input = getContentResolver().openInputStream(source);
+                     java.io.OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
                 if (input == null || output == null) throw new IOException("Document stream unavailable");
                 byte[] buffer = new byte[64 * 1024];
                 int count;
@@ -905,6 +903,7 @@ public final class FileManagerActivity extends Activity {
                     throw new IOException("Copy cancelled during final flush");
                 }
                 transferComplete = true;
+                }
             } catch (IOException | RuntimeException error) {
                 android.util.Log.w("TweakFiles", "Copy failed", error);
                 transferComplete = false;
