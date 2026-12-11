@@ -217,16 +217,15 @@ public class SettingsActivity extends Activity {
                 new AlertDialog.Builder(this).setTitle("Reset PDF settings?")
                         .setMessage("Reader themes, controls and saved reading positions will be reset.")
                         .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Reset", (dialog, which) -> {
-                            PdfReaderSettings.reset(this);
-                            recreate();
-                        }).show());
+                        .setPositiveButton("Reset", (dialog, which) ->
+                                resetReaderSettingsSafely(true)).show());
 
         addAction(pdfSection, "Reset reader defaults (keep progress)", "Restore reader options without clearing saved pages",
                 () -> new AlertDialog.Builder(this).setTitle("Reset reader defaults?")
                     .setMessage("Saved reading positions, files and toolbar layouts are kept.")
                     .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Reset", (d, w) -> { PdfReaderSettings.resetDefaults(this); recreate(); }).show());
+                    .setPositiveButton("Reset", (d, w) ->
+                            resetReaderSettingsSafely(false)).show());
         }
         if ("backup".equals(section)) {
         addHeading(root, "BACKUP & RESTORE");
@@ -692,6 +691,26 @@ public class SettingsActivity extends Activity {
             // failures while launching. Keep Settings usable if no picker works.
             android.util.Log.w("TweakSettings", "Document picker unavailable", e);
             notifyUser("Document picker unavailable.");
+        }
+    }
+
+    private void resetReaderSettingsSafely(boolean clearReadingProgress) {
+        try {
+            if (clearReadingProgress) {
+                PdfReaderSettings.reset(this);
+            } else {
+                PdfReaderSettings.resetDefaults(this);
+            }
+        } catch (RuntimeException error) {
+            android.util.Log.e("TweakSettings", "Could not reset reader settings", error);
+            notifyUser("Could not reset reader settings. Please try again.");
+            return;
+        }
+        try {
+            recreate();
+        } catch (RuntimeException error) {
+            android.util.Log.e("TweakSettings", "Could not refresh after reader reset", error);
+            notifyUser("Reader settings saved. Reopen Settings to refresh.");
         }
     }
 
