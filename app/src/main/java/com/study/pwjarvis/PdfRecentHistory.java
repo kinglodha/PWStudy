@@ -16,6 +16,14 @@ public final class PdfRecentHistory {
     /** Accept device-local paths and document URIs, never arbitrary URL schemes. */
     private static boolean validId(String id) {
         if (id == null || id.isEmpty()) return false;
+        // Reject malformed identifiers before handing them to a document provider.
+        // NUL/control characters can make file and URI operations fail later.
+        for (int i = 0; i < id.length(); i++) {
+            char ch = id.charAt(i);
+            if (ch < 0x20 || ch == 0x7f) return false;
+        }
+        // Double-leading slashes are ambiguous with authority-style paths.
+        if (id.startsWith("//")) return false;
         if (id.startsWith("/")) return true;
         try {
             Uri uri = Uri.parse(id);
