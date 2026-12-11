@@ -781,19 +781,32 @@ public final class FileManagerActivity extends Activity {
             message("Source and destination are the same; source preserved");
             return;
         }
-        // A nonconforming ACTION_CREATE_DOCUMENT provider can return an existing
-        // document instead of creating a unique name. Never open a populated
-        // destination with "w": that would truncate unrelated user data.
-        try (Cursor existing = getContentResolver().query(destination,
-                new String[]{OpenableColumns.SIZE}, null, null, null)) {
-            if (existing != null && existing.moveToFirst() && !existing.isNull(0)
-                    && existing.getLong(0) > 0) {
+        // ACTION_CREATE_DOCUMENT can return an existing file. Providers may omit or
+        // misreport SIZE, so probe the first byte before opening a truncating stream.
+        // Fail closed when neither metadata nor a readable stream can establish
+        // that the destination is empty; never overwrite an unknown user document.
+        try {
+            try (Cursor existing = getContentResolver().query(destination,
+                    new String[]{OpenableColumns.SIZE}, null, null, null)) {
+                if (existing != null && existing.moveToFirst() && !existing.isNull(0)
+                        && existing.getLong(0) > 0) {
+                    message("Destination already contains data; choose a different file name");
+                    return;
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            android.util.Log.w("TweakFiles", "Destination size unavailable before copy", unavailable);
+        }
+        try (java.io.InputStream probe = getContentResolver().openInputStream(destination)) {
+            if (probe == null) throw new IOException("Destination cannot be inspected");
+            if (probe.read() != -1) {
                 message("Destination already contains data; choose a different file name");
                 return;
             }
-        } catch (RuntimeException unavailable) {
-            // Some providers cannot supply size metadata for a newly created file.
-            android.util.Log.w("TweakFiles", "Destination size unavailable before copy", unavailable);
+        } catch (IOException | RuntimeException unavailable) {
+            android.util.Log.w("TweakFiles", "Cannot verify empty copy destination", unavailable);
+            message("Cannot verify destination is empty; copy cancelled to protect existing files");
+            return;
         }
         if (ACTIVE_MUTATION.get() || !ACTIVE_COPY.compareAndSet(false, true)) {
             // The document picker may return an existing provider document.
