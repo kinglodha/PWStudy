@@ -805,6 +805,15 @@ public final class FileManagerActivity extends Activity {
         return input;
     }
 
+    private java.io.OutputStream openCopyDestinationUnlessCancelled(Uri destination) throws IOException {
+        // A slow SAF provider may block while opening the source stream. Recheck
+        // cancellation before opening the destination in truncating write mode.
+        if (Thread.currentThread().isInterrupted() || CANCEL_COPY.get()) {
+            throw new IOException("Copy cancelled before opening destination");
+        }
+        return getContentResolver().openOutputStream(destination, "w");
+    }
+
     private void copyToDestination(Uri source, Uri destination) {
         // ACTION_CREATE_DOCUMENT may already have created an empty destination.
         // Never delete it when the provider returned the source itself.
@@ -837,7 +846,7 @@ public final class FileManagerActivity extends Activity {
                 verifyEmptyCopyDestination(destination);
                 if (CANCEL_COPY.get()) throw new IOException("Copy cancelled before opening destination");
                 try (java.io.InputStream input = openRequiredCopySource(source);
-                     java.io.OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
+                     java.io.OutputStream output = openCopyDestinationUnlessCancelled(destination)) {
                 if (output == null) throw new IOException("Destination document stream unavailable");
                 byte[] buffer = new byte[64 * 1024];
                 int count;
