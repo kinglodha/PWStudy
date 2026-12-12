@@ -43,6 +43,17 @@ class WallpaperPickerSecurityTests(unittest.TestCase):
         self.assertLess(validation.index("descriptor.getLength()"),
                         validation.index("BitmapFactory.decodeStream("))
 
+    def test_null_descriptor_uses_bounded_stream_instead_of_rejecting_image(self):
+        validation = SOURCE.split("private void validateSelectedWallpaper(", 1)[1].split(
+            "private void savePrivateWallpaperCopy(", 1)[0]
+        self.assertIn("if (descriptor != null)", validation)
+        self.assertNotIn('if (descriptor == null) throw', validation)
+        self.assertIn("getContentResolver().openInputStream(source)", validation)
+        self.assertLess(validation.index("if (descriptor != null)"),
+                        validation.index("while ((count = input.read(buffer)) != -1)"))
+        self.assertIn("if (bytes > limit)", validation)
+        self.assertIn("BitmapFactory.decodeStream(input, null, bounds)", validation)
+
     def test_stream_only_provider_fallback_keeps_decode_validation(self):
         validation = SOURCE.split("private void validateSelectedWallpaper(", 1)[1].split(
             "private void savePrivateWallpaperCopy(", 1)[0]
