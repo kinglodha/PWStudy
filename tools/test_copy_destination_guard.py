@@ -51,6 +51,13 @@ class CopyDestinationGuardTests(unittest.TestCase):
         self.assertLess(self.copy.index("openRequiredCopySource(source)"),
                         self.copy.index("openCopyDestinationUnlessCancelled(destination)"))
 
+    def test_source_read_probe_precedes_destination_open(self):
+        self.assertIn("new java.io.BufferedInputStream(openRequiredCopySource(source))", self.copy)
+        self.assertLess(self.copy.index("int firstByte = input.read()"),
+                        self.copy.index("openCopyDestinationUnlessCancelled(destination)"))
+        self.assertIn("input.reset()", self.copy)
+        self.assertIn("firstByte == -1 && totalBytes > 0", self.copy)
+
     def test_unknown_or_misreported_size_requires_empty_stream(self):
         self.assertIn("openInputStream(destination)", self.preflight)
         self.assertIn("probe.read() != -1", self.preflight)
