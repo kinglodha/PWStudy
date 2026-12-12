@@ -309,6 +309,16 @@ public class CustomizationActivity extends Activity {
      * allocation and rejects mislabeled or unreasonably large images.
      */
     private void validateSelectedWallpaper(Uri source) throws java.io.IOException {
+        // Persisted documents are referenced directly instead of copied.
+        // Reject oversized known-length images before decoding their bounds.
+        try (android.content.res.AssetFileDescriptor descriptor =
+                     getContentResolver().openAssetFileDescriptor(source, "r")) {
+            if (descriptor == null) throw new java.io.IOException("Image provider returned no file");
+            long length = descriptor.getLength();
+            if (length > 20L * 1024 * 1024) {
+                throw new java.io.IOException("Image exceeds 20 MiB");
+            }
+        }
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         try (java.io.InputStream input = getContentResolver().openInputStream(source)) {
