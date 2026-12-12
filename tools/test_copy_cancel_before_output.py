@@ -16,11 +16,14 @@ class CopyCancelBeforeOutputTests(unittest.TestCase):
         cls.source = SOURCE.read_text(encoding="utf-8")
 
     def test_source_opens_before_guarded_destination(self):
-        self.assertRegex(
-            self.source,
-            r"InputStream input = openRequiredCopySource\(source\);\s*"
-            r"java\.io\.OutputStream output = openCopyDestinationUnlessCancelled\(destination\)"
-        )
+        worker = self.source.split("private void copyToDestination(Uri source, Uri destination)", 1)[1]
+        # The buffered source probe deliberately separates source opening from
+        # destination opening; requiring adjacent declarations is now obsolete.
+        self.assertIn("new java.io.BufferedInputStream(openRequiredCopySource(source))", worker)
+        self.assertLess(worker.index("openRequiredCopySource(source)"),
+                        worker.index("openCopyDestinationUnlessCancelled(destination)"))
+        self.assertLess(worker.index("input.reset()"),
+                        worker.index("openCopyDestinationUnlessCancelled(destination)"))
 
     def test_cancellation_guard_precedes_truncating_open(self):
         helper = self.source.split("private java.io.OutputStream openCopyDestinationUnlessCancelled", 1)[1]
