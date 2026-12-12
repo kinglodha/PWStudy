@@ -54,6 +54,16 @@ class WallpaperPickerSecurityTests(unittest.TestCase):
         self.assertNotIn("catch (SecurityException", validation)
 
 
+    def test_unknown_length_document_stream_is_bounded_before_decode(self):
+        validation = SOURCE.split("private void validateSelectedWallpaper(", 1)[1].split(
+            "private void savePrivateWallpaperCopy(", 1)[0]
+        self.assertIn("while ((count = input.read(buffer)) != -1)", validation)
+        self.assertIn("if (bytes > limit) throw new java.io.IOException", validation)
+        self.assertIn('if (bytes == 0) throw new java.io.IOException("Image is empty")', validation)
+        self.assertLess(validation.index("if (bytes > limit)"),
+                        validation.index("BitmapFactory.decodeStream("))
+
+
 
 if __name__ == "__main__":
     unittest.main()
