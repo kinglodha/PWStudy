@@ -19,6 +19,14 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertLess(validator.index('id.startsWith("//")'),
                         validator.index('id.startsWith("/")'))
 
+    def test_encoded_controls_are_rejected_before_provider_access(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertIn("String decoded = Uri.decode(id);", validator)
+        self.assertIn("decoded.charAt(i)", validator)
+        self.assertLess(validator.index("Uri.decode(id)"), validator.index("Uri.parse(id)"))
+        self.assertLess(validator.index("decoded.charAt(i)"), validator.index("uri.getAuthority()"))
+
     def test_history_reads_and_writes_share_validation(self):
         self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)
         self.assertIn("if (!validId(id)) return;", SOURCE)
