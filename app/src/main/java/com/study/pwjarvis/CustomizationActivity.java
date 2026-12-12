@@ -313,10 +313,14 @@ public class CustomizationActivity extends Activity {
         // Reject oversized known-length images before decoding their bounds.
         try (android.content.res.AssetFileDescriptor descriptor =
                      getContentResolver().openAssetFileDescriptor(source, "r")) {
-            if (descriptor == null) throw new java.io.IOException("Image provider returned no file");
-            long length = descriptor.getLength();
-            if (length > 20L * 1024 * 1024) {
-                throw new java.io.IOException("Image exceeds 20 MiB");
+            // A null descriptor does not imply an unreadable image: some
+            // providers support openInputStream() without exposing a file.
+            // The bounded stream check below remains mandatory either way.
+            if (descriptor != null) {
+                long length = descriptor.getLength();
+                if (length > 20L * 1024 * 1024) {
+                    throw new java.io.IOException("Image exceeds 20 MiB");
+                }
             }
         } catch (java.io.FileNotFoundException | UnsupportedOperationException noDescriptor) {
             // Some gallery providers expose a readable stream but no asset descriptor.
