@@ -266,10 +266,12 @@ public class CustomizationActivity extends Activity {
                 return;
             }
             try {
-                validateSelectedWallpaper(uri);
+                // Temporary gallery grants are validated during the bounded private copy.
+                // Avoid reopening one-shot provider streams before copying them.
                 // ACTION_OPEN_DOCUMENT normally grants persistence, but some gallery
                 // providers return only a temporary read grant on Android 15.
                 if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+                    validateSelectedWallpaper(uri);
                     // A successful grant must not be leaked if saving the selection
                     // fails. Never release a grant already used by the current image.
                     String previous = AppAppearance.backgroundUri(this);
