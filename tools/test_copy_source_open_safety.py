@@ -12,7 +12,9 @@ class CopySourceOpenSafetyTests(unittest.TestCase):
         cls.copy = cls.source.split("private void copyToDestination(Uri source, Uri destination)", 1)[1]
 
     def test_source_stream_is_required_before_truncating_destination(self):
-        self.assertIn("java.io.InputStream input = openRequiredCopySource(source)", self.copy)
+        self.assertIn("new java.io.BufferedInputStream(openRequiredCopySource(source))", self.copy)
+        self.assertLess(self.copy.index("input.reset()"),
+                        self.copy.index("openCopyDestinationUnlessCancelled(destination)"))
         self.assertLess(self.copy.index("openRequiredCopySource(source)"),
                         self.copy.index("openCopyDestinationUnlessCancelled(destination)"))
         output_helper = self.source.split("private java.io.OutputStream openCopyDestinationUnlessCancelled", 1)[1].split("private void copyToDestination", 1)[0]
