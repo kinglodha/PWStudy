@@ -22,6 +22,19 @@ class WallpaperPickerSecurityTests(unittest.TestCase):
         self.assertIn("catch (ActivityNotFoundException | SecurityException missingGallery)", picker)
         self.assertIn('Toast.makeText(this, "Image picker unavailable"', picker)
 
+    def test_ambiguous_picker_results_are_rejected_before_image_access(self):
+        result = SOURCE.split("@Override protected void onActivityResult", 1)[1]
+        guard = result.split("validateSelectedWallpaper(uri);", 1)[0]
+        self.assertIn("clips.getItemCount() != 1", guard)
+        self.assertIn("!uri.equals(clips.getItemAt(0).getUri())", guard)
+        self.assertIn('Select only one image', guard)
+        self.assertIn('catch (RuntimeException malformedResult)', guard)
+        self.assertIn('"content".equalsIgnoreCase(uri.getScheme())', guard)
+        self.assertIn('"file".equalsIgnoreCase(uri.getScheme())', guard)
+        self.assertLess(guard.index("clips.getItemCount() != 1"),
+                        guard.index('if (uri == null ||'))
+
+
 
 if __name__ == "__main__":
     unittest.main()
