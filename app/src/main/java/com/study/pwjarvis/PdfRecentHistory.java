@@ -24,7 +24,6 @@ public final class PdfRecentHistory {
         }
         // Double-leading slashes are ambiguous with authority-style paths.
         if (id.startsWith("//")) return false;
-        if (id.startsWith("/")) return true;
         try {
             // Encoded control bytes are just as unsafe as literal controls when
             // a provider decodes the URI before opening a document.
@@ -33,6 +32,9 @@ public final class PdfRecentHistory {
                 char ch = decoded.charAt(i);
                 if (ch < 0x20 || ch == 0x7f) return false;
             }
+            // Apply decoded-character checks to absolute local paths too.
+            // Previously /folder/%00.pdf bypassed this validation.
+            if (id.startsWith("/")) return true;
             Uri uri = Uri.parse(id);
             String scheme = uri.getScheme();
             if ("content".equalsIgnoreCase(scheme)) {
