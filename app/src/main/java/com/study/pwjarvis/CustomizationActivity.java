@@ -240,13 +240,29 @@ public class CustomizationActivity extends Activity {
         if (request == PICK_BACKGROUND) {
             // Some photo pickers return the selection only through ClipData.
             // Never interpret an unrelated activity result as a wallpaper.
-            Uri uri = data.getData();
-            if (uri == null && data.getClipData() != null
-                    && data.getClipData().getItemCount() > 0) {
-                uri = data.getClipData().getItemAt(0).getUri();
+            // OEM pickers may return multiple items or disagreeing data/ClipData.
+            // Reject ambiguity rather than silently saving the wrong image.
+            Uri uri;
+            try {
+                uri = data.getData();
+                android.content.ClipData clips = data.getClipData();
+                if (clips != null) {
+                    if (clips.getItemCount() != 1 || clips.getItemAt(0) == null
+                            || clips.getItemAt(0).getUri() == null
+                            || (uri != null && !uri.equals(clips.getItemAt(0).getUri()))) {
+                        Toast.makeText(this, "Select only one image", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (uri == null) uri = clips.getItemAt(0).getUri();
+                }
+            } catch (RuntimeException malformedResult) {
+                android.util.Log.w("TweakAppearance", "Invalid image picker result", malformedResult);
+                Toast.makeText(this, "Unable to read selected image", Toast.LENGTH_SHORT).show();
+                return;
             }
-            if (uri == null) {
-                Toast.makeText(this, "No image was selected", Toast.LENGTH_SHORT).show();
+            if (uri == null || (!"content".equalsIgnoreCase(uri.getScheme())
+                    && !"file".equalsIgnoreCase(uri.getScheme()))) {
+                Toast.makeText(this, "Choose a local image", Toast.LENGTH_SHORT).show();
                 return;
             }
             try {
