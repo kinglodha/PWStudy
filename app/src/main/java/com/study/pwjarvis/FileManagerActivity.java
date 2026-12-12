@@ -750,6 +750,19 @@ public final class FileManagerActivity extends Activity {
      */
     private boolean sameDocument(Uri source, Uri destination) {
         if (source.equals(destination)) return true;
+        // Different file: URI spellings (including "..") may identify the
+        // same local file. Never truncate the source through a path alias.
+        if ("file".equals(source.getScheme()) && "file".equals(destination.getScheme())) {
+            try {
+                String sourcePath = source.getPath();
+                String destinationPath = destination.getPath();
+                return sourcePath == null || destinationPath == null
+                        || new File(sourcePath).getCanonicalFile()
+                            .equals(new File(destinationPath).getCanonicalFile());
+            } catch (IOException | RuntimeException unsafePath) {
+                return true; // Fail closed on unresolvable local aliases.
+            }
+        }
         if (!"content".equals(source.getScheme()) || !"content".equals(destination.getScheme())
                 || !java.util.Objects.equals(source.getAuthority(), destination.getAuthority())) {
             return false;
