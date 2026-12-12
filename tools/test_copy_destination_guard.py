@@ -29,6 +29,20 @@ class CopyDestinationGuardTests(unittest.TestCase):
         self.assertLess(self.copy.index("sameDocument(source, destination)"),
                         self.copy.index("verifyEmptyCopyDestination(destination)"))
 
+    def test_local_aliases_use_canonical_paths_before_destination_open(self):
+        guard = self.source.split("private boolean sameDocument(Uri source, Uri destination)", 1)[1].split("private void copyToDestination", 1)[0]
+        self.assertIn('"file".equals(source.getScheme())', guard)
+        self.assertIn('"file".equals(destination.getScheme())', guard)
+        self.assertIn("new File(sourcePath).getCanonicalFile()", guard)
+        self.assertIn("new File(destinationPath).getCanonicalFile()", guard)
+        self.assertIn("return sourcePath == null || destinationPath == null", guard)
+        self.assertIn("catch (IOException | RuntimeException unsafePath)", guard)
+        self.assertIn("return true; // Fail closed", guard)
+
+    def test_alias_guard_precedes_any_destination_write(self):
+        self.assertLess(self.copy.index("sameDocument(source, destination)"),
+                        self.copy.index("openCopyDestinationUnlessCancelled(destination)"))
+
     def test_unknown_or_misreported_size_requires_empty_stream(self):
         self.assertIn("openInputStream(destination)", self.preflight)
         self.assertIn("probe.read() != -1", self.preflight)
