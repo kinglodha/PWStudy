@@ -34,6 +34,14 @@ class WallpaperPickerSecurityTests(unittest.TestCase):
         self.assertLess(guard.index("clips.getItemCount() != 1"),
                         guard.index('if (uri == null ||'))
 
+    def test_known_length_document_size_checked_before_decode(self):
+        validation = SOURCE.split("private void validateSelectedWallpaper(", 1)[1].split(
+            "private void savePrivateWallpaperCopy(", 1)[0]
+        self.assertIn('openAssetFileDescriptor(source, "r")', validation)
+        self.assertIn("descriptor.getLength()", validation)
+        self.assertIn("length > 20L * 1024 * 1024", validation)
+        self.assertLess(validation.index("descriptor.getLength()"),
+                        validation.index("BitmapFactory.decodeStream("))
 
 
 if __name__ == "__main__":
