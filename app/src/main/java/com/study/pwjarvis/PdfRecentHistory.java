@@ -26,6 +26,13 @@ public final class PdfRecentHistory {
         if (id.startsWith("//")) return false;
         if (id.startsWith("/")) return true;
         try {
+            // Encoded control bytes are just as unsafe as literal controls when
+            // a provider decodes the URI before opening a document.
+            String decoded = Uri.decode(id);
+            for (int i = 0; i < decoded.length(); i++) {
+                char ch = decoded.charAt(i);
+                if (ch < 0x20 || ch == 0x7f) return false;
+            }
             Uri uri = Uri.parse(id);
             String scheme = uri.getScheme();
             if ("content".equalsIgnoreCase(scheme)) {
