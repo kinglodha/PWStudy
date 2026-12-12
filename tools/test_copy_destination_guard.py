@@ -43,6 +43,14 @@ class CopyDestinationGuardTests(unittest.TestCase):
         self.assertLess(self.copy.index("sameDocument(source, destination)"),
                         self.copy.index("openCopyDestinationUnlessCancelled(destination)"))
 
+    def test_source_metadata_precedes_truncating_destination_open(self):
+        # A source provider should be queried before any destination stream
+        # can truncate an aliased document.
+        self.assertLess(self.copy.index("query(source,"),
+                        self.copy.index("openCopyDestinationUnlessCancelled(destination)"))
+        self.assertLess(self.copy.index("openRequiredCopySource(source)"),
+                        self.copy.index("openCopyDestinationUnlessCancelled(destination)"))
+
     def test_unknown_or_misreported_size_requires_empty_stream(self):
         self.assertIn("openInputStream(destination)", self.preflight)
         self.assertIn("probe.read() != -1", self.preflight)
