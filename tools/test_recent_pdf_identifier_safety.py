@@ -35,6 +35,14 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertLess(validator.index('if ("content".equalsIgnoreCase(scheme))'),
                         validator.index('if ("file".equalsIgnoreCase(scheme))'))
 
+    def test_encoded_controls_are_checked_for_absolute_local_paths(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertLess(validator.index("Uri.decode(id)"),
+                        validator.index('if (id.startsWith("/")) return true;'))
+        self.assertLess(validator.index("decoded.charAt(i)"),
+                        validator.index('if (id.startsWith("/")) return true;'))
+
     def test_history_reads_and_writes_share_validation(self):
         self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)
         self.assertIn("if (!validId(id)) return;", SOURCE)
