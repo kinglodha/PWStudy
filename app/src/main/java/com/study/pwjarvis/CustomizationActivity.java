@@ -323,6 +323,21 @@ public class CustomizationActivity extends Activity {
             // Still validate the actual image stream below; do not ignore access denial.
             android.util.Log.d("TweakAppearance", "Image descriptor unavailable", noDescriptor);
         }
+        // A descriptor may report UNKNOWN_LENGTH or be unavailable entirely.
+        // Enforce the same byte limit on the actual stream before retaining a
+        // persistable URI; otherwise a huge document could bypass the copy limit.
+        final long limit = 20L * 1024 * 1024;
+        long bytes = 0;
+        try (java.io.InputStream input = getContentResolver().openInputStream(source)) {
+            if (input == null) throw new java.io.IOException("Image provider returned no stream");
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                bytes += count;
+                if (bytes > limit) throw new java.io.IOException("Image exceeds 20 MiB");
+            }
+        }
+        if (bytes == 0) throw new java.io.IOException("Image is empty");
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         try (java.io.InputStream input = getContentResolver().openInputStream(source)) {
