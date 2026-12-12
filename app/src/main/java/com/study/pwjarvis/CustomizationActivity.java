@@ -318,6 +318,10 @@ public class CustomizationActivity extends Activity {
             if (length > 20L * 1024 * 1024) {
                 throw new java.io.IOException("Image exceeds 20 MiB");
             }
+        } catch (java.io.FileNotFoundException | UnsupportedOperationException noDescriptor) {
+            // Some gallery providers expose a readable stream but no asset descriptor.
+            // Still validate the actual image stream below; do not ignore access denial.
+            android.util.Log.d("TweakAppearance", "Image descriptor unavailable", noDescriptor);
         }
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
