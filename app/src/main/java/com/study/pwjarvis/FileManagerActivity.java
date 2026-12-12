@@ -871,8 +871,16 @@ public final class FileManagerActivity extends Activity {
                     android.util.Log.d("TweakFiles", "Source size unavailable");
                 }
                 final long totalBytes = expectedBytes;
-                try (java.io.InputStream input = openRequiredCopySource(source);
-                     java.io.OutputStream output = openCopyDestinationUnlessCancelled(destination)) {
+                // Probe the source before opening a potentially truncating destination.
+                // Buffering supplies mark/reset for providers that do not support it.
+                try (java.io.BufferedInputStream input = new java.io.BufferedInputStream(openRequiredCopySource(source))) {
+                input.mark(1);
+                int firstByte = input.read();
+                input.reset();
+                if (firstByte == -1 && totalBytes > 0) {
+                    throw new IOException("Source ended before copy could start");
+                }
+                try (java.io.OutputStream output = openCopyDestinationUnlessCancelled(destination)) {
                 if (output == null) throw new IOException("Destination document stream unavailable");
                 byte[] buffer = new byte[64 * 1024];
                 int count;
@@ -935,6 +943,7 @@ public final class FileManagerActivity extends Activity {
                     throw new IOException("Copy cancelled during final flush");
                 }
                 transferComplete = true;
+                }
                 }
             } catch (IOException | RuntimeException error) {
                 android.util.Log.w("TweakFiles", "Copy failed", error);
