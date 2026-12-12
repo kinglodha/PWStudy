@@ -858,16 +858,10 @@ public final class FileManagerActivity extends Activity {
             try {
                 verifyEmptyCopyDestination(destination);
                 if (CANCEL_COPY.get()) throw new IOException("Copy cancelled before opening destination");
-                try (java.io.InputStream input = openRequiredCopySource(source);
-                     java.io.OutputStream output = openCopyDestinationUnlessCancelled(destination)) {
-                if (output == null) throw new IOException("Destination document stream unavailable");
-                byte[] buffer = new byte[64 * 1024];
-                int count;
-                long copiedBytes = 0;
-                long lastReportedBytes = 0;
+                // Read source metadata before opening a truncating destination stream.
+                // A provider may expose source and destination through different URI
+                // forms; avoid querying source metadata after the write has begun.
                 long expectedBytes = -1;
-                // Some SAF providers cannot report a size. In that case keep
-                // showing transferred MiB rather than guessing a percentage.
                 try (Cursor metadata = getContentResolver().query(source,
                         new String[]{OpenableColumns.SIZE}, null, null, null)) {
                     if (metadata != null && metadata.moveToFirst() && !metadata.isNull(0)) {
@@ -877,6 +871,13 @@ public final class FileManagerActivity extends Activity {
                     android.util.Log.d("TweakFiles", "Source size unavailable");
                 }
                 final long totalBytes = expectedBytes;
+                try (java.io.InputStream input = openRequiredCopySource(source);
+                     java.io.OutputStream output = openCopyDestinationUnlessCancelled(destination)) {
+                if (output == null) throw new IOException("Destination document stream unavailable");
+                byte[] buffer = new byte[64 * 1024];
+                int count;
+                long copiedBytes = 0;
+                long lastReportedBytes = 0;
                 int consecutiveEmptyReads = 0;
                 while ((count = input.read(buffer)) != -1) {
                     if (Thread.currentThread().isInterrupted() || CANCEL_COPY.get()) throw new IOException("Copy cancelled or interrupted");
