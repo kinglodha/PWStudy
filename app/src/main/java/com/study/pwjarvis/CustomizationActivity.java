@@ -220,15 +220,16 @@ public class CustomizationActivity extends Activity {
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try {
             startActivityForResult(pick, PICK_BACKGROUND);
-        } catch (ActivityNotFoundException unavailable) {
-            // Some Android devices provide a gallery but no document picker.
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            // A device may block the document picker even when a gallery exists.
             // GET_CONTENT grants temporary access; the result is copied privately.
             Intent gallery = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*");
             gallery.addCategory(Intent.CATEGORY_OPENABLE);
             gallery.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             try {
                 startActivityForResult(gallery, PICK_BACKGROUND);
-            } catch (ActivityNotFoundException missingGallery) {
+            } catch (ActivityNotFoundException | SecurityException missingGallery) {
+                android.util.Log.w("TweakAppearance", "No accessible image picker", missingGallery);
                 Toast.makeText(this, "Image picker unavailable", Toast.LENGTH_SHORT).show();
             }
         }
