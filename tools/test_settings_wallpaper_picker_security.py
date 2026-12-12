@@ -43,6 +43,17 @@ class WallpaperPickerSecurityTests(unittest.TestCase):
         self.assertLess(validation.index("descriptor.getLength()"),
                         validation.index("BitmapFactory.decodeStream("))
 
+    def test_stream_only_provider_fallback_keeps_decode_validation(self):
+        validation = SOURCE.split("private void validateSelectedWallpaper(", 1)[1].split(
+            "private void savePrivateWallpaperCopy(", 1)[0]
+        self.assertIn("catch (java.io.FileNotFoundException | UnsupportedOperationException noDescriptor)", validation)
+        self.assertIn("getContentResolver().openInputStream(source)", validation)
+        self.assertIn("bounds.outWidth <= 0 || bounds.outHeight <= 0", validation)
+        self.assertLess(validation.index("catch (java.io.FileNotFoundException"),
+                        validation.index("BitmapFactory.decodeStream("))
+        self.assertNotIn("catch (SecurityException", validation)
+
+
 
 if __name__ == "__main__":
     unittest.main()
