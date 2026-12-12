@@ -65,6 +65,19 @@ class WallpaperPickerSecurityTests(unittest.TestCase):
         self.assertNotIn("catch (SecurityException", validation)
 
 
+    def test_temporary_gallery_copy_validates_without_preopening_stream(self):
+        result = SOURCE.split("@Override protected void onActivityResult", 1)[1].split(
+            "private void validateSelectedWallpaper(", 1)[0]
+        persistable = result.index("if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0)")
+        validation = result.index("validateSelectedWallpaper(uri);")
+        fallback = result.index("savePrivateWallpaperCopy(uri);")
+        self.assertLess(persistable, validation)
+        self.assertLess(validation, fallback)
+        self.assertNotIn("validateSelectedWallpaper(uri);", result[:persistable])
+        copy = SOURCE.split("private void savePrivateWallpaperCopy(", 1)[1]
+        self.assertIn("if (copied > limit)", copy)
+        self.assertIn("BitmapFactory.decodeFile(temporary.getAbsolutePath(), bounds)", copy)
+
     def test_unknown_length_document_stream_is_bounded_before_decode(self):
         validation = SOURCE.split("private void validateSelectedWallpaper(", 1)[1].split(
             "private void savePrivateWallpaperCopy(", 1)[0]
