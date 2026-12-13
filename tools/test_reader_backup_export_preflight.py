@@ -20,5 +20,20 @@ class ReaderBackupExportPreflightTest(unittest.TestCase):
         self.assertIn("return;", block[:open_output])
 
 
+    def test_success_is_reported_only_after_provider_stream_closes(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("if (request == EXPORT_READER) {")
+        end = source.index("} else if (request == IMPORT_READER)", start)
+        block = source[start:end]
+        open_stream = block.index('try (OutputStream out =')
+        success = block.index('notifyUser("Reader preferences exported.");')
+        failure = block.index('notifyUser("Could not export reader preferences.");')
+        close_boundary = block.index('} catch (Exception e)', open_stream)
+        self.assertLess(open_stream, close_boundary)
+        self.assertLess(close_boundary, failure)
+        self.assertLess(failure, success)
+        self.assertIn("return;", block[failure:success])
+
+
 if __name__ == "__main__":
     unittest.main()
