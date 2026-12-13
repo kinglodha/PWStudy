@@ -39,9 +39,16 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
             "/** Ignore malformed historical entries", 1)[0]
         self.assertLess(validator.index("Uri.decode(id)"),
-                        validator.index('if (id.startsWith("/")) return true;'))
+                        validator.index('if (id.startsWith("/")) return id.length() > 1'))
         self.assertLess(validator.index("decoded.charAt(i)"),
                         validator.index('if (id.startsWith("/")) return true;'))
+
+    def test_filesystem_roots_cannot_enter_recent_pdf_history(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertIn('id.startsWith("/")) return id.length() > 1', validator)
+        self.assertIn('!"/".equals(decoded)', validator)
+        self.assertIn('path.startsWith("/") && path.length() > 1', validator)
 
     def test_history_reads_and_writes_share_validation(self):
         self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)
