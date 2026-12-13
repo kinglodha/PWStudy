@@ -20,6 +20,19 @@ class ReaderBackupExportPreflightTest(unittest.TestCase):
         self.assertIn("return;", block[:open_output])
 
 
+    def test_export_size_limit_precedes_destination_truncation(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("if (request == EXPORT_READER) {")
+        end = source.index("} else if (request == IMPORT_READER)", start)
+        block = source[start:end]
+        serialized = block.index("payload = PdfReaderSettings.exportDefaults(this)")
+        limit = block.index("if (payload.length > 65536)")
+        destination = block.index('openOutputStream(backupUri, "wt")')
+        self.assertLess(serialized, limit)
+        self.assertLess(limit, destination)
+        self.assertIn("return;", block[limit:destination])
+
+
     def test_success_is_reported_only_after_provider_stream_closes(self):
         source = SOURCE.read_text(encoding="utf-8")
         start = source.index("if (request == EXPORT_READER) {")
