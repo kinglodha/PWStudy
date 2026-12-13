@@ -786,6 +786,12 @@ public class SettingsActivity extends Activity {
                 notifyUser("Could not prepare reader preferences. Existing backup was not opened.");
                 return;
             }
+            // Import rejects backups over 64 KiB. Reject oversized exports before
+            // opening a potentially existing destination in truncate mode.
+            if (payload.length > 65536) {
+                notifyUser("Reader preferences backup is too large. Existing backup was not opened.");
+                return;
+            }
             try (OutputStream out = getContentResolver().openOutputStream(backupUri, "wt")) {
                 if (out == null) throw new java.io.IOException("Cannot open destination");
                 out.write(payload);
