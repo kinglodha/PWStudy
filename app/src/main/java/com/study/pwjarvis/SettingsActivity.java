@@ -52,7 +52,14 @@ public class SettingsActivity extends Activity {
             android.util.Log.w("TweakSettings", "Invalid Settings section extra", error);
             section = null;
         }
-        if (section == null || section.isEmpty()) { showDashboardSafely(); return; }
+        if (section == null || section.isEmpty() || !isKnownSection(section)) {
+            if (section != null && !section.isEmpty()) {
+                android.util.Log.w("TweakSettings", "Unknown Settings section; showing dashboard");
+            }
+            section = null;
+            showDashboardSafely();
+            return;
+        }
         try { buildDetail(); } catch (RuntimeException e) {
             android.util.Log.e("TweakSettings", "Section failed: " + section, e);
             headings.clear(); searchRows.clear(); iconPreview = null; iconSummary = null;
@@ -71,6 +78,13 @@ public class SettingsActivity extends Activity {
         Button retry = new Button(this); retry.setText("Retry"); retry.setOnClickListener(v -> recreate()); panel.addView(retry);
         Button back = new Button(this); back.setText("Back to settings"); back.setOnClickListener(v -> finish()); panel.addView(back);
         ScrollView scroll = new ScrollView(this); scroll.addView(panel); attachScreen(scroll);
+    }
+
+    private static boolean isKnownSection(String name) {
+        return "appearance".equals(name) || "icon".equals(name)
+                || "home".equals(name) || "pdf".equals(name)
+                || "telegram".equals(name) || "storage".equals(name)
+                || "backup".equals(name);
     }
 
     private String sectionTitle() {
