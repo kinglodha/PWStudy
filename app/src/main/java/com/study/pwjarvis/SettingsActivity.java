@@ -790,8 +790,13 @@ public class SettingsActivity extends Activity {
                 if (out == null) throw new java.io.IOException("Cannot open destination");
                 out.write(payload);
                 out.flush();
-                notifyUser("Reader preferences exported.");
-            } catch (Exception e) { notifyUser("Could not export reader preferences."); }
+            } catch (Exception e) {
+                android.util.Log.e("TweakSettings", "Reader backup export failed", e);
+                notifyUser("Could not export reader preferences.");
+                return;
+            }
+            // Report success only after the provider stream closes successfully.
+            notifyUser("Reader preferences exported.");
         } else if (request == IMPORT_READER) {
             try (InputStream in = getContentResolver().openInputStream(backupUri)) {
                 if (in == null) throw new java.io.IOException("Cannot open backup");
