@@ -1,0 +1,24 @@
+"""Source-level guard for backup export ordering; device tests are still required."""
+from pathlib import Path
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[1] / "app/src/main/java/com/study/pwjarvis/SettingsActivity.java"
+
+
+class ReaderBackupExportPreflightTest(unittest.TestCase):
+    def test_serialization_precedes_truncating_document_open(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("if (request == EXPORT_READER) {")
+        end = source.index("} else if (request == IMPORT_READER)", start)
+        block = source[start:end]
+        prepare = block.index("payload = PdfReaderSettings.exportDefaults(this)")
+        open_output = block.index('openOutputStream(backupUri, "wt")')
+        write = block.index("out.write(payload)")
+        self.assertLess(prepare, open_output)
+        self.assertLess(open_output, write)
+        self.assertIn("catch (Exception error)", block[:open_output])
+        self.assertIn("return;", block[:open_output])
+
+
+if __name__ == "__main__":
+    unittest.main()
