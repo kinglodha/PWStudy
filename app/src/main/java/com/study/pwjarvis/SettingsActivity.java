@@ -821,9 +821,18 @@ public class SettingsActivity extends Activity {
                     .setPositiveButton("Restore", (d, w) -> {
                         try {
                             PdfReaderSettings.importDefaults(this, settings);
-                            notifyUser("Reader preferences restored.");
+                        } catch (Exception e) {
+                            android.util.Log.e("TweakSettings", "Reader backup restore failed", e);
+                            notifyUser("Could not restore reader preferences.");
+                            return;
+                        }
+                        notifyUser("Reader preferences restored.");
+                        try {
                             recreate();
-                        } catch (Exception e) { notifyUser("Invalid reader backup."); }
+                        } catch (RuntimeException error) {
+                            android.util.Log.e("TweakSettings", "Reader backup refresh failed", error);
+                            notifyUser("Preferences restored. Reopen Settings to refresh.");
+                        }
                     }).show();
             } catch (Exception e) { notifyUser("Invalid or unreadable reader backup. No settings changed."); }
         }
