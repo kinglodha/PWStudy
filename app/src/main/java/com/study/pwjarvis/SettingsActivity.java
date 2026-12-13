@@ -775,9 +775,20 @@ public class SettingsActivity extends Activity {
             return;
         }
         if (request == EXPORT_READER) {
+            // Serialize before opening in truncate mode: a failed export must not
+            // destroy an existing backup selected in the document picker.
+            final byte[] payload;
+            try {
+                payload = PdfReaderSettings.exportDefaults(this).toString(2)
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            } catch (Exception error) {
+                android.util.Log.e("TweakSettings", "Could not prepare reader backup", error);
+                notifyUser("Could not prepare reader preferences. Existing backup was not opened.");
+                return;
+            }
             try (OutputStream out = getContentResolver().openOutputStream(backupUri, "wt")) {
                 if (out == null) throw new java.io.IOException("Cannot open destination");
-                out.write(PdfReaderSettings.exportDefaults(this).toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                out.write(payload);
                 out.flush();
                 notifyUser("Reader preferences exported.");
             } catch (Exception e) { notifyUser("Could not export reader preferences."); }
