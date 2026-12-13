@@ -53,7 +53,7 @@ class SettingsSectionNavigationRegression(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertRegex(
             match.group(1),
-            r"back\.setOnClickListener\(v -> \{\s*section = null;.*?showDashboardSafely\(\);",
+            r"back\.setOnClickListener\(v -> \{\s*section = null;(?s:.*?)showDashboardSafely\(\);",
         )
 
     def test_valid_section_failure_has_recovery_ui(self):
