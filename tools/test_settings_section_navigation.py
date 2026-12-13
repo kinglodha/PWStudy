@@ -45,6 +45,17 @@ class SettingsSectionNavigationRegression(unittest.TestCase):
             r"[^}]*section = null;",
         )
 
+    def test_section_error_back_returns_to_dashboard(self):
+        match = re.search(
+            r"private void showSectionError\(RuntimeException error\)\s*\{(.*?)\n    \}",
+            self.source, re.S,
+        )
+        self.assertIsNotNone(match)
+        self.assertRegex(
+            match.group(1),
+            r"back\.setOnClickListener\(v -> \{\s*section = null;.*?showDashboardSafely\(\);",
+        )
+
     def test_valid_section_failure_has_recovery_ui(self):
         self.assertIn("try { buildDetail(); } catch (RuntimeException e)", self.source)
         self.assertIn("showSectionError(e);", self.source)
