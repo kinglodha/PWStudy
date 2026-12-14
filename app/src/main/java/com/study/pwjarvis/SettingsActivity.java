@@ -629,6 +629,11 @@ public class SettingsActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Change app icon")
                 .setSingleChoiceItems(new String[]{"Black hole", "Minimal infinity"}, checked,
                         (dialog, index) -> {
+                            if (index != 0 && index != 1) {
+                                android.util.Log.w("TweakSettings", "Invalid launcher icon index: " + index);
+                                notifyUser("This launcher icon is unavailable. Please choose another.");
+                                return;
+                            }
                             dialog.dismiss();
                             changeLauncher(index == 0 ? LauncherIcons.ORIGINAL : LauncherIcons.MINIMAL);
                         })
