@@ -873,6 +873,8 @@ public final class FileManagerActivity extends Activity {
                 final long totalBytes = expectedBytes;
                 // Probe the source before opening a potentially truncating destination.
                 // Buffering supplies mark/reset for providers that do not support it.
+                java.security.MessageDigest writtenDigest;
+                long copiedBytes = 0;
                 try (java.io.BufferedInputStream input = new java.io.BufferedInputStream(openRequiredCopySource(source))) {
                 input.mark(1);
                 int firstByte = input.read();
@@ -884,10 +886,8 @@ public final class FileManagerActivity extends Activity {
                 if (output == null) throw new IOException("Destination document stream unavailable");
                 byte[] buffer = new byte[64 * 1024];
                 int count;
-                long copiedBytes = 0;
                 long lastReportedBytes = 0;
                 int consecutiveEmptyReads = 0;
-                java.security.MessageDigest writtenDigest;
                 try {
                     writtenDigest = java.security.MessageDigest.getInstance("SHA-256");
                 } catch (java.security.NoSuchAlgorithmException unavailable) {
