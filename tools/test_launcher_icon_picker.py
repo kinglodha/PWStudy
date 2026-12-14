@@ -37,6 +37,19 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertLess(picker.index("return;", picker.index("catch (RuntimeException error)")),
                         picker.index("new AlertDialog.Builder(this)"))
 
+    def test_successful_launcher_switch_survives_preview_refresh_failure(self):
+        settings = SOURCE.read_text(encoding="utf-8")
+        start = settings.index("private void changeLauncher(String alias)")
+        end = settings.index("private void chooseNamedAccent()", start)
+        method = settings[start:end]
+        self.assertIn("LauncherIcons.select(this, alias);", method)
+        self.assertIn("catch (RuntimeException refreshError)", method)
+        self.assertIn("App icon saved. Reopen Settings", method)
+        self.assertLess(method.index("LauncherIcons.select(this, alias);"),
+                        method.index("try {", method.index("LauncherIcons.select(this, alias);")))
+        self.assertLess(method.index("catch (RuntimeException refreshError)"),
+                        method.index("catch (RuntimeException error)"))
+
     def test_invalid_picker_index_cannot_switch_launcher(self):
         settings = SOURCE.read_text(encoding="utf-8")
         start = settings.index("private void chooseAppIcon()")
