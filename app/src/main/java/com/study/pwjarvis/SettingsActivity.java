@@ -643,7 +643,15 @@ public class SettingsActivity extends Activity {
     private void changeLauncher(String alias) {
         try {
             LauncherIcons.select(this, alias);
-            refreshIcon();
+            // The launcher change is already committed. A failed Settings refresh
+            // must not be reported as a failed icon change.
+            try {
+                refreshIcon();
+            } catch (RuntimeException refreshError) {
+                android.util.Log.w("TweakSettings", "Launcher changed but Settings icon refresh failed", refreshError);
+                notifyUser("App icon saved. Reopen Settings if the preview has not refreshed.");
+                return;
+            }
             notifyUser("App icon saved. Your launcher may take a moment to refresh.");
         } catch (RuntimeException error) {
             android.util.Log.e("TweakSettings", "Changing launcher icon " + alias, error);
