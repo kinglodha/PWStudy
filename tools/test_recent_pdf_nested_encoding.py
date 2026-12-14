@@ -7,6 +7,16 @@ SOURCE = (Path(__file__).resolve().parents[1] /
 
 
 class RecentPdfNestedEncodingTest(unittest.TestCase):
+    def test_encoded_authority_style_local_paths_are_rejected(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        block = source.split("private static boolean validId(String id)", 1)[1].split(
+            "public static List<String> ids(", 1)[0]
+        self.assertIn('if (decoded.startsWith("//")) return false;', block)
+        self.assertLess(block.index('if (decoded.startsWith("//")) return false;'),
+                        block.index('if (id.startsWith("/"))'))
+        self.assertLess(block.index("String next = Uri.decode(decoded);"),
+                        block.index('if (decoded.startsWith("//")) return false;'))
+
     def test_bounded_repeated_decode_precedes_uri_handling(self):
         source = SOURCE.read_text(encoding="utf-8")
         start = source.index("private static boolean validId(String id)")
