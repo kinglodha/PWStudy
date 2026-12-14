@@ -626,18 +626,25 @@ public class SettingsActivity extends Activity {
         }
         int checked = LauncherIcons.ORIGINAL.equals(current) ? 0
                 : LauncherIcons.MINIMAL.equals(current) ? 1 : -1;
-        new AlertDialog.Builder(this).setTitle("Change app icon")
-                .setSingleChoiceItems(new String[]{"Black hole", "Minimal infinity"}, checked,
-                        (dialog, index) -> {
-                            if (index != 0 && index != 1) {
-                                android.util.Log.w("TweakSettings", "Invalid launcher icon index: " + index);
-                                notifyUser("This launcher icon is unavailable. Please choose another.");
-                                return;
-                            }
-                            dialog.dismiss();
-                            changeLauncher(index == 0 ? LauncherIcons.ORIGINAL : LauncherIcons.MINIMAL);
-                        })
-                .setNegativeButton("Cancel", null).show();
+        // Some OEM themes can throw while constructing or showing a dialog.
+        // An icon preference must never make the whole Settings screen unusable.
+        try {
+            new AlertDialog.Builder(this).setTitle("Change app icon")
+                    .setSingleChoiceItems(new String[]{"Black hole", "Minimal infinity"}, checked,
+                            (dialog, index) -> {
+                                if (index != 0 && index != 1) {
+                                    android.util.Log.w("TweakSettings", "Invalid launcher icon index: " + index);
+                                    notifyUser("This launcher icon is unavailable. Please choose another.");
+                                    return;
+                                }
+                                dialog.dismiss();
+                                changeLauncher(index == 0 ? LauncherIcons.ORIGINAL : LauncherIcons.MINIMAL);
+                            })
+                    .setNegativeButton("Cancel", null).show();
+        } catch (RuntimeException dialogError) {
+            android.util.Log.e("TweakSettings", "Unable to display launcher icon chooser", dialogError);
+            notifyUser("Could not open the icon chooser. Please try again.");
+        }
     }
 
     private void changeLauncher(String alias) {
