@@ -944,6 +944,18 @@ public final class FileManagerActivity extends Activity {
                 }
                 transferComplete = true;
                 }
+                // Some SAF providers acknowledge writes but persist fewer bytes.
+                // Compare metadata after the output stream closes; never delete a
+                // destination automatically, even if this integrity check fails.
+                if (totalBytes >= 0) {
+                    try (Cursor persisted = getContentResolver().query(destination,
+                            new String[]{OpenableColumns.SIZE}, null, null, null)) {
+                        if (persisted != null && persisted.moveToFirst() && !persisted.isNull(0)
+                                && persisted.getLong(0) != totalBytes) {
+                            throw new IOException("Destination size differs after copy");
+                        }
+                    }
+                }
                 }
             } catch (IOException | RuntimeException error) {
                 android.util.Log.w("TweakFiles", "Copy failed", error);
