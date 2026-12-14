@@ -22,10 +22,12 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
     def test_encoded_controls_are_rejected_before_provider_access(self):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
             "/** Ignore malformed historical entries", 1)[0]
-        self.assertIn("String decoded = Uri.decode(id);", validator)
-        self.assertIn("decoded.charAt(i)", validator)
-        self.assertLess(validator.index("Uri.decode(id)"), validator.index("Uri.parse(id)"))
-        self.assertLess(validator.index("decoded.charAt(i)"), validator.index("uri.getAuthority()"))
+        self.assertIn("String decoded = id;", validator)
+        self.assertIn("String next = Uri.decode(decoded);", validator)
+        self.assertIn("for (int depth = 0; depth < 4; depth++)", validator)
+        self.assertIn("next.charAt(i)", validator)
+        self.assertLess(validator.index("Uri.decode(decoded)"), validator.index("Uri.parse(id)"))
+        self.assertLess(validator.index("next.charAt(i)"), validator.index("uri.getAuthority()"))
 
     def test_content_uri_requires_document_path(self):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
@@ -38,9 +40,9 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
     def test_encoded_controls_are_checked_for_absolute_local_paths(self):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
             "/** Ignore malformed historical entries", 1)[0]
-        self.assertLess(validator.index("Uri.decode(id)"),
+        self.assertLess(validator.index("Uri.decode(decoded)"),
                         validator.index('if (id.startsWith("/")) return id.length() > 1'))
-        self.assertLess(validator.index("decoded.charAt(i)"),
+        self.assertLess(validator.index("next.charAt(i)"),
                         validator.index('if (id.startsWith("/")) return id.length() > 1 && !"/".equals(decoded);'))
 
     def test_filesystem_roots_cannot_enter_recent_pdf_history(self):
