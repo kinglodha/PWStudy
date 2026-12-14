@@ -25,6 +25,18 @@ class LauncherIconPickerRegression(unittest.TestCase):
             self.assertNotIn("requestPinShortcut(", path.read_text(encoding="utf-8"), path.name)
         self.assertIn("FullSpectrumPicker.show(", SOURCE.with_name("CustomizationActivity.java").read_text())
 
+    def test_package_manager_failure_does_not_crash_icon_picker(self):
+        settings = SOURCE.read_text(encoding="utf-8")
+        start = settings.index("private void chooseAppIcon()")
+        end = settings.index("private void changeLauncher(", start)
+        picker = settings[start:end]
+        self.assertIn("try {", picker)
+        self.assertIn("current = LauncherIcons.current(this);", picker)
+        self.assertIn("catch (RuntimeException error)", picker)
+        self.assertIn("Could not load launcher icons. Please try again.", picker)
+        self.assertLess(picker.index("return;", picker.index("catch (RuntimeException error)")),
+                        picker.index("new AlertDialog.Builder(this)"))
+
     def test_legacy_round_and_adaptive_icons_share_the_black_hole_artwork(self):
         res = SOURCE.parents[4] / "res"
         android = "{http://schemas.android.com/apk/res/android}"
