@@ -667,7 +667,9 @@ public class SettingsActivity extends Activity {
             notifyUser("Named shades unavailable. Use the colour wheel in Appearance & colours.");
             return;
         }
-        new AlertDialog.Builder(this).setTitle("120 named shades")
+        // A broken OEM dialog implementation must not crash the entire Settings screen.
+        try {
+            new AlertDialog.Builder(this).setTitle("120 named shades")
                 .setSingleChoiceItems(palette.names, palette.indexOf(selectedAccent()), (dialog, index) -> {
                     if (index < 0 || index >= palette.colours.length) {
                         android.util.Log.w("TweakSettings", "Invalid named-shade selection: " + index);
@@ -689,6 +691,10 @@ public class SettingsActivity extends Activity {
                         notifyUser("Shade saved. Reopen Settings to refresh its appearance.");
                     }
                 }).setNegativeButton("Cancel", null).show();
+        } catch (RuntimeException error) {
+            android.util.Log.e("TweakSettings", "Named-shade picker could not open", error);
+            notifyUser("Could not open named shades. Try the colour wheel in Appearance.");
+        }
     }
 
     private void showPresets() {
