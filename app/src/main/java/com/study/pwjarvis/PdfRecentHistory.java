@@ -27,10 +27,18 @@ public final class PdfRecentHistory {
         try {
             // Encoded control bytes are just as unsafe as literal controls when
             // a provider decodes the URI before opening a document.
-            String decoded = Uri.decode(id);
-            for (int i = 0; i < decoded.length(); i++) {
-                char ch = decoded.charAt(i);
-                if (ch < 0x20 || ch == 0x7f) return false;
+            String decoded = id;
+            // Providers may decode percent escapes more than once. Reject nested
+            // encoded controls (for example %2500) before persisting history.
+            // Bound decoding to avoid untrusted, deeply nested identifiers.
+            for (int depth = 0; depth < 4; depth++) {
+                String next = Uri.decode(decoded);
+                for (int i = 0; i < next.length(); i++) {
+                    char ch = next.charAt(i);
+                    if (ch < 0x20 || ch == 0x7f) return false;
+                }
+                if (next.equals(decoded)) break;
+                decoded = next;
             }
             // Apply decoded-character checks to absolute local paths too.
             // Previously /folder/%00.pdf bypassed this validation.
