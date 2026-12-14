@@ -887,6 +887,12 @@ public final class FileManagerActivity extends Activity {
                 long copiedBytes = 0;
                 long lastReportedBytes = 0;
                 int consecutiveEmptyReads = 0;
+                java.security.MessageDigest writtenDigest;
+                try {
+                    writtenDigest = java.security.MessageDigest.getInstance("SHA-256");
+                } catch (java.security.NoSuchAlgorithmException unavailable) {
+                    throw new IOException("SHA-256 unavailable", unavailable);
+                }
                 while ((count = input.read(buffer)) != -1) {
                     if (Thread.currentThread().isInterrupted() || CANCEL_COPY.get()) throw new IOException("Copy cancelled or interrupted");
                     // A broken document provider may repeatedly return zero without
@@ -904,6 +910,7 @@ public final class FileManagerActivity extends Activity {
                         throw new IOException("Source delivered more bytes than advertised");
                     }
                     output.write(buffer, 0, count);
+                    writtenDigest.update(buffer, 0, count);
                     copiedBytes += count;
                     // Update at most once per MiB. Avoid flooding the main thread
                     // during large offline-video and PDF transfers.
@@ -943,6 +950,43 @@ public final class FileManagerActivity extends Activity {
                     throw new IOException("Copy cancelled during final flush");
                 }
                 transferComplete = true;
+                }
+                // Read back bytes when the provider supports it. A size match
+                // alone cannot detect same-length corruption. A write-only SAF
+                // provider remains supported for Copy, but not verified for Move.
+                try (java.io.InputStream verify = getContentResolver().openInputStream(destination)) {
+                    if (verify != null) {
+                        java.security.MessageDigest persistedDigest;
+                        try {
+                            persistedDigest = java.security.MessageDigest.getInstance("SHA-256");
+                        } catch (java.security.NoSuchAlgorithmException unavailable) {
+                            throw new IOException("SHA-256 unavailable", unavailable);
+                        }
+                        byte[] verifyBuffer = new byte[64 * 1024];
+                        long verifiedBytes = 0;
+                        int read;
+                        int emptyReads = 0;
+                        while ((read = verify.read(verifyBuffer)) != -1) {
+                            if (CANCEL_COPY.get() || Thread.currentThread().isInterrupted())
+                                throw new IOException("Copy cancelled during verification");
+                            if (read == 0) {
+                                if (++emptyReads >= 32) throw new IOException("Destination provider stalled");
+                                continue;
+                            }
+                            emptyReads = 0;
+                            verifiedBytes += read;
+                            if (totalBytes >= 0 && verifiedBytes > totalBytes)
+                                throw new IOException("Destination exceeds expected size");
+                            persistedDigest.update(verifyBuffer, 0, read);
+                        }
+                        if (verifiedBytes != copiedBytes ||
+                                !java.security.MessageDigest.isEqual(writtenDigest.digest(), persistedDigest.digest()))
+                            throw new IOException("Destination content differs after copy");
+                    } else {
+                        android.util.Log.w("TweakFiles", "Destination readback unavailable; copy not content-verified");
+                    }
+                } catch (java.io.FileNotFoundException | SecurityException unreadable) {
+                    android.util.Log.w("TweakFiles", "Destination readback unsupported; copy not content-verified", unreadable);
                 }
                 // Some SAF providers acknowledge writes but persist fewer bytes.
                 // Compare metadata after the output stream closes; never delete a
