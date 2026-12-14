@@ -31,7 +31,14 @@ class NamedShadeSaveRegression(unittest.TestCase):
         section = self.section
         self.assertIn('"Unable to refresh after shade change"', section)
         self.assertIn("Shade saved. Reopen Settings to refresh its appearance.", section)
-        self.assertEqual(section.count("catch (RuntimeException error)"), 2)
+        self.assertEqual(section.count("catch (RuntimeException error)"), 3)
+
+    def test_dialog_creation_failure_preserves_settings_screen(self):
+        section = self.section
+        self.assertIn('Named-shade picker could not open', section)
+        self.assertIn('Could not open named shades. Try the colour wheel in Appearance.', section)
+        self.assertLess(section.index('try {\n            new AlertDialog.Builder(this)'),
+                        section.index('catch (RuntimeException error) {\n            android.util.Log.e("TweakSettings", "Named-shade picker'))
 
 
 if __name__ == "__main__":
