@@ -40,6 +40,10 @@ public final class PdfRecentHistory {
                 if (next.equals(decoded)) break;
                 decoded = next;
             }
+            // An encoded leading slash can turn a local path into an
+            // authority-style //path after a provider decodes it. Reject that
+            // ambiguity at every supported decoding depth.
+            if (decoded.startsWith("//")) return false;
             // Apply decoded-character checks to absolute local paths too.
             // Previously /folder/%00.pdf bypassed this validation.
             // A filesystem root is a directory, not a PDF document.
