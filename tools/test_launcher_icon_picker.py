@@ -50,6 +50,20 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertLess(method.index("catch (RuntimeException refreshError)"),
                         method.index("catch (RuntimeException error)"))
 
+    def test_oem_dialog_failure_keeps_settings_usable(self):
+        settings = SOURCE.read_text(encoding="utf-8")
+        start = settings.index("private void chooseAppIcon()")
+        end = settings.index("private void changeLauncher(", start)
+        picker = settings[start:end]
+        dialog_start = picker.index('new AlertDialog.Builder(this).setTitle("Change app icon")')
+        guard_start = picker.rfind("try {", 0, dialog_start)
+        recovery = picker.index("catch (RuntimeException dialogError)", dialog_start)
+        self.assertGreaterEqual(guard_start, 0)
+        self.assertLess(guard_start, dialog_start)
+        self.assertLess(dialog_start, recovery)
+        self.assertIn("Could not open the icon chooser. Please try again.", picker)
+        self.assertIn("Unable to display launcher icon chooser", picker)
+
     def test_invalid_picker_index_cannot_switch_launcher(self):
         settings = SOURCE.read_text(encoding="utf-8")
         start = settings.index("private void chooseAppIcon()")
