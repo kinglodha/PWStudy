@@ -614,7 +614,16 @@ public class SettingsActivity extends Activity {
     }
 
     private void chooseAppIcon() {
-        String current = LauncherIcons.current(this);
+        // PackageManager queries can fail on OEM launchers or during package updates.
+        // Keep Settings usable and let the user retry rather than crashing the screen.
+        final String current;
+        try {
+            current = LauncherIcons.current(this);
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakSettings", "Unable to read current launcher icon", error);
+            notifyUser("Could not load launcher icons. Please try again.");
+            return;
+        }
         int checked = LauncherIcons.ORIGINAL.equals(current) ? 0
                 : LauncherIcons.MINIMAL.equals(current) ? 1 : -1;
         new AlertDialog.Builder(this).setTitle("Change app icon")
