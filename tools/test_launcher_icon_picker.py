@@ -37,6 +37,18 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertLess(picker.index("return;", picker.index("catch (RuntimeException error)")),
                         picker.index("new AlertDialog.Builder(this)"))
 
+    def test_invalid_picker_index_cannot_switch_launcher(self):
+        settings = SOURCE.read_text(encoding="utf-8")
+        start = settings.index("private void chooseAppIcon()")
+        end = settings.index("private void changeLauncher(", start)
+        picker = settings[start:end]
+        guard = picker.index("if (index != 0 && index != 1)")
+        reject = picker.index("return;", guard)
+        switch = picker.index("changeLauncher(index == 0", guard)
+        self.assertLess(guard, reject)
+        self.assertLess(reject, switch)
+        self.assertIn("Invalid launcher icon index:", picker)
+
     def test_legacy_round_and_adaptive_icons_share_the_black_hole_artwork(self):
         res = SOURCE.parents[4] / "res"
         android = "{http://schemas.android.com/apk/res/android}"
