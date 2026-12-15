@@ -1002,6 +1002,10 @@ public final class FileManagerActivity extends Activity {
                                 && persisted.getLong(0) != totalBytes) {
                             throw new IOException("Destination size differs after copy");
                         }
+                    } catch (SecurityException | UnsupportedOperationException unavailable) {
+                        // Optional metadata is not supported by every SAF provider.
+                        // Preserve a completed Copy but never label it size-verified.
+                        android.util.Log.w("TweakFiles", "Destination size metadata unavailable", unavailable);
                     }
                 }
                 }
