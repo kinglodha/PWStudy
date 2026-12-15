@@ -855,6 +855,7 @@ public final class FileManagerActivity extends Activity {
             io.execute(() -> {
             boolean success = false;
             boolean transferComplete = false;
+            boolean contentVerified = false;
             try {
                 verifyEmptyCopyDestination(destination);
                 if (CANCEL_COPY.get()) throw new IOException("Copy cancelled before opening destination");
@@ -982,6 +983,7 @@ public final class FileManagerActivity extends Activity {
                         if (verifiedBytes != copiedBytes ||
                                 !java.security.MessageDigest.isEqual(writtenDigest.digest(), persistedDigest.digest()))
                             throw new IOException("Destination content differs after copy");
+                        contentVerified = true;
                     } else {
                         android.util.Log.w("TweakFiles", "Destination readback unavailable; copy not content-verified");
                     }
@@ -1018,13 +1020,15 @@ public final class FileManagerActivity extends Activity {
             }
             ACTIVE_COPY.set(false);
             final boolean copied = success;
+            final boolean verified = contentVerified;
             final boolean cancelled = CANCEL_COPY.get();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 copying = false;
                 busy = false;
                 cancelCopyButton.setVisibility(View.GONE);
-                message(copied ? "Copy saved" : cancelled
+                message(copied ? (verified ? "Copy saved and SHA-256 verified"
+                        : "Copy saved; destination could not be content-verified") : cancelled
                         ? "Copy cancelled; check destination for an incomplete file"
                         : "Copy failed; check destination for an incomplete file");
                 refresh();
