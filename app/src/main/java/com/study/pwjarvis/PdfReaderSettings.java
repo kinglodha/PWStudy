@@ -124,11 +124,27 @@ public final class PdfReaderSettings {
         try {
             SharedPreferences preferences = p(c);
             String modern = pageKey(document);
-            if (preferences.contains(modern))
-                return Math.max(0, safeInt(preferences, modern, 0));
+            if (preferences.contains(modern)) {
+                try {
+                    return Math.max(0, preferences.getInt(modern, 0));
+                } catch (ClassCastException malformedModern) {
+                    // A corrupted modern value must not hide valid legacy progress.
+                    android.util.Log.w("TweakPdfProgress",
+                            "Recovering malformed modern saved page", malformedModern);
+                }
+            }
             String legacy = legacyPageKey(document);
             if (!preferences.contains(legacy)) return 0;
-            int page = Math.max(0, safeInt(preferences, legacy, 0));
+            int page;
+            try {
+                page = Math.max(0, preferences.getInt(legacy, 0));
+            } catch (ClassCastException malformedLegacy) {
+                // Preserve the malformed entry for diagnosis; never overwrite it
+                // with a fabricated zero-page migration.
+                android.util.Log.w("TweakPdfProgress",
+                        "Skipping malformed legacy saved page", malformedLegacy);
+                return 0;
+            }
             // Retain the legacy key so another document with a colliding old hash
             // can still migrate its own previous position on first access.
             preferences.edit().putInt(modern, page).apply();
