@@ -13,7 +13,9 @@ class MovePageDurabilityTest(unittest.TestCase):
         method = text.split("public static void movePage(", 1)[1]
         method = method.split("public static void flushPage(", 1)[0]
         self.assertIn("preferences.contains(destination)", method)
-        self.assertIn("catch (ClassCastException malformedProgress)", method)
+        self.assertIn("catch (ClassCastException malformedModern)", method)
+        self.assertIn("catch (ClassCastException malformedLegacy)", method)
+        self.assertIn("preferences.getInt(legacySource, 0)", method)
         self.assertIn(".putInt(destination, Math.max(0, page))", method)
         self.assertIn(".remove(source).commit()", method)
         self.assertIn("if (!preferences.edit()", method)
