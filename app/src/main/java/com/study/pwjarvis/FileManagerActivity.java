@@ -975,6 +975,8 @@ public final class FileManagerActivity extends Activity {
                                 continue;
                             }
                             emptyReads = 0;
+                            if (read > copiedBytes - verifiedBytes)
+                                throw new IOException("Destination readback exceeds copied byte count");
                             verifiedBytes += read;
                             if (totalBytes >= 0 && verifiedBytes > totalBytes)
                                 throw new IOException("Destination exceeds expected size");
