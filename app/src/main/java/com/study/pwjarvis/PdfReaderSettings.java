@@ -188,14 +188,27 @@ public final class PdfReaderSettings {
             // read errors, which must not overwrite a destination with false progress.
             // Do not turn malformed stored progress into page zero and then
             // delete the original key. Preserve both records for recovery.
-            String existingKey = preferences.contains(source)
-                    ? source : legacyPageKey(oldId);
+            String legacySource = legacyPageKey(oldId);
             int page;
             try {
-                page = preferences.getInt(existingKey, 0);
-            } catch (ClassCastException malformedProgress) {
+                if (preferences.contains(source)) {
+                    try {
+                        page = preferences.getInt(source, 0);
+                    } catch (ClassCastException malformedModern) {
+                        // Match lastPage(): a damaged modern entry must not hide
+                        // a valid legacy position during a successful rename.
+                        android.util.Log.w("TweakPdfProgress",
+                                "Recovering legacy page during migration", malformedModern);
+                        if (!preferences.contains(legacySource)) return;
+                        page = preferences.getInt(legacySource, 0);
+                    }
+                } else {
+                    page = preferences.getInt(legacySource, 0);
+                }
+            } catch (ClassCastException malformedLegacy) {
+                // Preserve both entries rather than inventing page zero.
                 android.util.Log.w("TweakPdfProgress",
-                        "Skipping migration of malformed saved page", malformedProgress);
+                        "Skipping migration of malformed saved page", malformedLegacy);
                 return;
             }
             // Persist the destination and source removal in one synchronous transaction.
