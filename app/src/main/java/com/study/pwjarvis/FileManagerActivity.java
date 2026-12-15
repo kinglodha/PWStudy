@@ -989,7 +989,7 @@ public final class FileManagerActivity extends Activity {
                     } else {
                         android.util.Log.w("TweakFiles", "Destination readback unavailable; copy not content-verified");
                     }
-                } catch (java.io.FileNotFoundException | SecurityException unreadable) {
+                } catch (java.io.FileNotFoundException | SecurityException | UnsupportedOperationException unreadable) {
                     android.util.Log.w("TweakFiles", "Destination readback unsupported; copy not content-verified", unreadable);
                 }
                 // Some SAF providers acknowledge writes but persist fewer bytes.
