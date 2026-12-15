@@ -705,32 +705,48 @@ public class SettingsActivity extends Activity {
     }
 
     private void showPresets() {
-        String[] names = {"Exam mode", "Night owl", "Battery saver"};
-        String[] details = {
+        final String[] names = {"Exam mode", "Night owl", "Battery saver"};
+        final String[] details = {
             "Normal theme, fit width, remember page, swipe navigation, keep awake, controls stay visible.",
             "Night/inverted theme, fit width, remember page, swipe navigation, normal screen timeout, 4 sec toolbar.",
             "Night/inverted theme, fit width, remember page, swipe navigation, normal screen timeout, 2 sec toolbar."
         };
-        new AlertDialog.Builder(this).setTitle("Reader presets").setItems(names, (d, i) ->
-            new AlertDialog.Builder(this).setTitle("Apply " + names[i] + "?")
-                .setMessage(details[i] + "\n\nYour files, home layout and saved reading positions remain untouched. Battery savings depend on your display and device.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Apply", (dialog, which) -> {
-                    try {
-                        PdfReaderSettings.applyDefaults(this, i == 0 ? 0 : 2, true, true, true,
-                            i == 0, i == 0 ? 0 : i == 1 ? 4 : 2);
-                    } catch (RuntimeException error) {
-                        android.util.Log.e("TweakSettings", "Reader preset could not be applied", error);
-                        notifyUser("Could not apply this reader preset. Your documents were not changed.");
-                        return;
-                    }
-                    try {
-                        recreate();
-                    } catch (RuntimeException error) {
-                        android.util.Log.e("TweakSettings", "Reader preset refresh failed", error);
-                        notifyUser("Preset saved. Reopen Settings to refresh.");
-                    }
-                }).show()).setNegativeButton("Cancel", null).show();
+        try {
+            new AlertDialog.Builder(this).setTitle("Reader presets").setItems(names, (d, index) -> {
+                if (index < 0 || index >= names.length) {
+                    android.util.Log.w("TweakSettings", "Invalid reader preset index: " + index);
+                    notifyUser("This reader preset is unavailable.");
+                    return;
+                }
+                try {
+                    new AlertDialog.Builder(this).setTitle("Apply " + names[index] + "?")
+                        .setMessage(details[index] + "\n\nYour files, home layout and saved reading positions remain untouched. Battery savings depend on your display and device.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Apply", (dialog, which) -> {
+                            try {
+                                PdfReaderSettings.applyDefaults(this, index == 0 ? 0 : 2, true, true, true,
+                                    index == 0, index == 0 ? 0 : index == 1 ? 4 : 2);
+                            } catch (RuntimeException error) {
+                                android.util.Log.e("TweakSettings", "Reader preset could not be applied", error);
+                                notifyUser("Could not apply this reader preset. Your documents were not changed.");
+                                return;
+                            }
+                            try {
+                                recreate();
+                            } catch (RuntimeException error) {
+                                android.util.Log.e("TweakSettings", "Reader preset refresh failed", error);
+                                notifyUser("Preset saved. Reopen Settings to refresh.");
+                            }
+                        }).show();
+                } catch (RuntimeException dialogError) {
+                    android.util.Log.e("TweakSettings", "Reader preset confirmation unavailable", dialogError);
+                    notifyUser("Could not open the reader preset confirmation.");
+                }
+            }).setNegativeButton("Cancel", null).show();
+        } catch (RuntimeException dialogError) {
+            android.util.Log.e("TweakSettings", "Reader preset chooser unavailable", dialogError);
+            notifyUser("Could not open reader presets. Please try again.");
+        }
     }
 
     private void chooseBackup(boolean export) {
