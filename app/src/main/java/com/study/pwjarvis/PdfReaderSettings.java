@@ -205,9 +205,16 @@ public final class PdfReaderSettings {
     /** Explicitly discard progress for a single PDF without resetting themes. */
     public static boolean forgetPage(Context c, String document) {
         if (document == null || document.isEmpty()) return false;
-        SharedPreferences preferences = p(c);
-        return preferences.edit().remove(pageKey(document))
-                .remove(legacyPageKey(document)).commit();
+        try {
+            SharedPreferences preferences = p(c);
+            // Do not report success when persistent storage rejects the removal.
+            // A failed preferences operation must not crash the reader or Settings.
+            return preferences.edit().remove(pageKey(document))
+                    .remove(legacyPageKey(document)).commit();
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakPdfProgress", "Unable to forget saved page", error);
+            return false;
+        }
     }
 
     public static void reset(Context c) { p(c).edit().clear().apply(); }
