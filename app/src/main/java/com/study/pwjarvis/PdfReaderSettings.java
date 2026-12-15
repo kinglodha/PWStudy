@@ -182,8 +182,14 @@ public final class PdfReaderSettings {
                         "Skipping migration of malformed saved page", malformedProgress);
                 return;
             }
-            preferences.edit().putInt(destination, Math.max(0, page))
-                    .remove(source).apply();
+            // Persist the destination and source removal in one synchronous transaction.
+            // An asynchronous apply() can lose the migration if the process exits
+            // immediately after a rename; a failed commit must not be called durable.
+            if (!preferences.edit().putInt(destination, Math.max(0, page))
+                    .remove(source).commit()) {
+                android.util.Log.w("TweakPdfProgress",
+                        "Saved-page migration was not persisted");
+            }
         } catch (RuntimeException error) {
             // A failed metadata migration must not interrupt a successful file rename.
             android.util.Log.w("TweakPdfProgress", "Unable to migrate saved page", error);
