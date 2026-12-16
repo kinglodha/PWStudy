@@ -47,6 +47,8 @@ jobs:
         run: python3 -m unittest discover -s tools -p 'test_named_colours.py' -v
       - name: Run colour preference recovery regression tests
         run: python3 -m unittest discover -s tools -p 'test_colour_preference_read_recovery.py' -v
+      - name: Run legacy colour preference regression tests
+        run: python3 -m unittest discover -s tools -p 'test_colour_legacy_string_recovery.py' -v
 
       - name: Run File Manager copy safety regression tests
         run: python3 -m unittest discover -s tools -p 'test_copy_*.py' -v
