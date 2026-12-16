@@ -53,9 +53,11 @@ public final class AdvancedColours {
         int fallback = defaultFor(key);
         try {
             return prefs(context).getInt(key, fallback);
-        } catch (ClassCastException malformed) {
-            android.util.Log.w("TweakColours", "Invalid saved colour for " + key, malformed);
-            // Keep the original preference for a future migration; do not erase it.
+        } catch (RuntimeException error) {
+            // Corrupt preference types, unavailable storage and OEM read failures
+            // must not crash Settings, the PDF reader or the video player.
+            // Preserve the original value for a future migration or retry.
+            android.util.Log.w("TweakColours", "Could not read saved colour for " + key, error);
             return fallback;
         }
     }
