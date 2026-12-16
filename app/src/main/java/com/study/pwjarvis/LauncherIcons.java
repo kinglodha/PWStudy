@@ -49,6 +49,8 @@ final class LauncherIcons {
             for (ActivityInfo activity : activities) {
                 if (activity == null) continue;
                 String name = activity.name;
+                // Malformed OEM activity records must not abort launcher enumeration.
+                if (name == null) continue;
                 if (!MainActivity.class.getName().equals(activity.targetActivity)
                         || !(ORIGINAL.equals(name) || MINIMAL.equals(name) || name.startsWith(COLOURED))) continue;
                 ComponentName component = new ComponentName(context, name);
