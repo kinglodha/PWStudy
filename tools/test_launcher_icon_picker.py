@@ -86,6 +86,11 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertLess(enumeration.index("if (activities == null)"),
                         enumeration.index("for (ActivityInfo activity : activities)"))
         self.assertIn("if (activity == null) continue;", enumeration)
+        self.assertIn("if (name == null) continue;", enumeration)
+        self.assertLess(enumeration.index("String name = activity.name;"),
+                        enumeration.index("if (name == null) continue;"))
+        self.assertLess(enumeration.index("if (name == null) continue;"),
+                        enumeration.index("name.startsWith(COLOURED)"))
         select = launcher[launcher.index("static void select(Context context, String alias)"):]
         self.assertLess(select.index("List<ComponentName> previous = enabled(context);"),
                         select.index("pm.setComponentEnabledSettings(changes);"))
