@@ -46,15 +46,25 @@ final class LauncherIcons {
             if (activities == null) {
                 throw new IllegalStateException("Launcher activity list is unavailable");
             }
-            // An empty or incomplete OEM snapshot cannot establish which launcher\n            // aliases exist. Never mutate components from such a snapshot.\n            if (activities.length == 0) {\n                throw new IllegalStateException("Launcher activity list is empty");\n            }\n            int declaredLaunchers = 0;\n            for (ActivityInfo activity : activities) {
+            // An empty or incomplete OEM snapshot cannot establish which launcher
+            // aliases exist. Never mutate components from such a snapshot.
+            if (activities.length == 0) {
+                throw new IllegalStateException("Launcher activity list is empty");
+            }
+            int declaredLaunchers = 0;
+            for (ActivityInfo activity : activities) {
                 if (activity == null) continue;
                 String name = activity.name;
                 // Malformed OEM activity records must not abort launcher enumeration.
                 if (name == null) continue;
                 if (!MainActivity.class.getName().equals(activity.targetActivity)
                         || !(ORIGINAL.equals(name) || MINIMAL.equals(name) || name.startsWith(COLOURED))) continue;
-                declaredLaunchers++;\n                ComponentName component = new ComponentName(context, name);
+                declaredLaunchers++;
+                ComponentName component = new ComponentName(context, name);
                 if (isEnabled(pm, component)) result.add(component);
+            }
+            if (declaredLaunchers == 0) {
+                throw new IllegalStateException("No launcher aliases in activity list");
             }
         } catch (PackageManager.NameNotFoundException error) {
             throw new IllegalStateException("Cannot read TWEAK's launcher components", error);
