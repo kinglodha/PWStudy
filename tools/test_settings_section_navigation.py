@@ -56,6 +56,21 @@ class SettingsSectionNavigationRegression(unittest.TestCase):
             r"back\.setOnClickListener\(v -> \{\s*section = null;(?s:.*?)showDashboardSafely\(\);",
         )
 
+    def test_detail_toolbar_back_returns_to_settings_dashboard(self):
+        detail = re.search(
+            r"private void buildDetail\(\)\s*\{(.*?)TextView heading = title\(sectionTitle\(\)",
+            self.source, re.S,
+        )
+        self.assertIsNotNone(detail)
+        self.assertIn("back.setOnClickListener(v -> returnToDashboard());", detail.group(1))
+        recovery = re.search(
+            r"private void returnToDashboard\(\)\s*\{(.*?)\n    \}",
+            self.source, re.S,
+        )
+        self.assertIsNotNone(recovery)
+        self.assertIn("section = null;", recovery.group(1))
+        self.assertIn("showDashboardSafely();", recovery.group(1))
+
     def test_valid_section_failure_has_recovery_ui(self):
         self.assertIn("try { buildDetail(); } catch (RuntimeException e)", self.source)
         self.assertIn("showSectionError(e);", self.source)
