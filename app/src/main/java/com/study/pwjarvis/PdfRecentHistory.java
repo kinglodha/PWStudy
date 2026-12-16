@@ -43,6 +43,10 @@ public final class PdfRecentHistory {
             // An encoded leading slash can turn a local path into an
             // authority-style //path after a provider decodes it. Reject that
             // ambiguity at every supported decoding depth.
+            // Reject identifiers whose escape layers exceed the inspection limit.
+            // Otherwise a provider that decodes once more could uncover a NUL
+            // or an authority-style path hidden behind deeply nested escapes.
+            if (!Uri.decode(decoded).equals(decoded)) return false;
             if (decoded.startsWith("//")) return false;
             // Apply decoded-character checks to absolute local paths too.
             // Previously /folder/%00.pdf bypassed this validation.
