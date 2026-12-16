@@ -41,7 +41,13 @@ final class LauncherIcons {
         try {
             ActivityInfo[] activities = pm.getPackageInfo(context.getPackageName(),
                     PackageManager.GET_ACTIVITIES | PackageManager.MATCH_DISABLED_COMPONENTS).activities;
+            // Some OEM package managers return no activity array during package refresh.
+            // Fail closed: do not switch aliases when the existing launchers are unknown.
+            if (activities == null) {
+                throw new IllegalStateException("Launcher activity list is unavailable");
+            }
             for (ActivityInfo activity : activities) {
+                if (activity == null) continue;
                 String name = activity.name;
                 if (!MainActivity.class.getName().equals(activity.targetActivity)
                         || !(ORIGINAL.equals(name) || MINIMAL.equals(name) || name.startsWith(COLOURED))) continue;
