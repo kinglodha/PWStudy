@@ -115,6 +115,16 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    @Override public void onBackPressed() {
+        // Keep Android's system Back consistent with the detail toolbar Back.
+        // Dashboard Back retains the normal Activity exit behavior.
+        if (section != null) {
+            returnToDashboard();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
     private void returnToDashboard() {
         // Detail screens may be launched directly from the reader or a notification.
         // Keep Back inside Settings instead of unexpectedly closing the activity.
