@@ -76,11 +76,8 @@ public class SettingsActivity extends Activity {
         addText(panel, "This section could not initialize. Your saved preferences have not been reset.", 15, 0xFFADB8C8);
         addText(panel, "Diagnostic: " + error.getClass().getSimpleName(), 13, 0xFFADB8C8);
         Button retry = new Button(this); retry.setText("Retry"); retry.setOnClickListener(v -> recreate()); panel.addView(retry);
-        Button back = new Button(this); back.setText("Back to settings"); back.setOnClickListener(v -> {
-            section = null;
-            headings.clear(); searchRows.clear(); iconPreview = null; iconSummary = null;
-            showDashboardSafely();
-        }); panel.addView(back);
+        Button back = new Button(this); back.setText("Back to settings");
+        back.setOnClickListener(v -> returnToDashboard()); panel.addView(back);
         ScrollView scroll = new ScrollView(this); scroll.addView(panel); attachScreen(scroll);
     }
 
