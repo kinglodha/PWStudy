@@ -76,6 +76,22 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertLess(reject, switch)
         self.assertIn("Invalid launcher icon index:", picker)
 
+    def test_missing_oem_activity_list_fails_closed_before_alias_changes(self):
+        launcher = SOURCE.with_name("LauncherIcons.java").read_text(encoding="utf-8")
+        start = launcher.index("private static List<ComponentName> enabled(Context context)")
+        end = launcher.index("static String current(Context context)", start)
+        enumeration = launcher[start:end]
+        self.assertIn("if (activities == null)", enumeration)
+        self.assertIn('throw new IllegalStateException("Launcher activity list is unavailable");', enumeration)
+        self.assertLess(enumeration.index("if (activities == null)"),
+                        enumeration.index("for (ActivityInfo activity : activities)"))
+        self.assertIn("if (activity == null) continue;", enumeration)
+        select = launcher[launcher.index("static void select(Context context, String alias)"):]
+        self.assertLess(select.index("List<ComponentName> previous = enabled(context);"),
+                        select.index("pm.setComponentEnabledSettings(changes);"))
+        self.assertLess(select.index("List<ComponentName> previous = enabled(context);"),
+                        select.index("pm.setComponentEnabledSetting(target, on, flags);"))
+
     def test_legacy_round_and_adaptive_icons_share_the_black_hole_artwork(self):
         res = SOURCE.parents[4] / "res"
         android = "{http://schemas.android.com/apk/res/android}"
