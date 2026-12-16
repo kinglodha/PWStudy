@@ -552,21 +552,35 @@ public class SettingsActivity extends Activity {
         chevron.setPadding(dp(12), 0, dp(4), 0);
         r.addView(chevron);
         r.setContentDescription(heading + ": " + choices[current[0]]);
-        r.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(heading)
-            .setSingleChoiceItems(choices, current[0], (dialog, position) -> {
-                try {
-                    // Do not show an unsaved value if a preference write fails.
-                    action.choose(position);
-                    current[0] = position;
-                    active.setText(choices[position]);
-                    r.setContentDescription(heading + ": " + choices[position]);
-                    dialog.dismiss();
-                } catch (RuntimeException error) {
-                    android.util.Log.e("TweakSettings", "Unable to save " + heading, error);
-                    dialog.dismiss();
-                    notifyUser("Could not save this setting");
-                }
-            }).setNegativeButton("Cancel", null).show());
+        r.setOnClickListener(v -> {
+            try {
+                new AlertDialog.Builder(this).setTitle(heading)
+                    .setSingleChoiceItems(choices, current[0], (dialog, position) -> {
+                        // Some OEM dialog implementations can report an invalid index.
+                        // Never pass it to the preference writer or index the labels.
+                        if (position < 0 || position >= choices.length) {
+                            android.util.Log.w("TweakSettings", "Invalid picker index for " + heading + ": " + position);
+                            notifyUser("This option is unavailable. Please choose another.");
+                            return;
+                        }
+                        try {
+                            // Do not show an unsaved value if a preference write fails.
+                            action.choose(position);
+                            current[0] = position;
+                            active.setText(choices[position]);
+                            r.setContentDescription(heading + ": " + choices[position]);
+                            dialog.dismiss();
+                        } catch (RuntimeException error) {
+                            android.util.Log.e("TweakSettings", "Unable to save " + heading, error);
+                            dialog.dismiss();
+                            notifyUser("Could not save this setting");
+                        }
+                    }).setNegativeButton("Cancel", null).show();
+            } catch (RuntimeException error) {
+                android.util.Log.e("TweakSettings", "Unable to open picker: " + heading, error);
+                notifyUser("Could not open this setting. Please try again.");
+            }
+        });
     }
 
     private TextView addIconChoice(LinearLayout parent, String heading, String keywords,
