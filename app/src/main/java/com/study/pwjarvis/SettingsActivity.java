@@ -129,6 +129,9 @@ public class SettingsActivity extends Activity {
         // Detail screens may be launched directly from the reader or a notification.
         // Keep Back inside Settings instead of unexpectedly closing the activity.
         section = null;
+        // Keep the launch intent in sync with the visible dashboard. Otherwise
+        // rotation or process recreation can unexpectedly reopen the old section.
+        if (getIntent() != null) getIntent().removeExtra("section");
         headings.clear();
         searchRows.clear();
         iconPreview = null;
