@@ -53,9 +53,24 @@ public final class AdvancedColours {
         int fallback = defaultFor(key);
         try {
             return prefs(context).getInt(key, fallback);
+        } catch (ClassCastException legacyType) {
+            // Some older backups serialized colours as hex strings rather than ints.
+            // Recover valid values without rewriting the backup or other preferences.
+            try {
+                Object stored = prefs(context).getAll().get(key);
+                if (stored instanceof String) {
+                    String hex = ((String) stored).trim();
+                    if (hex.matches("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")) {
+                        return parseHex(hex);
+                    }
+                }
+            } catch (RuntimeException readError) {
+                android.util.Log.w("TweakColours", "Could not recover legacy colour for " + key, readError);
+            }
+            android.util.Log.w("TweakColours", "Invalid legacy colour for " + key, legacyType);
+            return fallback;
         } catch (RuntimeException error) {
-            // Corrupt preference types, unavailable storage and OEM read failures
-            // must not crash Settings, the PDF reader or the video player.
+            // Unavailable storage and OEM read failures must not crash readers.
             // Preserve the original value for a future migration or retry.
             android.util.Log.w("TweakColours", "Could not read saved colour for " + key, error);
             return fallback;
