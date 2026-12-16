@@ -97,6 +97,24 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertLess(select.index("List<ComponentName> previous = enabled(context);"),
                         select.index("pm.setComponentEnabledSetting(target, on, flags);"))
 
+    def test_empty_or_unrecognized_oem_launcher_snapshot_fails_closed(self):
+        launcher = SOURCE.with_name("LauncherIcons.java").read_text(encoding="utf-8")
+        enumeration = launcher[launcher.index("private static List<ComponentName> enabled(Context context)"):
+                               launcher.index("static String current(Context context)")]
+        self.assertIn("if (activities.length == 0)", enumeration)
+        self.assertIn('throw new IllegalStateException("Launcher activity list is empty");', enumeration)
+        self.assertIn("int declaredLaunchers = 0;", enumeration)
+        self.assertIn("declaredLaunchers++;", enumeration)
+        self.assertIn("if (declaredLaunchers == 0)", enumeration)
+        self.assertIn('throw new IllegalStateException("No launcher aliases in activity list");', enumeration)
+        self.assertLess(enumeration.index("if (activities.length == 0)"),
+                        enumeration.index("for (ActivityInfo activity : activities)"))
+        self.assertLess(enumeration.index("declaredLaunchers++;"),
+                        enumeration.index("if (declaredLaunchers == 0)"))
+        select = launcher[launcher.index("static void select(Context context, String alias)"):]
+        self.assertLess(select.index("List<ComponentName> previous = enabled(context);"),
+                        select.index("pm.setComponentEnabledSettings(changes);"))
+
     def test_legacy_round_and_adaptive_icons_share_the_black_hole_artwork(self):
         res = SOURCE.parents[4] / "res"
         android = "{http://schemas.android.com/apk/res/android}"
