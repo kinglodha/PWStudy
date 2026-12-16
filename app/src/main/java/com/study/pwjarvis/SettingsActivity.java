@@ -115,6 +115,17 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    private void returnToDashboard() {
+        // Detail screens may be launched directly from the reader or a notification.
+        // Keep Back inside Settings instead of unexpectedly closing the activity.
+        section = null;
+        headings.clear();
+        searchRows.clear();
+        iconPreview = null;
+        iconSummary = null;
+        showDashboardSafely();
+    }
+
     private void buildDetail() {
         headings.clear(); searchRows.clear(); iconPreview = null; iconSummary = null;
         ScrollView scroll = new ScrollView(this);
@@ -138,7 +149,7 @@ public class SettingsActivity extends Activity {
         back.setTextColor(Color.WHITE);
         back.setBackgroundColor(Color.TRANSPARENT);
         header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(52)));
-        back.setOnClickListener(v -> finish());
+        back.setOnClickListener(v -> returnToDashboard());
         TextView heading = title(sectionTitle(), 24, Color.WHITE);
         header.addView(heading, new LinearLayout.LayoutParams(0, dp(52), 1));
         screen.addView(header);
