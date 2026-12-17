@@ -73,7 +73,15 @@ final class LauncherIcons {
     }
 
     static String current(Context context) {
-        List<ComponentName> active = enabled(context);
+        List<ComponentName> active;
+        try {
+            active = enabled(context);
+        } catch (RuntimeException error) {
+            // OEM package managers may return an incomplete launcher snapshot.
+            // Settings must remain usable; selection still fails closed in select().
+            android.util.Log.w("TweakLauncher", "Could not read current launcher icon", error);
+            return ORIGINAL;
+        }
         if (active.isEmpty()) return ORIGINAL;
         // A launcher alias may remain manifest-enabled while another alias has
         // been explicitly enabled (for example after an interrupted upgrade).
