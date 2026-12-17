@@ -47,7 +47,7 @@ class SettingsSectionNavigationRegression(unittest.TestCase):
 
     def test_section_error_back_returns_to_dashboard(self):
         match = re.search(
-            r"private void showSectionError\\(RuntimeException error\\)\\s*\\{(.*?)\\n    \\}",
+            r"private void showSectionError\(RuntimeException error\)\s*\{(.*?)\n    \}",
             self.source, re.S,
         )
         self.assertIsNotNone(match)
