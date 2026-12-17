@@ -56,7 +56,7 @@ class SettingsSectionNavigationRegression(unittest.TestCase):
             match.group(1),
         )
         recovery = re.search(
-            r"private void returnToDashboard\\(\\)\\s*\\{(.*?)\\n    \\}",
+            r"private void returnToDashboard\(\)\s*\{(.*?)\n    \}",
             self.source, re.S,
         )
         self.assertIsNotNone(recovery)
