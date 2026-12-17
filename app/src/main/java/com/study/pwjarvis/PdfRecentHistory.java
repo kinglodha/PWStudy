@@ -51,7 +51,8 @@ public final class PdfRecentHistory {
             // Apply decoded-character checks to absolute local paths too.
             // Previously /folder/%00.pdf bypassed this validation.
             // A filesystem root is a directory, not a PDF document.
-            if (id.startsWith("/")) return id.length() > 1 && !"/".equals(decoded);
+            if (id.startsWith("/")) return id.length() > 1 && !"/".equals(decoded)
+                && !decoded.endsWith("/");
             Uri uri = Uri.parse(id);
             String scheme = uri.getScheme();
             if ("content".equalsIgnoreCase(scheme)) {
@@ -67,7 +68,8 @@ public final class PdfRecentHistory {
                 String authority = uri.getAuthority();
                 String path = uri.getPath();
                 return (authority == null || authority.isEmpty())
-                    && path != null && path.startsWith("/") && path.length() > 1;
+                    && path != null && path.startsWith("/") && path.length() > 1
+                    && !path.endsWith("/");
             }
             return false;
         } catch (RuntimeException error) {
