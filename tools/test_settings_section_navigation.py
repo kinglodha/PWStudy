@@ -47,14 +47,22 @@ class SettingsSectionNavigationRegression(unittest.TestCase):
 
     def test_section_error_back_returns_to_dashboard(self):
         match = re.search(
-            r"private void showSectionError\(RuntimeException error\)\s*\{(.*?)\n    \}",
+            r"private void showSectionError\\(RuntimeException error\\)\\s*\\{(.*?)\\n    \\}",
             self.source, re.S,
         )
         self.assertIsNotNone(match)
-        self.assertRegex(
+        self.assertIn(
+            "back.setOnClickListener(v -> returnToDashboard());",
             match.group(1),
-            r"back\.setOnClickListener\(v -> \{\s*section = null;(?s:.*?)showDashboardSafely\(\);",
         )
+        recovery = re.search(
+            r"private void returnToDashboard\\(\\)\\s*\\{(.*?)\\n    \\}",
+            self.source, re.S,
+        )
+        self.assertIsNotNone(recovery)
+        self.assertIn("section = null;", recovery.group(1))
+        self.assertIn('removeExtra("section")', recovery.group(1))
+        self.assertIn("showDashboardSafely();", recovery.group(1))
 
     def test_detail_toolbar_back_returns_to_settings_dashboard(self):
         detail = re.search(
