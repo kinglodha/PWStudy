@@ -131,7 +131,7 @@ public final class PdfRecentHistory {
     public static String name(Context c, String id) {
         if (id == null || id.isEmpty()) return "PDF";
         try {
-            Object value = prefs(c).getAll().get("recent_name:" + id);
+            Object value = prefs(c).getString("recent_name:" + id, null);
             if (value instanceof String && !((String) value).isEmpty()) return (String) value;
             String part = Uri.parse(id).getLastPathSegment();
             if (part == null || part.isEmpty()) return "PDF";
@@ -210,6 +210,29 @@ public final class PdfRecentHistory {
             // History is optional: a failed preferences write must not interrupt
             // opening a PDF or crash the reader on a damaged storage state.
             Log.w("TweakRecentPdf", "Could not record PDF history", error);
+        }
+    }
+
+    /** Remove only this document from a well-formed history set. Never delete the file. */
+    static synchronized void forget(Context c, String id) {
+        if (!validId(id)) return;
+        try {
+            SharedPreferences p = prefs(c);
+            Map<String, ?> snapshot = p.getAll();
+            SharedPreferences.Editor edit = p.edit();
+            for (String key : new String[]{"recent", "recent_recovery"}) {
+                Object raw = snapshot.get(key);
+                if (!(raw instanceof Set<?>) || !((Set<?>) raw).contains(id)) continue;
+                Set<String> kept = new HashSet<>();
+                for (Object value : (Set<?>) raw) {
+                    if (!(value instanceof String)) return;
+                    if (!id.equals(value)) kept.add((String) value);
+                }
+                edit.putStringSet(key, kept);
+            }
+            edit.remove("recent:" + id).remove("recent_name:" + id).apply();
+        } catch (RuntimeException error) {
+            Log.w("TweakRecentPdf", "Could not remove history item", error);
         }
     }
 

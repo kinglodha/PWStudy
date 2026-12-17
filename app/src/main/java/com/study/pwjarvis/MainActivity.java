@@ -152,7 +152,7 @@ public class MainActivity extends Activity {
         boolean telegram = HomePreferences.get(this, HomePreferences.TELEGRAM, true);
         boolean library = HomePreferences.get(this, HomePreferences.LIBRARY, true);
         addSection(parent, "STUDY SPACE", "Quick access to what you use most");
-        addCard(parent, "📑  PDFs", "Open PDFs from your phone or Downloads", true,
+        addCard(parent, "📑  PDFs", "Browse, select, merge or use PDF tools", true,
                 () -> open(PdfManagerActivity.class));
         addCard(parent, "＋  Open PDF", "Pick a PDF and start reading instantly", false,
                 () -> choosePdf(PICK_READER_PDF));
@@ -164,61 +164,190 @@ public class MainActivity extends Activity {
                 () -> open(LibraryActivity.class));
     }
 
+    private final java.util.concurrent.ExecutorService recentIo = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private int recentGeneration;
+
     private void addRecentPdfs(LinearLayout parent) {
-        addSection(parent, "RECENT PDF FILES", "Continue from your last reading page");
-        int maximum=HomePreferences.recentCount(this), count=0;
-        java.util.Set<String> displayed=new java.util.HashSet<>();
-        for(String id:PdfRecentHistory.ids(this)) {
-            if(count>=maximum)break;
-            String scheme = Uri.parse(id).getScheme();
-            if (!id.startsWith("/") && !"content".equalsIgnoreCase(scheme)
-                    && !"file".equalsIgnoreCase(scheme)) continue;
-            if(!displayed.add(id))continue;
-            String name=PdfRecentHistory.name(this,id);
-            int page = 1;
-            try {
-                page = Math.max(0, PdfReaderSettings.lastPage(this, id)) + 1;
-            } catch (RuntimeException error) {
-                android.util.Log.w("TweakRecent", "Could not restore recent PDF page", error);
+        int maximum = HomePreferences.recentCount(this);
+        if (maximum == 0) return;
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.addView(text("RECENT PDF FILES", 16, true, Color.WHITE), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView switcher = text("", 14, true, Color.WHITE);
+        switcher.setGravity(Gravity.CENTER);
+        switcher.setBackground(TweakControls.surface(this, CARD, 0xFF334760, 12));
+        switcher.setTextColor(ink(Color.WHITE, CARD));
+        heading.addView(switcher, new LinearLayout.LayoutParams(dp(80), dp(44)));
+        parent.addView(heading);
+        TextView hint = text("Continue from your last reading page", 12, false, 0xFF9AACC4);
+        hint.setPadding(0, 0, 0, dp(10));
+        parent.addView(hint);
+        LinearLayout shelf = new LinearLayout(this);
+        shelf.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(shelf);
+        ArrayList<PdfIndex.Item> files = new ArrayList<>();
+        java.util.Set<String> history = new java.util.HashSet<>();
+        boolean grid = HomePreferences.get(this, HomePreferences.RECENT_GRID, false);
+        updateRecentSwitch(switcher, grid);
+        switcher.setOnClickListener(v -> {
+            boolean next = !HomePreferences.get(this, HomePreferences.RECENT_GRID, false);
+            HomePreferences.set(this, HomePreferences.RECENT_GRID, next);
+            updateRecentSwitch(switcher, next);
+            if (!files.isEmpty()) renderShelf(shelf, files, history, next);
+        });
+        final int ticket = ++recentGeneration;
+        recentIo.execute(() -> {
+            ArrayList<PdfIndex.Item> loaded = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (String id : PdfRecentHistory.ids(this)) {
+                if (loaded.size() >= maximum) break;
+                if (!seen.add(PdfCovers.uri(id).toString())) continue;
+                loaded.add(recentItem(id, PdfRecentHistory.name(this, id)));
             }
-            addCard(parent,"📄  "+name,"Continue reading  •  Page "+page,false,()->{
-                Intent intent=new Intent(this,PdfActivity.class);
-                if(id.startsWith("/"))intent.putExtra("file_path",id);
-                else intent.setData(Uri.parse(id)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                openRecentPdf(intent, id);
+            int count = loaded.size();
+            if (count < maximum) {
+                for (File file : recentPdfs()) {
+                    if (loaded.size() >= maximum) break;
+                    if (seen.add(Uri.fromFile(file).toString()))
+                        loaded.add(recentItem(file.getAbsolutePath(), file.getName()));
+                }
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing() || ticket != recentGeneration || toolsFromTab) return;
+                files.addAll(loaded);
+                for (int i = 0; i < count; i++) history.add(files.get(i).id);
+                renderShelf(shelf, files, history, HomePreferences.get(this, HomePreferences.RECENT_GRID, false));
             });
-            count++;
-        }
-        for(File file:recentPdfs()){
-            if(count>=maximum)break;
-            if(!displayed.add(file.getAbsolutePath()))continue;
-            String folder=file.getParentFile()==null?"Offline":file.getParentFile().getName();
-            addCard(parent,"📄  "+file.getName(),folder+"  •  Saved PDF",false,()->{
-                Intent intent=new Intent(this,PdfActivity.class);
-                intent.putExtra("file_path",file.getAbsolutePath());
-                openRecentPdf(intent, file.getAbsolutePath());
-            });
-            count++;
-        }
-        if(count==0)addCard(parent,"No saved PDFs yet","Open a PDF to continue reading here",false,
-                ()->open(PdfManagerActivity.class));
+        });
     }
 
-    private void openRecentPdf(Intent intent, String id) {
+    private PdfIndex.Item recentItem(String id, String name) {
+        long bytes = 0, modified = 0;
         try {
             if (id.startsWith("/")) {
                 File file = new File(id);
-                if (!file.isFile() || !file.canRead()) throw new java.io.IOException("File no longer accessible");
+                bytes = file.length();
+                modified = file.lastModified();
             } else {
-                try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(Uri.parse(id), "r")) {
-                    if (descriptor == null) throw new java.io.IOException("Document unavailable");
-                }
+                modified = PdfRecentHistory.time(this, id);
             }
-            startActivity(intent);
-        } catch (Exception e) {
-            android.util.Log.w("TweakRecent", "Unable to open recent PDF", e);
-            Toast.makeText(this, "PDF unavailable. Open it again from your device.", Toast.LENGTH_LONG).show();
+        } catch (RuntimeException ignored) { }
+        return new PdfIndex.Item(id, name, null, false, bytes, modified);
+    }
+
+    private void updateRecentSwitch(TextView button, boolean grid) {
+        button.setText(grid ? "☷  List" : "⊞  Grid");
+        button.setContentDescription(grid ? "Show recent PDFs in a list" : "Show recent PDFs in a grid");
+    }
+
+    private void renderShelf(LinearLayout shelf, List<PdfIndex.Item> files,
+                             java.util.Set<String> history, boolean grid) {
+        shelf.removeAllViews();
+        if (files.isEmpty()) {
+            addCard(shelf, "No saved PDFs yet", "Open a PDF to continue reading here", false,
+                    () -> open(PdfManagerActivity.class));
+            return;
         }
+        int columns = grid ? (getResources().getConfiguration().screenWidthDp >= 600 ? 3 : 2) : 1;
+        for (int i = 0; i < files.size(); i += columns) {
+            LinearLayout row = new LinearLayout(this);
+            row.setBaselineAligned(false);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.bottomMargin = dp(9);
+            shelf.addView(row, params);
+            for (int j = 0; j < columns; j++) {
+                LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, -1, 1);
+                if (j > 0) slot.leftMargin = dp(8);
+                if (i + j >= files.size()) { row.addView(new View(this), slot); continue; }
+                PdfIndex.Item item = files.get(i + j);
+                String id = item.id;
+                int page = PdfReaderSettings.lastPage(this, id) + 1;
+                String detail = history.contains(id) ? "Page " + Math.max(1, page) : "Saved PDF";
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setPadding(dp(8), dp(8), dp(4), dp(8));
+                card.setBackground(TweakControls.surface(this, CARD, 0xFF334760, 14));
+                android.widget.ImageView cover = new android.widget.ImageView(this);
+                cover.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                cover.setImageResource(android.R.drawable.ic_menu_agenda);
+                cover.setBackground(TweakControls.surface(this, 0xFF101929, Color.TRANSPARENT, 6));
+                card.addView(cover, new LinearLayout.LayoutParams(grid ? -1 : dp(54), dp(grid ? 152 : 72)));
+                PdfCovers.bind(cover, id, item.modified, item.size);
+                LinearLayout info = new LinearLayout(this);
+                info.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout words = new LinearLayout(this);
+                words.setOrientation(LinearLayout.VERTICAL);
+                words.setPadding(dp(grid ? 2 : 10), dp(grid ? 6 : 0), 0, 0);
+                TextView name = text(item.name, grid ? 13 : 15, true, Color.WHITE);
+                name.setMaxLines(2);
+                name.setTextColor(ink(Color.WHITE, CARD));
+                name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                words.addView(name);
+                TextView status = text(detail, 12, false, 0xFFB8CEE9);
+                status.setTextColor(ink(0xFFB8CEE9, CARD));
+                words.addView(status);
+                info.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+                TextView menu = text("⋮", 23, true, Color.WHITE);
+                menu.setGravity(Gravity.CENTER);
+                menu.setTextColor(ink(Color.WHITE, CARD));
+                menu.setContentDescription("Options for " + item.name);
+                menu.setOnClickListener(v -> recentOptions(item, history.contains(id)));
+                info.addView(menu, new LinearLayout.LayoutParams(dp(40), dp(48)));
+                card.addView(info, new LinearLayout.LayoutParams(grid ? -1 : 0, -2, grid ? 0 : 1));
+                card.setOnClickListener(v -> {
+                    Intent intent = new Intent(this, PdfActivity.class);
+                    if (id.startsWith("/")) intent.putExtra("file_path", id);
+                    else intent.setData(Uri.parse(id)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    openRecentPdf(intent, id);
+                });
+                card.setOnLongClickListener(v -> { selectRecent(item, false); return true; });
+                row.addView(card, slot);
+            }
+        }
+    }
+
+    private void recentOptions(PdfIndex.Item item, boolean history) {
+        String[] options = history
+                ? new String[]{"Select for merge", "PDF tools", "Remove from Recent"}
+                : new String[]{"Select for merge", "PDF tools"};
+        new android.app.AlertDialog.Builder(this).setTitle(item.name).setItems(options, (d, n) -> {
+            if (n < 2) selectRecent(item, n == 1);
+            else { PdfRecentHistory.forget(this, item.id); renderHome(); }
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void selectRecent(PdfIndex.Item item, boolean tools) {
+        startActivity(new Intent(this, PdfManagerActivity.class)
+                .putExtra("select_id", item.id).putExtra("select_name", item.name)
+                .putExtra("open_tools", tools));
+    }
+
+    private void openRecentPdf(Intent intent, String id) {
+        final int ticket = ++recentGeneration;
+        recentIo.execute(() -> {
+            try (ParcelFileDescriptor ignored = PdfCovers.open(this, id)) {
+                runOnUiThread(() -> {
+                    if (ticket != recentGeneration || isFinishing() || isDestroyed() || toolsFromTab) return;
+                    try { startActivity(intent); }
+                    catch (RuntimeException unavailable) { recentUnavailable(); }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (ticket == recentGeneration && !isDestroyed() && !isFinishing()) recentUnavailable();
+                });
+            }
+        });
+    }
+
+    private void recentUnavailable() {
+        Toast.makeText(this, "PDF unavailable. Open it again from your device.", Toast.LENGTH_LONG).show();
+    }
+
+    @Override protected void onDestroy() {
+        recentGeneration++;
+        recentIo.shutdownNow();
+        super.onDestroy();
     }
 
     private List<File> recentPdfs() {
@@ -235,7 +364,7 @@ public class MainActivity extends Activity {
                 }
             }
         }
-        recent.sort((first, second) -> Long.compare(second.lastModified(), first.lastModified()));
+        java.util.Collections.sort(recent, (first, second) -> Long.compare(second.lastModified(), first.lastModified()));
         return recent;
     }
 
@@ -266,7 +395,7 @@ public class MainActivity extends Activity {
         };
         Runnable[] actions = new Runnable[] {
                 () -> choosePdf(PICK_TOOLS_PDF), () -> choosePdf(PICK_TOOLS_PDF),
-                () -> choosePdf(PICK_TOOLS_PDF), () -> open(LibraryActivity.class),
+                () -> choosePdf(PICK_TOOLS_PDF), () -> startActivity(new Intent(this, PdfManagerActivity.class).putExtra("select_pdfs", true)),
                 () -> open(PdfToolbarEditorActivity.class), this::openReaderSettings,
                 () -> open(CustomizationActivity.class), () -> open(HomeCustomizationActivity.class),
                 () -> open(DeviceDocumentsActivity.class), () -> open(LibraryActivity.class),
@@ -293,7 +422,7 @@ public class MainActivity extends Activity {
                     addGridCard(row, features[i + 1][0], features[i + 1][1], actions[i + 1], true);
             }
         }
-        TextView hint = text("Search, notes and extraction open after choosing a PDF. Merge saved PDFs from Offline Library.", 12,
+        TextView hint = text("Search, notes and extraction open after choosing a PDF. For Merge, select PDFs or folders and review their order.", 12,
                 false, 0xFF9EADC2);
         hint.setPadding(dp(6), dp(8), dp(6), dp(12));
         toolsAnchor.addView(hint);

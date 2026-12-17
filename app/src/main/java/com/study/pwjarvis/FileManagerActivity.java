@@ -42,7 +42,9 @@ public final class FileManagerActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ArrayList<DocumentFile> folders = new ArrayList<>();
     private final ArrayList<Entry> entries = new ArrayList<>(), visible = new ArrayList<>();
-    private ArrayAdapter<String> adapter;
+    private BaseAdapter adapter;
+    private boolean imagesOnly;
+    private static final int DELETE_IMAGE = 6106;
     private TextView status;
     private Button cancelCopyButton;
     private EditText search;
@@ -92,7 +94,8 @@ public final class FileManagerActivity extends Activity {
         page.addView(actions);
         LinearLayout views = new LinearLayout(this);
         button(views, "All folders", R.drawable.ic_files_all_folders, () -> openStorage(false));
-        button(views, "All documents", R.drawable.ic_files_all_documents, this::showAllDocuments);
+        button(views, "All documents", R.drawable.ic_files_all_documents, () -> showFiles(false));
+        button(views, "Images", android.R.drawable.ic_menu_gallery, () -> showFiles(true));
         page.addView(views);
         status = new TextView(this);
         status.setTextColor(Color.LTGRAY); status.setPadding(0, dp(8), 0, dp(8));
@@ -118,10 +121,39 @@ public final class FileManagerActivity extends Activity {
             public void afterTextChanged(Editable e) {}
         });
         ListView list = new ListView(this);
-        adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1) {
-            @Override public View getView(int p, View v, android.view.ViewGroup parent) {
-                TextView row = (TextView) super.getView(p,v,parent);
-                row.setTextColor(Color.WHITE); row.setMinHeight(dp(54)); return row;
+        adapter = new BaseAdapter() {
+            public int getCount() { return visible.size(); }
+            public Entry getItem(int position) { return visible.get(position); }
+            public long getItemId(int position) { return position; }
+            @Override public View getView(int position, View old, android.view.ViewGroup parent) {
+                Entry e = getItem(position);
+                boolean image = !e.directory && isImage(e.name, e.mime);
+                LinearLayout row = new LinearLayout(FileManagerActivity.this);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setMinimumHeight(dp(62));
+                row.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+                TextView title = new TextView(FileManagerActivity.this);
+                title.setTextColor(Color.WHITE);
+                title.setTextSize(15);
+                title.setPadding(dp(6), dp(8), dp(6), dp(8));
+                String location = allDocuments && "file".equals(e.doc.getUri().getScheme())
+                        ? "  ·  " + new File(e.doc.getUri().getPath()).getParent() : "";
+                String detail = e.directory ? "" : "\n" + android.text.format.Formatter
+                        .formatFileSize(FileManagerActivity.this, e.size) + location;
+                title.setText((e.directory ? "📁  " : image ? "▧  " : "▤  ") + e.name + detail);
+                row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+                TextView action = new TextView(FileManagerActivity.this);
+                action.setText(image ? "Delete" : "⋮");
+                action.setTextSize(image ? 14 : 24);
+                action.setGravity(android.view.Gravity.CENTER);
+                action.setTextColor(image ? 0xffff9f9f : Color.WHITE);
+                action.setContentDescription((image ? "Delete image " : "Options for ") + e.name);
+                action.setOnClickListener(v -> {
+                    if (busy || copying || ACTIVE_COPY.get() || ACTIVE_MUTATION.get()) return;
+                    if (image) confirmDelete(e); else showActions(e);
+                });
+                row.addView(action, new LinearLayout.LayoutParams(dp(image ? 72 : 48), dp(50)));
+                return row;
             }
         };
         list.setAdapter(adapter);
@@ -146,6 +178,7 @@ public final class FileManagerActivity extends Activity {
             if (pending != null) pendingCopySource = Uri.parse(pending);
         }
         boolean documents = state != null && state.getBoolean("documents");
+        imagesOnly = state != null && state.getBoolean("images_only");
         boolean storageGranted = hasStorageAccess();
         if (storageGranted && (state == null || state.getBoolean("automatic"))) { openAutomaticRoot(documents); return; }
         if (restoreFolder(documents)) return;
@@ -158,6 +191,7 @@ public final class FileManagerActivity extends Activity {
         super.onSaveInstanceState(out);
         out.putBoolean("pending_documents", pendingDocuments);
         out.putBoolean("documents", allDocuments);
+        out.putBoolean("images_only", imagesOnly);
         out.putBoolean("automatic", automaticRoot);
         if (pendingCopySource != null) out.putString("pending_copy_source", pendingCopySource.toString());
     }
@@ -317,7 +351,19 @@ public final class FileManagerActivity extends Activity {
             chooseTree(documents);
         }
     }
-    private void showAllDocuments() {
+    private static boolean isImage(String name, String mime) {
+        if (mime != null && mime.startsWith("image/")) return true;
+        if (name == null) return false;
+        int dot = name.lastIndexOf('.');
+        if (dot < 0) return false;
+        switch (name.substring(dot + 1).toLowerCase(Locale.ROOT)) {
+            case "jpg": case "jpeg": case "png": case "gif": case "webp":
+            case "bmp": case "heic": case "heif": case "avif": case "dng": return true;
+            default: return false;
+        }
+    }
+    private void showFiles(boolean images) {
+        imagesOnly = images;
         if (folders.isEmpty()) { openStorage(true); return; }
         allDocuments = true;
         search.setText(""); refresh();
@@ -366,13 +412,19 @@ public final class FileManagerActivity extends Activity {
     }
     private void chooseFile() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
-            .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         try { startActivityForResult(i,PICK_FILE); }
         catch (RuntimeException e) { message("File picker unavailable"); }
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
         if (request == STORAGE_ACCESS) { finishStorageRequest(); return; }
+        if (request == DELETE_IMAGE) {
+            if (result == RESULT_OK) refresh();
+            else message("Image deletion cancelled");
+            return;
+        }
         boolean documents = pendingDocuments;
         if (request == PICK_TREE) pendingDocuments = false;
         if (request == COPY_DESTINATION) {
@@ -393,13 +445,18 @@ public final class FileManagerActivity extends Activity {
             boolean persisted = false;
             if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
                 try {
-                    // Browsing requires only read access. Do not request a
-                    // persisted write grant when the user selected a read-only
-                    // provider, even if the picker reports additional flags.
+                    // Retain read access independently so a refused write grant cannot break browsing.
                     getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     persisted = true;
                 } catch (RuntimeException error) {
                     android.util.Log.w("TweakFiles", "Folder read permission could not be persisted", error);
+                }
+            }
+            if (persisted && (flags & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0) {
+                try {
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (RuntimeException denied) {
+                    message("Write access is temporary. Re-select this folder if deletion is denied.");
                 }
             }
             if (!setRoot(uri, documents)) return;
@@ -431,13 +488,14 @@ public final class FileManagerActivity extends Activity {
         if (copying || ACTIVE_COPY.get()) return;
         final int ticket = ++generation;
         final boolean scanAll = allDocuments;
+        final boolean images = scanAll && imagesOnly;
         final DocumentFile folder = scanAll && !folders.isEmpty() ? folders.get(0) : current();
         final boolean local = automaticRoot;
         final boolean atStorageRoot = local && folders.size() == 1;
-        search.setHint(scanAll ? "Search documents" : "Search this folder");
+        search.setHint(images ? "Search images" : scanAll ? "Search documents" : "Search this folder");
         entries.clear(); showEntries();
         if (folder == null) { busy = false; status.setText("Tap All folders for internal storage, or Choose folder to browse a study folder."); return; }
-        busy = true; status.setText(scanAll ? "Finding documents…" : "Loading folder…");
+        busy = true; status.setText(images ? "Finding images…" : scanAll ? "Finding documents…" : "Loading folder…");
         try {
             io.execute(() -> {
             ArrayList<Entry> result = new ArrayList<>();
@@ -445,22 +503,24 @@ public final class FileManagerActivity extends Activity {
             try {
                 if (!folder.canRead()) throw new SecurityException();
                 String folderName = folder.getName();
-                label = scanAll ? (local ? "All documents" : "Documents in " + folderName)
+                label = images ? (local ? "Images" : "Images in " + folderName) : scanAll ? (local ? "All documents" : "Documents in " + folderName)
                         : atStorageRoot ? "Internal storage" : folderName;
                 if (!local) {
-                    label += listGrantedFolder(folder, scanAll, ticket, result);
+                    label += listGrantedFolder(folder, scanAll, images, ticket, result);
                 } else if (scanAll) {
                     ArrayDeque<File> queue = new ArrayDeque<>();
                     queue.add(new File(folder.getUri().getPath()));
                     int visited = 0, unreadable = 0;
                     while (!queue.isEmpty() && result.size() < MAX_DOCUMENTS && visited < MAX_VISITED && ticket == generation && !Thread.currentThread().isInterrupted()) {
                         File next = queue.removeFirst(); visited++;
+                        boolean directory = next.isDirectory();
+                        if (!directory && !(images ? isImage(next.getName(), null) : documentName(next.getName()))) continue;
                         if (isProtected(next)) continue;
-                        if (next.isDirectory()) {
+                        if (directory) {
                             File[] children = next.listFiles();
                             if (children == null) { unreadable++; continue; }
                             for (File child : children) { if (queue.size() + visited >= MAX_VISITED) { unreadable++; break; } queue.addLast(child); }
-                        } else if (next.isFile() && documentName(next.getName())) {
+                        } else if (next.isFile()) {
                             result.add(new Entry(DocumentFile.fromFile(next)));
                         }
                     }
@@ -497,7 +557,7 @@ public final class FileManagerActivity extends Activity {
 
     // Read the child metadata in one provider query per directory. Querying each
     // DocumentFile for name, type, size and date separately stalls large study folders.
-    private String listGrantedFolder(DocumentFile folder, boolean recursive, int ticket, List<Entry> result) {
+    private String listGrantedFolder(DocumentFile folder, boolean recursive, boolean images, int ticket, List<Entry> result) {
         Uri tree = folder.getUri();
         String rootId = DocumentsContract.getDocumentId(tree);
         ArrayDeque<String> pending = new ArrayDeque<>();
@@ -522,7 +582,7 @@ public final class FileManagerActivity extends Activity {
                         if (seen.add(id)) pending.addLast(id);
                         continue;
                     }
-                    if (recursive && !documentName(name) && !"application/pdf".equals(mime)) continue;
+                    if (recursive && (images ? !isImage(name, mime) : !documentName(name) && !"application/pdf".equals(mime))) continue;
                     Uri uri = DocumentsContract.buildDocumentUriUsingTree(tree, id);
                     result.add(new Entry(DocumentFile.fromSingleUri(this, uri), name, mime, rows.getLong(3), rows.getLong(4)));
                 }
@@ -546,8 +606,21 @@ public final class FileManagerActivity extends Activity {
             try { mime = getContentResolver().getType(uri); }
             catch (RuntimeException ignored) { /* Fall back to the display name. */ }
             final String displayName = name, type = mime;
+            Entry image = null;
+            if (isImage(name, mime) && "content".equals(uri.getScheme())) {
+                try {
+                    DocumentFile doc = DocumentFile.fromSingleUri(this, uri);
+                    if (doc != null && !doc.isDirectory() && doc.getName() != null) image = new Entry(doc);
+                } catch (RuntimeException unavailable) { /* The system viewer may still open it. */ }
+            }
+            final Entry picked = image;
             runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) open(uri, type, displayName);
+                if (isFinishing() || isDestroyed()) return;
+                if (picked == null) open(uri, type, displayName);
+                else new AlertDialog.Builder(this).setTitle(picked.name)
+                        .setItems(new String[]{"View image", "Delete image"}, (dialog, n) -> {
+                            if (n == 0) open(uri, type, displayName); else confirmDelete(picked);
+                        }).setNegativeButton("Cancel", null).show();
             });
         });
         } catch (java.util.concurrent.RejectedExecutionException rejected) {
@@ -567,11 +640,6 @@ public final class FileManagerActivity extends Activity {
                 : sort == 2 ? Long.compare(b.size,a.size) : 0;
             return cmp != 0 ? cmp : a.name.compareToIgnoreCase(b.name);
         });
-        adapter.setNotifyOnChange(false);
-        adapter.clear();
-        for (Entry e : visible) adapter.add((e.directory ? "📁  " : "▤  ")+e.name+
-                (e.directory ? "" : "\n"+android.text.format.Formatter.formatFileSize(this,e.size))+
-                (allDocuments && "file".equals(e.doc.getUri().getScheme()) ? "  •  "+new File(e.doc.getUri().getPath()).getParent() : ""));
         adapter.notifyDataSetChanged();
     }
     private void chooseSort() {
@@ -671,11 +739,71 @@ public final class FileManagerActivity extends Activity {
             });
             dialog.show();
         } else {
-            new AlertDialog.Builder(this).setTitle("Delete " + entry.name + "?")
-                .setMessage("This may permanently delete the file.")
+            String location = "file".equals(entry.doc.getUri().getScheme())
+                    ? entry.doc.getUri().getPath() : entry.name;
+            new AlertDialog.Builder(this).setTitle(isImage(entry.name, entry.mime) ? "Delete image?" : "Delete file?")
+                .setMessage(location + "\n\nThis may permanently delete the file.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Delete", (dialog, which) -> deleteEntry(entry)).show();
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    if (isImage(entry.name, entry.mime)) deleteImage(entry);
+                    else deleteEntry(entry);
+                }).show();
         }
+    }
+
+    /** A selected file may only have read access. Use Android's item-specific
+     * consent for a matching MediaStore image, never a guessed media row. */
+    private void deleteImage(Entry image) {
+        if (busy || copying || ACTIVE_COPY.get() || ACTIVE_MUTATION.get()) return;
+        Uri uri = image.doc.getUri();
+        if (protectedMutation(image.doc)) {
+            message("Android-managed location. Choose this image with Open file to request access.");
+            return;
+        }
+        if ("file".equals(uri.getScheme()) || Build.VERSION.SDK_INT < 30) {
+            deleteEntry(image);
+            return;
+        }
+        io.execute(() -> {
+            boolean direct = false;
+            android.app.PendingIntent consent = null;
+            try {
+                if (!image.directory && image.name.equals(image.doc.getName()) && !image.doc.isDirectory()) {
+                    direct = DocumentsContract.isDocumentUri(this, uri) && image.doc.canWrite();
+                    if (!direct) {
+                        Uri media = android.provider.MediaStore.AUTHORITY.equals(uri.getAuthority())
+                                ? uri : Build.VERSION.SDK_INT >= 31 ? android.provider.MediaStore.getMediaUri(this, uri) : null;
+                        if (media != null && android.provider.MediaStore.AUTHORITY.equals(media.getAuthority())
+                                && android.content.ContentUris.parseId(media) >= 0) {
+                            try (Cursor row = getContentResolver().query(media, new String[]{
+                                    OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE,
+                                    android.provider.MediaStore.MediaColumns.MIME_TYPE}, null, null, null)) {
+                                if (row != null && row.getCount() == 1 && row.moveToFirst()
+                                        && image.name.equals(row.getString(0))
+                                        && (image.size <= 0 || image.size == row.getLong(1))
+                                        && row.getString(2) != null && row.getString(2).startsWith("image/")) {
+                                    consent = android.provider.MediaStore.createDeleteRequest(getContentResolver(),
+                                            Collections.singletonList(media));
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (RuntimeException denied) { /* Fall through to the folder permission instructions. */ }
+            final boolean canDelete = direct;
+            final android.app.PendingIntent request = consent;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || busy || copying || ACTIVE_COPY.get() || ACTIVE_MUTATION.get()) return;
+                if (canDelete) { deleteEntry(image); return; }
+                if (request != null) {
+                    try {
+                        startIntentSenderForResult(request.getIntentSender(), DELETE_IMAGE, null, 0, 0, 0);
+                        return;
+                    } catch (Exception ignored) { }
+                }
+                message("Image is read-only. Use Choose folder and grant write access to its folder.");
+            });
+        });
     }
 
     private void deleteEntry(Entry entry) {
@@ -697,7 +825,18 @@ public final class FileManagerActivity extends Activity {
                 // before deleting anything, so unsafe descendants fail closed.
                 if (!safeDeletionTree(target)) return false;
             }
-            return entry.doc.delete();
+            if (!entry.directory && isImage(entry.name, entry.mime)) {
+                if ((entry.size > 0 && entry.doc.length() != entry.size)
+                        || (entry.modified > 0 && entry.doc.lastModified() != entry.modified)) return false;
+            }
+            boolean removed = entry.doc.delete();
+            if (removed && !entry.directory && "file".equals(uri.getScheme()) && isImage(entry.name, entry.mime)) {
+                try {
+                    android.media.MediaScannerConnection.scanFile(getApplicationContext(),
+                            new String[]{uri.getPath()}, null, null);
+                } catch (RuntimeException ignored) { /* Deletion succeeded even if media refresh failed. */ }
+            }
+            return removed;
         });
     }
 
@@ -1147,7 +1286,7 @@ public final class FileManagerActivity extends Activity {
                 ACTIVE_MUTATION.set(false);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    message(ok ? "Done" : "Operation failed or storage is read-only");
+                    message(ok ? "Done" : "File changed or write denied. Use Choose folder to renew access.");
                     refresh();
                 });
             });

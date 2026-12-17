@@ -11,6 +11,7 @@ public final class HomePreferences {
     public static final String LIBRARY = "show_library";
     public static final String RECENT = "show_recent";
     public static final String TOOLS = "show_tools";
+    public static final String RECENT_GRID = "recent_grid";
     public static final String GRID = "tools_grid";
     public static final String DETAILS = "show_details";
     public static final String COMPACT = "compact_cards";
