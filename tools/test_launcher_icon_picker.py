@@ -137,7 +137,9 @@ class LauncherIconPickerRegression(unittest.TestCase):
         items = ET.parse(res / "values/launcher_icons.xml").getroot().findall("item")
         legacy = {item.get("name"): item.text for item in items if item.get("type") == "mipmap"}
         for name in ("ic_launcher", "ic_launcher_round"):
-            self.assertEqual(legacy[name], artwork)
+            self.assertEqual(legacy[name], "@mipmap/tweak_legacy")
+            bitmap = ET.parse(res / "mipmap/tweak_legacy.xml").getroot()
+            self.assertEqual(bitmap.get(android + "src"), artwork)
             adaptive = ET.parse(res / "mipmap-anydpi-v26" / (name + ".xml")).getroot()
             layer = adaptive.find("foreground").get(android + "drawable").split("/")[-1]
             self.assertEqual(ET.parse(res / "drawable" / (layer + ".xml")).getroot()
