@@ -103,6 +103,10 @@ public class PdfStudyToolsActivity extends Activity {
         searchRow.addView(find);
         root.addView(searchRow);
         find.setOnClickListener(v -> searchPdf(query.getText().toString()));
+        if(getIntent().getBooleanExtra("focus_query",false)) {
+            query.requestFocus();
+            getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        }
         addButton(root, "🔊 Read current page aloud", this::readPage);
         addButton(root, "Stop reading", () -> {
             pendingSpeech = null;

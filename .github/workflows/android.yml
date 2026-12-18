@@ -130,7 +130,7 @@ jobs:
           reader = (root / "PdfActivity.java").read_text(encoding="utf-8")
           player = (root / "PlayerActivity.java").read_text(encoding="utf-8")
           telegram = (root / "TelegramViewerActivity.java").read_text(encoding="utf-8")
-          for symbol in ("ScaleGestureDetector", "updateImageMatrix", "PdfRenderer"):
+          for symbol in ("ScaleGestureDetector", "updateImageMatrix", "PdfRenderSession"):
               assert symbol in reader, f"PDF reader regression: {symbol}"
           for symbol in ("onConfigurationChanged", "ExoPlayer", "enterFullscreen"):
               assert symbol in player, f"Video player regression: {symbol}"
@@ -165,6 +165,7 @@ jobs:
           fi
       - name: Verify standard APK launcher
         run: |
+          mkdir -p build
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
           analyzer=$(command -v apkanalyzer || find "${ANDROID_HOME}/cmdline-tools" -type f -name apkanalyzer | sort -V | tail -n 1)
           test -x "$analyzer"

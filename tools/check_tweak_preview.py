@@ -106,7 +106,9 @@ def check_entrypoints():
     for symbol in ("useAutomaticStorage", "automaticFolders", "hasStorageAccess", "addFolderChip", "folderFilter"):
         require(symbol in manager, "Automatic PDF folders regression: " + symbol)
     pdf = source("PdfActivity")
-    for symbol in ("PdfRenderer", "ScaleGestureDetector", "updateImageMatrix"):
+    rendering = (JAVA / "PdfRenderSession.kt").read_text(encoding="utf-8")
+    require("PdfRenderer(fd)" in rendering and "page.render(" in rendering, "Missing PDF rendering backend")
+    for symbol in ("PdfRenderSession", "ScaleGestureDetector", "updateImageMatrix"):
         require(symbol in pdf, "PDF feature entry missing: " + symbol)
     player = source("PlayerActivity")
     for symbol in ("ExoPlayer", "onConfigurationChanged", "enterFullscreen",

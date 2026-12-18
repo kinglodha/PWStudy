@@ -1600,6 +1600,7 @@ public class PdfManagerActivity extends Activity {
         });
     }
     private void moveMetadata(Item file,String newId,String name) {
+        PdfReadingOptions.moved(this,file.id,newId);
         PdfRecentHistory.rename(this,file.id,newId,name);
         PdfReadingProgress.move(this,file.id,newId);
         PdfReaderSettings.movePage(this,file.id,newId);
