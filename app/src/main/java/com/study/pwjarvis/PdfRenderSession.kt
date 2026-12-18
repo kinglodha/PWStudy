@@ -25,6 +25,24 @@ class PdfRenderSession @JvmOverloads constructor(context: Context, private val i
     private val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + worker)
     private var pdf: PdfRenderer? = null
+    private val links = LruCache<Int, List<PdfContents.Link>>(24)
+
+    fun interface Contents { fun complete(entries: List<PdfContents.Entry>?) }
+
+    fun outline(result: Contents): Job = scope.launch {
+        val entries = withContext(Dispatchers.IO) {
+            try { PdfContents.read(app,source) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (e: Exception) { null }
+            catch (e: OutOfMemoryError) { null }
+            catch (e: StackOverflowError) { null }
+        }
+        withContext(Dispatchers.Main) { result.complete(entries) }
+    }
+
+    fun link(page: Int,x: Float,y: Float): PdfContents.Link? =
+        links.get(page)?.firstOrNull { it.area.contains(x,y) }
+
     @Volatile var pageCount = 0
         private set
     private var closed = false
@@ -104,6 +122,11 @@ class PdfRenderSession @JvmOverloads constructor(context: Context, private val i
                 max(1,(page.height*scale).roundToInt()), Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(Color.WHITE)
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            if (android.os.Build.VERSION.SDK_INT >= 35 && showMarks && links.get(index) == null) {
+                try { links.put(index, PdfContents.links(page,pageCount)) }
+                catch (failure: Exception) { links.put(index, emptyList()) }
+                catch (missing: LinkageError) { links.put(index, emptyList()) }
+            }
             if (showMarks) PdfInk.overlay(app,id,index,bitmap)
             if (!crop && rotation == 0) return@use bitmap
             val w = bitmap.width
@@ -151,7 +174,7 @@ class PdfRenderSession @JvmOverloads constructor(context: Context, private val i
         }
     }
 
-    fun trim() = pages.evictAll()
+    fun trim() { pages.evictAll(); links.evictAll() }
 
     fun close() {
         if (closed) return

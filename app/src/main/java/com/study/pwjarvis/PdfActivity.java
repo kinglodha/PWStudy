@@ -42,7 +42,7 @@ public class PdfActivity extends Activity {
     // PdfRenderSession owns PdfRenderer, its descriptor and the single rendering dispatcher.
     private PdfRenderSession renderer;
     private PdfReadingOptions comfort;
-    private Job pageJob, previewJob;
+    private Job pageJob, previewJob, outlineJob;
     private ImageView preview;
     private View ruler;
     private boolean crop, spread, verticalDrag, dragging, autoScroll, opening=true;
@@ -288,15 +288,24 @@ public class PdfActivity extends Activity {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) {
                 stopAuto();
-                if (!tapEdges) {
-                    setControlsVisible(!controlsVisible);
-                    scheduleControlsHide();
-                }
                 return true;
             }
             @Override public boolean onSingleTapConfirmed(MotionEvent e) {
-                // Wait for confirmation so a double tap at either edge only zooms.
-                if (!tapEdges || !hasWindowFocus()) return false;
+                if(!hasWindowFocus()) return false;
+                if(!crop && !spread && rotation==0 && renderedBitmap!=null && pageJob==null && matrixReady) {
+                    float x=(e.getX()-offsetX)/(imageScale*renderedBitmap.getWidth());
+                    float y=(e.getY()-offsetY)/(imageScale*renderedBitmap.getHeight());
+                    PdfContents.Link link=renderer.link(pageIndex,x,y);
+                    if(link!=null) {
+                        link.follow(PdfActivity.this,PdfActivity.this::showPage);
+                        return true;
+                    }
+                }
+                if(!tapEdges) {
+                    setControlsVisible(!controlsVisible);
+                    scheduleControlsHide();
+                    return true;
+                }
                 int width = image.getWidth();
                 if (e.getX() < width * 0.25f) {
                     turn(-1);
@@ -651,8 +660,8 @@ public class PdfActivity extends Activity {
             "Reading comfort and controls","Continuous scroll","Swipe horizontally","Page grid",
             "Previous location","Next location","Start auto-scroll","Reset viewer toolbars",
             "Share page as image","Print current page","Find in PDF","Report a PDF problem",
-            "Annotate this page","Annotations summary","Chapter tabs"};
-        int[] order={17,18,19,20,31,29,30,27,21,22,23,4,5,6,16,7,8,25,26,11,12,13,14,15,9,24,10,2,3,1,0,28};
+            "Annotate this page","Annotations summary","Chapter tabs","Table of contents"};
+        int[] order={17,18,19,20,32,31,29,30,27,21,22,23,4,5,6,16,7,8,25,26,11,12,13,14,15,9,24,10,2,3,1,0,28};
         String[] rows=new String[order.length];
         for(int i=0;i<rows.length;i++) rows[i]=actions[order[i]];
         new AlertDialog.Builder(this).setTitle("Reader actions").setItems(rows,(d,selected)->{
@@ -703,6 +712,13 @@ public class PdfActivity extends Activity {
                     break;
                 case 30:showAnnotationSummary();break;
                 case 31:showSections();break;
+                case 32:
+                    if(outlineJob!=null) outlineJob.cancel(null);
+                    Toast.makeText(this,"Reading outline…",Toast.LENGTH_SHORT).show();
+                    outlineJob=renderer.outline(entries->{
+                        if(!isFinishing() && !isDestroyed()) PdfContents.show(this,entries,this::showPage);
+                    });
+                    break;
             }
         }).setNegativeButton("Close",null).show();
     }

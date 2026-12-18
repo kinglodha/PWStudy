@@ -381,8 +381,7 @@ jobs:
       - name: Collect diagnostic logs after a failure
         if: failure()
         run: |
-          tail -60 "$RUNNER_TEMP/emulator.log" || true
-          timeout 10 adb logcat -d -s AndroidRuntime:E || true
+          grep -E "WARNING|ERROR|FATAL" "$RUNNER_TEMP/emulator.log" | tail -20 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

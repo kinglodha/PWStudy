@@ -9,7 +9,21 @@ no
 INPUT
 emulator -avd reader -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
 emu=$!
-trap 'kill "$emu" 2>/dev/null || true' EXIT
+stop_emulator() {
+    local status=$?
+    if [[ $status != 0 ]]; then
+        timeout 8 adb logcat -d -b crash | tail -100 || true
+        timeout 8 adb logcat -d -s AndroidRuntime:E PDF_CHECK:I | tail -100 || true
+        for name in page dark dark-sheet light light-sheet failure; do
+            if adb shell run-as com.study.tweek.dev test -f "files/$name.png"; then
+                adb exec-out run-as com.study.tweek.dev cat "files/$name.png" > "build/screens/$name.png" || true
+            fi
+        done
+        timeout 8 adb exec-out screencap -p > build/screens/last-view.png || true
+    fi
+    kill "$emu" 2>/dev/null || true
+}
+trap stop_emulator EXIT
 mkdir -p build/screens
 export TWEAK_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))
 TWEAK_VERSION_CODE=$((TWEAK_VERSION_CODE - 1)) bash tools/build_release.sh assembleDebug assembleDebugAndroidTest
@@ -27,7 +41,6 @@ install_test() {
     adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
     timeout 150 adb shell am instrument -w -e phase "$1" com.study.tweek.dev.test/com.study.pwjarvis.PdfSmoke | tee "$RUNNER_TEMP/result"
     if ! grep -q PDF_SMOKE_OK "$RUNNER_TEMP/result"; then
-        adb exec-out run-as com.study.tweek.dev cat files/failure.png > build/screens/failure.png || true
         exit 1
     fi
 }

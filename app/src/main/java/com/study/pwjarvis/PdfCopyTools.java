@@ -72,7 +72,7 @@ final class PdfCopyTools {
         } finally { temp.delete(); }
     }
 
-    private static Bitmap render(PdfRenderer.Page page,int width) {
+    static Bitmap render(PdfRenderer.Page page,int width) {
         float scale=Math.min(width/(float)page.getWidth(),2600f/page.getHeight());
         Bitmap bitmap=Bitmap.createBitmap(Math.max(1,Math.round(page.getWidth()*scale)),
                 Math.max(1,Math.round(page.getHeight()*scale)),Bitmap.Config.ARGB_8888);

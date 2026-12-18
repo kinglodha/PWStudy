@@ -119,6 +119,8 @@ public class PdfStudyToolsActivity extends Activity {
         addButton(root, "Write / edit notes for this page", this::editNote);
         addSection(root, "EDIT A COPY");
         addButton(root,"Compress, flatten, watermark or protect",()->copies.show(documentId));
+        if(android.os.Build.VERSION.SDK_INT>=29)
+            addButton(root,"Save selected pages as PNG or JPG",()->copies.gallery(documentId,currentPage,pageCount));
         addButton(root, "Extract, reorder, rotate or omit pages", this::askPageRange);
         addButton(root, "Combine with another PDF (save a new file)", this::pickMergeSource);
         addSection(root, "SEARCH RESULTS");

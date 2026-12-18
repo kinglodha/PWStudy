@@ -17,6 +17,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.core.content.FileProvider;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline;
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
 import java.io.File;
 import java.io.FileOutputStream;
 
@@ -133,6 +136,7 @@ public final class PdfSmoke extends Instrumentation {
                 }
                 testCopies(directory,file);
                 testRecovery(directory,file);
+                testContents(directory,file);
             }
             report.putString("stream","PDF_SMOKE_OK "+code+"\n");
             finish(Activity.RESULT_OK,report);
@@ -160,7 +164,34 @@ public final class PdfSmoke extends Instrumentation {
         Uri unlocked=empty(folder,"unlocked");
         PdfCopyTools.protect(app,locked.toString(),unlocked,pass,true);
         check(PdfCovers.count(app,unlocked.toString())==4,"Password round trip");
+        for(boolean png:new boolean[]{true,false}) {
+            java.util.List<Uri> pages=PdfGallery.export(app,id,"4,2",png);
+            try {
+                check(pages.size()==2,"Image count");
+                for(Uri image:pages) check((png?"image/png":"image/jpeg").equals(app.getContentResolver().getType(image)),"Image type");
+            } finally {
+                for(Uri image:pages) app.getContentResolver().delete(image,null,null);
+            }
+        }
         check(original.length()==bytes,"Changed source");
+    }
+    private void testContents(File folder,File original) throws Exception {
+        check(PdfContents.safeUrl("javascript:alert(1)")==null && PdfContents.safeUrl("file:///private")==null &&
+                PdfContents.safeUrl("https://host@example.org")==null &&
+                "https://example.org/a".equals(PdfContents.safeUrl("https://example.org/a")),"URL validation");
+        File source=new File(folder,"outline.pdf");
+        try(PDDocument doc=PDDocument.load(original)) {
+            PDDocumentOutline outline=new PDDocumentOutline();
+            doc.getDocumentCatalog().setDocumentOutline(outline);
+            PDOutlineItem chapter=new PDOutlineItem();
+            chapter.setTitle("Physics"); chapter.setDestination(doc.getPage(1)); outline.addLast(chapter);
+            PDOutlineItem topic=new PDOutlineItem();
+            topic.setTitle("Optics");topic.setDestination(doc.getPage(3));chapter.addLast(topic);
+            doc.save(source);
+        }
+        java.util.List<PdfContents.Entry> contents=PdfContents.read(app,source.getAbsolutePath());
+        check(contents.size()==1 && contents.get(0).index==1 && contents.get(0).children.get(0).index==3,
+                "Nested table of contents");
     }
     private void testRecovery(File folder,File original) throws Exception {
         // A FileProvider grants read access but is not a deletable DocumentsProvider.
@@ -192,6 +223,7 @@ public final class PdfSmoke extends Instrumentation {
         check(ops.duplicates(index).size()==1,"Duplicate check failed");
     }
     private Activity launch(Intent intent) {
+        android.util.Log.i("PDF_CHECK","Launching "+intent.getComponent().getClassName());
         Activity a=startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         waitForIdleSync();
         check(!a.isFinishing(),"Failed to open "+intent.getComponent());
@@ -223,6 +255,7 @@ public final class PdfSmoke extends Instrumentation {
         throw new AssertionError("Page not rendered "+text);
     }
     private void screenshot(String name,Boolean light) throws Exception {
+        android.util.Log.i("PDF_CHECK","Screenshot "+name);
         waitForIdleSync();
         SystemClock.sleep(800);
         Bitmap shot=getUiAutomation().takeScreenshot();

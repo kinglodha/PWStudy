@@ -69,6 +69,36 @@ final class PdfCopyPanel {
         }).setNegativeButton("Cancel",null).show();
     }
 
+    void gallery(String source,int page,int count) {
+        if(busy) {say("Finish the current export first");return;}
+        EditText range=new EditText(host);
+        range.setHint("1-10, 15, 22-30");
+        range.setText(String.valueOf(page+1));
+        range.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(host).setTitle("Export pages · "+count+" total")
+                .setMessage("Choose up to 100 pages. Original pages without app markup will be visible in Pictures/TWEAK.")
+                .setView(range).setNegativeButton("Cancel",null)
+                .setPositiveButton("Save PNG",(dialog,i)->savePictures(source,range.getText().toString(),true))
+                .setNeutralButton("Save JPG",(dialog,i)->savePictures(source,range.getText().toString(),false)).show();
+    }
+    private void savePictures(String source,String range,boolean png) {
+        busy=true;
+        say("Saving pages to Pictures/TWEAK…");
+        io.execute(()->{
+            String result;
+            try {
+                int done=PdfGallery.export(app,source,range,png).size();
+                result="Saved "+done+" images in Pictures/TWEAK";
+            } catch(IllegalArgumentException error) {
+                result="Choose 1 to 100 pages using numbers, commas and ranges.";
+            } catch(Exception | OutOfMemoryError error) {
+                PdfDiagnostics.failure(app,"Pictures",error);
+                result="Export interrupted. Check gallery and free space. Completed pages stay saved.";
+            }
+            final String message=result;
+            host.runOnUiThread(()->{busy=false;say(message);});
+        });
+    }
     private void estimate() {
         busy=true;
         say("Estimating size from sample pages…");
