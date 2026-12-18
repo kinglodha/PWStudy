@@ -40,17 +40,28 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
     def test_encoded_controls_are_checked_for_absolute_local_paths(self):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
             "/** Ignore malformed historical entries", 1)[0]
-        self.assertLess(validator.index("Uri.decode(decoded)"),
-                        validator.index('if (id.startsWith("/")) return id.length() > 1'))
-        self.assertLess(validator.index("next.charAt(i)"),
-                        validator.index('if (id.startsWith("/")) return id.length() > 1 && !"/".equals(decoded);'))
+        local = validator.index('if (id.startsWith("/"))')
+        self.assertLess(validator.index("Uri.decode(decoded)"), local)
+        self.assertLess(validator.index("next.charAt(i)"), local)
 
     def test_filesystem_roots_cannot_enter_recent_pdf_history(self):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
             "/** Ignore malformed historical entries", 1)[0]
         self.assertIn('id.startsWith("/")) return id.length() > 1', validator)
-        self.assertIn('!"/".equals(decoded)', validator)
         self.assertIn('path.startsWith("/") && path.length() > 1', validator)
+
+    def test_encoded_directory_suffix_is_rejected_for_local_history(self):
+        local = SOURCE.split('if (id.startsWith("/"))', 1)[1].split('Uri uri = Uri.parse(id)', 1)[0]
+        self.assertIn('!decoded.endsWith("/")', local)
+
+    def test_file_uri_directory_path_with_query_is_rejected(self):
+        # A query can hide a trailing slash, or end in a slash itself.
+        branch = SOURCE.split('if ("file".equalsIgnoreCase(scheme))', 1)[1].split(
+            '/** Ignore malformed historical entries', 1)[0]
+        self.assertIn('Uri.decode(path)', branch)
+        self.assertIn('!path.endsWith("/")', branch)
+        self.assertLess(branch.index('uri.getPath()'), branch.index('Uri.decode(path)'))
+        self.assertLess(branch.index('Uri.decode(path)'), branch.index('!path.endsWith("/")'))
 
     def test_history_reads_and_writes_share_validation(self):
         self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)

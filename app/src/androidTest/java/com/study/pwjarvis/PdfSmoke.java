@@ -141,6 +141,7 @@ public final class PdfSmoke extends Instrumentation {
                     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
                     close(library);
                 }
+                testRecentHistory(file);
                 testCopies(directory,file);
                 testRecovery(directory,file);
                 testContents(directory,file);
@@ -192,6 +193,36 @@ public final class PdfSmoke extends Instrumentation {
         File file=new File(folder,name+".pdf");
         check(file.createNewFile(),"Destination must be new");
         return FileProvider.getUriForFile(app,app.getPackageName()+".provider",file);
+    }
+
+    private void testRecentHistory(File original) {
+        SharedPreferences history=app.getSharedPreferences("smoke_recent",Context.MODE_PRIVATE);
+        Context isolated=new android.content.ContextWrapper(app) {
+            @Override public SharedPreferences getSharedPreferences(String name,int mode) {
+                return history;
+            }
+        };
+        String folder=original.getParent();
+        String uri=Uri.fromFile(original.getParentFile()).toString();
+        String encodedDirectory=uri+"%252F?view=1";
+        String[] invalid={"/",folder+"/",folder+"%252F","file:///",uri+"/?view=1",
+                uri+"%2f#section",encodedDirectory,uri+"%2525252F#section",
+                "file://remote/notes.pdf",folder+"/%2500.pdf"};
+        String path=original.getPath();
+        String queried=Uri.fromFile(original)+"?return=/";
+        String provider=FileProvider.getUriForFile(app,app.getPackageName()+".provider",original).toString();
+        java.util.Set<String> valid=new java.util.HashSet<>(java.util.Arrays.asList(path,queried,provider));
+        history.edit().clear().apply();
+        for(String id:valid) PdfRecentHistory.record(isolated,id,"Notes");
+        for(String id:invalid) PdfRecentHistory.record(isolated,id,"Bad entry");
+        PdfRecentHistory.rename(isolated,path,encodedDirectory,"Bad rename");
+        check(valid.equals(history.getStringSet("recent",null)),"Invalid write or valid PDF lost");
+        // Legacy entries must be filtered on read without rewriting either history set.
+        java.util.Set<String> legacy=new java.util.HashSet<>(java.util.Arrays.asList(invalid));
+        history.edit().putStringSet("recent_recovery",legacy).apply();
+        check(valid.equals(new java.util.HashSet<>(PdfRecentHistory.ids(isolated))),"Recent history filter");
+        check(legacy.equals(history.getStringSet("recent_recovery",null)),"Recovery history rewritten");
+        check(original.isFile(),"History changed the PDF");
     }
 
     private void testCopies(File folder,File original) throws Exception {
