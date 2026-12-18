@@ -9,7 +9,7 @@ final class PdfCatalog {
     static final String[] LAYOUTS = {"List","Condensed","Grid","Book Cover"};
     static final String[] SUBJECTS = {"All","Biology","Chemistry","Physics","Download"};
     static final String[] ORDERS = {"Name","Date added","Last opened","File size","Page count","Modified"};
-    static final String[] FILTERS = {"All files","Unread","In progress","Completed","Large files","Recently added","Unfinished"};
+    static final String[] FILTERS = {"All files","Unread","In progress","Completed","Large files","Recently added","Unfinished","Annotated"};
     static final String[] TAGS = {"Theory","Questions","Short Notes","PYQ"};
     static final int DAY = 86400000;
     private static final Pattern SIZE = Pattern.compile(

@@ -1,0 +1,11 @@
+<full-backup-content>
+    <include domain="database" path="." />
+    <include domain="sharedpref" path="pwstudy_pdf_settings.xml" />
+    <include domain="sharedpref" path="pdf_reading_progress_v1.xml" />
+    <include domain="sharedpref" path="pwstudy_pdf_toolbar_layout.xml" />
+    <include domain="sharedpref" path="tweak_pdf_bookmarks_v1.xml" />
+    <include domain="sharedpref" path="pwstudy_study_pdf_metadata_v1.xml" />
+    <include domain="sharedpref" path="pdf_manager.xml" />
+    <include domain="sharedpref" path="pdf_comfort.xml" />
+    <include domain="file" path="pdf-marks/" />
+</full-backup-content>

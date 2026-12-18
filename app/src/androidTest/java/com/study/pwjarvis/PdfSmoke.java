@@ -44,7 +44,8 @@ public final class PdfSmoke extends Instrumentation {
             SharedPreferences state=app.getSharedPreferences("smoke",0);
             int code=app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionCode;
             if(seed) {
-                try(PdfDocument pdf=new PdfDocument(); FileOutputStream out=new FileOutputStream(file)) {
+                PdfDocument pdf=new PdfDocument();
+                try(FileOutputStream out=new FileOutputStream(file)) {
                     Paint ink=new Paint();
                     ink.setTextSize(20);
                     for(int n=1;n<=4;n++) {
@@ -53,7 +54,11 @@ public final class PdfSmoke extends Instrumentation {
                         pdf.finishPage(page);
                     }
                     pdf.writeTo(out);
-                }
+                } finally { pdf.close(); }
+                PdfInk.Mark ink=new PdfInk.Mark(PdfInk.LINE,Color.RED,.05f);
+                ink.points.add(new android.graphics.PointF(.2f,.5f));
+                ink.points.add(new android.graphics.PointF(.8f,.5f));
+                PdfInk.save(app,file.getPath(),2,java.util.Collections.singletonList(ink));
                 check(PdfBookmarks.save(app,file.getPath(),2,"Review"),"Save bookmark");
                 PdfReaderSettings.setRememberPage(app,true);
                 PdfReaderSettings.savePage(app,file.getPath(),2);
@@ -65,6 +70,15 @@ public final class PdfSmoke extends Instrumentation {
                 check(file.isFile() && PdfBookmarks.contains(app,file.getPath(),2),"Bookmark lost");
                 check(PdfReaderSettings.theme(app)==1 && PdfReaderSettings.lastPage(app,file.getPath())==2,
                         "Preferences lost");
+                check(PdfInk.read(app,file.getPath(),2).size()==1 && PdfInk.read(app,file.getPath(),1).isEmpty(),
+                        "Markup lost or moved");
+                check(PdfInk.summary(app,file.getPath(),4).get(0).page==2,"Wrong page in summary");
+                Bitmap probe=Bitmap.createBitmap(200,200,Bitmap.Config.ARGB_8888);
+                probe.eraseColor(Color.WHITE);
+                PdfInk.overlay(app,file.getPath(),2,probe);
+                check(probe.getPixel(100,100)==Color.RED && probe.getPixel(10,10)==Color.WHITE,
+                        "Markup did not render at the saved position");
+                probe.recycle();
                 Intent path=new Intent(app,PdfActivity.class).putExtra("file_path",file.getPath());
                 Activity reader=launch(path);
                 waitForPage(reader,"3/4");

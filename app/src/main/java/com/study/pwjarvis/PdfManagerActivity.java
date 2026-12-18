@@ -838,6 +838,7 @@ public class PdfManagerActivity extends Activity {
                     if(folders && !Objects.equals(parent,f.parent)) continue;
                     if(within!=null && (snapshot==null || !snapshot.under(f,within))) continue;
                     if(stars && !liked.contains(f.id)) continue;
+                    if(state.equals("Annotated") && !f.directory && !PdfInk.annotated(this,f.id)) continue;
                     if(marked && bookmarks(f.id).isEmpty()) continue;
                     String path=PdfCatalog.path(snapshot,f);
                     String subj=PdfNameRules.subject(f.name,path);
@@ -1601,6 +1602,7 @@ public class PdfManagerActivity extends Activity {
     }
     private void moveMetadata(Item file,String newId,String name) {
         PdfReadingOptions.moved(this,file.id,newId);
+        PdfInk.move(this,file.id,newId);
         PdfRecentHistory.rename(this,file.id,newId,name);
         PdfReadingProgress.move(this,file.id,newId);
         PdfReaderSettings.movePage(this,file.id,newId);

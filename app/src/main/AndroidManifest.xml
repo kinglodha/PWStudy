@@ -6,7 +6,12 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
     <application
+        android:fullBackupContent="@xml/study_backup"
+        android:dataExtractionRules="@xml/study_extraction"
         android:allowBackup="true"
         android:label="${appLabel}"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
@@ -46,6 +51,8 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
+        <activity android:name=".PdfMarkupActivity" android:theme="@style/DocumentsDark"
+            android:configChanges="orientation|screenSize|keyboardHidden" android:exported="false" />
         <activity android:name=".PdfActivity" android:theme="@style/DocumentsDark" android:exported="false" />
         <activity android:name=".PlayerActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="false" />
         <activity android:name=".LibraryActivity" android:exported="false" />

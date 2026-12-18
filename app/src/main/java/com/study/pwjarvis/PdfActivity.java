@@ -624,8 +624,9 @@ public class PdfActivity extends Activity {
         String[] actions={"Home","Back to PDF list","First page","Last page","Fit page","Fit width","Bookmark current page","Offline OCR","PDF study tools","Customize controls","Reader settings","Go to page","Rotate page","Fullscreen","Reading theme",minimalReader?"Show classic toolbar":"Use minimal reader","Named bookmarks",
             "Reading comfort and controls","Continuous scroll","Swipe horizontally","Page grid",
             "Previous location","Next location","Start auto-scroll","Reset viewer toolbars",
-            "Share page as image","Print current page","Find in PDF","Report a PDF problem"};
-        int[] order={17,18,19,20,27,21,22,23,4,5,6,16,7,8,25,26,11,12,13,14,15,9,24,10,2,3,1,0,28};
+            "Share page as image","Print current page","Find in PDF","Report a PDF problem",
+            "Annotate this page","Annotations summary"};
+        int[] order={17,18,19,20,29,30,27,21,22,23,4,5,6,16,7,8,25,26,11,12,13,14,15,9,24,10,2,3,1,0,28};
         String[] rows=new String[order.length];
         for(int i=0;i<rows.length;i++) rows[i]=actions[order[i]];
         new AlertDialog.Builder(this).setTitle("Reader actions").setItems(rows,(d,selected)->{
@@ -670,12 +671,41 @@ public class PdfActivity extends Activity {
                 case 26:PdfPageOutput.print(this,renderedBitmap,pageIndex);break;
                 case 27:findInPdf();break;
                 case 28:PdfPageOutput.feedback(this,pageIndex);break;
+                case 29:
+                    startActivityForResult(new Intent(this,PdfMarkupActivity.class)
+                        .putExtra("document_id",documentId).putExtra("page",pageIndex),711);
+                    break;
+                case 30:showAnnotationSummary();break;
             }
         }).setNegativeButton("Close",null).show();
     }
 
     /** Named bookmarks are separate from legacy quick-toggle bookmarks. */
     /** Search and manage offline bookmarks without changing the PDF or toolbar layout. */
+    private void showAnnotationSummary() {
+        android.content.Context app=getApplicationContext();
+        String id=documentId;
+        int count=renderer.getPageCount();
+        new Thread(()->{
+            try {
+                List<PdfInk.Entry> entries=PdfInk.summary(app,id,count);
+                runOnUiThread(()->{
+                    if(isDestroyed() || isFinishing()) return;
+                    if(entries.isEmpty()) {
+                        Toast.makeText(this,"No saved annotations yet",Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    android.widget.ArrayAdapter<PdfInk.Entry> rows=new android.widget.ArrayAdapter<>(
+                            this,android.R.layout.simple_list_item_1,entries);
+                    new AlertDialog.Builder(this).setTitle("Annotations · "+entries.size())
+                            .setAdapter(rows,(d,n)->showPage(entries.get(n).page)).setNegativeButton("Close",null).show();
+                });
+            } catch(Exception | OutOfMemoryError error) {
+                runOnUiThread(()->Toast.makeText(app,"Annotation summary unavailable",Toast.LENGTH_SHORT).show());
+            }
+        },"pdf-mark-summary").start();
+    }
+
     private void showNamedBookmarks() {
         showNamedBookmarksFiltered("");
     }
@@ -885,6 +915,10 @@ public class PdfActivity extends Activity {
     @Override @SuppressWarnings("deprecation")
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(requestCode==711 && resultCode==RESULT_OK && renderer!=null) {
+            renderer.refreshMarks(this::renderPage);
+            return;
+        }
         if (requestCode == 710 && resultCode == RESULT_OK && data != null && renderer != null) {
             int target = data.getIntExtra("go_to_page", -1);
             if (target >= 0 && target < renderer.getPageCount()) showPage(target);

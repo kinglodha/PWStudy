@@ -17,7 +17,8 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.*
 
 /** One open page at a time per descriptor, including scrubber and overview requests. */
-class PdfRenderSession(context: Context, private val id: String) {
+class PdfRenderSession @JvmOverloads constructor(context: Context, private val id: String,
+        private val showMarks: Boolean = true) {
     fun interface Opened { fun complete(error: Throwable?) }
     fun interface Rendered { fun complete(bitmap: Bitmap?, error: Throwable?) }
     private val app = context.applicationContext
@@ -103,6 +104,7 @@ class PdfRenderSession(context: Context, private val id: String) {
                 max(1,(page.height*scale).roundToInt()), Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(Color.WHITE)
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            if (showMarks) PdfInk.overlay(app,id,index,bitmap)
             if (!crop && rotation == 0) return@use bitmap
             val w = bitmap.width
             val h = bitmap.height
@@ -141,6 +143,13 @@ class PdfRenderSession(context: Context, private val id: String) {
             if (out !== bitmap) bitmap.recycle()
             out
         }
+
+    fun refreshMarks(done: Runnable) {
+        scope.launch {
+            trim()
+            withContext(Dispatchers.Main) { done.run() }
+        }
+    }
 
     fun trim() = pages.evictAll()
 
