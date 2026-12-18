@@ -15,6 +15,7 @@ import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.TextView;
 import androidx.core.content.FileProvider;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
@@ -120,8 +121,10 @@ public final class PdfSmoke extends Instrumentation {
                 Activity granted=launch(PdfViewerLauncher.intent(app,uri.toString(),1));
                 waitForPage(granted,"2/4");
                 close(granted);
+                SharedPreferences libraryPrefs=app.getSharedPreferences("pdf_manager",0);
+                boolean preview=libraryPrefs.getBoolean("folder_preview",true);
                 for(boolean light:new boolean[]{false,true}) {
-                    app.getSharedPreferences("pdf_manager",0).edit().putBoolean("light_library",light).commit();
+                    libraryPrefs.edit().putBoolean("light_library",light).commit();
                     Activity library=launch(new Intent(app,PdfManagerActivity.class));
                     String theme=light?"light":"dark";
                     screenshot(theme,light);
@@ -131,6 +134,8 @@ public final class PdfSmoke extends Instrumentation {
                     });
                     screenshot(theme+"-sheet",light);
                     check(!library.hasWindowFocus(),"Sheet missing");
+                    togglePreview(libraryPrefs,preview);
+                    preview=!preview;
                     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
                     close(library);
                 }
@@ -152,6 +157,21 @@ public final class PdfSmoke extends Instrumentation {
             report.putString("stream",android.util.Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED,report);
         }
+    }
+    // Check the actual bottom sheet, including saved state after switching themes.
+    private void togglePreview(SharedPreferences prefs,boolean expected) {
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        check(root!=null,"No display options window");
+        for(AccessibilityNodeInfo option:root.findAccessibilityNodeInfosByText("Folder preview")) {
+            if(!option.isCheckable()) continue;
+            check(option.isChecked()==expected,"Folder preview state was not restored");
+            check(option.performAction(AccessibilityNodeInfo.ACTION_CLICK),"Folder preview click failed");
+            waitForIdleSync();
+            check(prefs.contains("folder_preview") && prefs.getBoolean("folder_preview",expected)!=expected,
+                    "Folder preview change was not saved");
+            return;
+        }
+        throw new AssertionError("No checkable Folder preview option");
     }
     private Uri empty(File folder,String name) throws Exception {
         File file=new File(folder,name+".pdf");

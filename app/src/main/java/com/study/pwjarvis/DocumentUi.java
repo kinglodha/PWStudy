@@ -10,7 +10,7 @@ import androidx.core.graphics.PathParser;
 import androidx.core.widget.NestedScrollView;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
-import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.switchmaterial.SwitchMaterial;
 
 /** Shared dimensions, vector artwork and touch affordances for Documents. */
 final class DocumentUi {
@@ -102,8 +102,11 @@ final class DocumentUi {
         sc.addView(body);
         return sc;
     }
-    MaterialSwitch toggle(String name, boolean value, CompoundButton.OnCheckedChangeListener listener) {
-        MaterialSwitch sw = new MaterialSwitch(host);
+    SwitchMaterial toggle(String name, boolean value, CompoundButton.OnCheckedChangeListener listener) {
+        // Documents uses Theme.MaterialComponents. Use its switchStyle and keep the
+        // label beside the thumb so SwitchCompat never measures missing on/off text.
+        SwitchMaterial sw = new SwitchMaterial(host);
+        sw.setShowText(false);
         sw.setText(name);
         sw.setTextSize(15);
         sw.setTextColor(text);
