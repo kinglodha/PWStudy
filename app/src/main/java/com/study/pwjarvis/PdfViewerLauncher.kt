@@ -28,9 +28,14 @@ object PdfViewerLauncher {
                 require(incoming.authority.isNullOrEmpty())
                 val file = File(requireNotNull(incoming.path))
                 require(file.isAbsolute && file.name.endsWith(".pdf", ignoreCase = true))
-                require(file.canonicalPath == file.absolutePath && file.isFile && file.canRead())
+                require(incoming.pathSegments.none { it == ".." || it == "." })
+                // Android aliases /data/user/0 and /data/data. Resolve the parent
+                // before testing the final component and FileProvider's allowed roots.
+                val resolved = file.canonicalFile
+                require(resolved == File(requireNotNull(file.parentFile).canonicalFile, file.name))
+                require(resolved.isFile && resolved.canRead())
                 target.putExtra(LOCAL_ID,file.absolutePath)
-                FileProvider.getUriForFile(context,context.packageName+".provider",file)
+                FileProvider.getUriForFile(context,context.packageName+".provider",resolved)
             }
             else -> throw IllegalArgumentException("Unsupported PDF location")
         }

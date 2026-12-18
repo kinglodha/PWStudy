@@ -20,6 +20,7 @@ import com.google.android.material.snackbar.Snackbar;
 
 /** Additive device-PDF browser. Never changes the existing home or video player. */
 public class PdfManagerActivity extends Activity {
+    private PdfCopyPanel copies;
     private static final int PICK_TREE=6211, PICK_PDF=6212, STORAGE_ACCESS=6213, LEGACY_ACCESS=6214;
     private boolean automaticStorage;
     private String folderFilter;
@@ -63,6 +64,7 @@ public class PdfManagerActivity extends Activity {
         light=safeBoolean("light_library",false);
         setTheme(light?R.style.DocumentsLight:R.style.DocumentsDark);
         super.onCreate(b);
+        copies=new PdfCopyPanel(this,actionsIo,b);
         shortcuts=new PdfFolderShortcuts(this);
         favorites.addAll(stored("favorites"));read.addAll(stored("read"));
         excludedFolders.addAll(stored("excluded_folders"));
@@ -113,6 +115,7 @@ public class PdfManagerActivity extends Activity {
     }
     @Override public Object onRetainNonConfigurationInstance() { return session; }
     @Override protected void onSaveInstanceState(Bundle out) {
+        if(copies!=null) copies.saveState(out);
         super.onSaveInstanceState(out);
         out.putBoolean("using_shortcut", !automaticStorage && tree != null);
         out.putString("tools_id", toolsId);
@@ -574,6 +577,7 @@ public class PdfManagerActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(copies.result(request,result,data)) return;
         if(request==DESTINATION) {
             if(result==RESULT_OK && data!=null && data.getData()!=null) pickedDestination(data);
             else session.pending=null;
@@ -1223,6 +1227,8 @@ public class PdfManagerActivity extends Activity {
         TextView note=u.label("Indexes selectable text on this device while Documents is open. Turn off to clear the text index.",12,u.muted);
         note.setPadding(dp(12),0,dp(12),dp(4));panel.addView(note);
         sheet.divider();
+        sheet.add("Images to PDF",FILE,copies::images);
+        sheet.add("Unlock a PDF with its owner password",TOOLS,copies::unlock);
         sheet.add("Storage and scan info",INFO,this::storageInfo);
         sheet.add("Open PDF from device",OPEN,this::pickPdf);
         sheet.add("Manage folders",FOLDER,this::manageFolders);
@@ -1423,6 +1429,7 @@ public class PdfManagerActivity extends Activity {
             filter="All files"; subject="All"; open(parent); startIndex();
         });
         sheet.add("Open with another app",OPEN,()->share(one,true));
+        sheet.add("Create a PDF copy",COPY,()->copies.show(f.id));
         sheet.add("Select for merge",MERGE,()->toggleItem(f));
         sheet.add("PDF tools",TOOLS,()->openTools(f));
         sheet.add(pinned.contains(f.id)?"Unpin":"Pin to top",PIN,()->{

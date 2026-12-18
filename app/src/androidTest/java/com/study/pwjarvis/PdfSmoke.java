@@ -131,6 +131,7 @@ public final class PdfSmoke extends Instrumentation {
                     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
                     close(library);
                 }
+                testCopies(directory,file);
             }
             report.putString("stream","PDF_SMOKE_OK "+code+"\n");
             finish(Activity.RESULT_OK,report);
@@ -139,6 +140,26 @@ public final class PdfSmoke extends Instrumentation {
             report.putString("stream",android.util.Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED,report);
         }
+    }
+    private Uri empty(File folder,String name) throws Exception {
+        File file=new File(folder,name+".pdf");
+        check(file.createNewFile(),"Destination must be new");
+        return FileProvider.getUriForFile(app,app.getPackageName()+".provider",file);
+    }
+
+    private void testCopies(File folder,File original) throws Exception {
+        String id=original.getPath();
+        long bytes=original.length();
+        Uri flat=empty(folder,"flat");
+        check(PdfCopyTools.estimate(app,id,PdfCopyTools.LOW)>0,"Missing estimate");
+        check(PdfCopyTools.convert(app,id,PdfCopyTools.FLATTEN,"",flat)==4,"Flattened page count");
+        Uri locked=empty(folder,"locked");
+        String pass=java.util.UUID.randomUUID().toString();
+        PdfCopyTools.protect(app,id,locked,pass,false);
+        Uri unlocked=empty(folder,"unlocked");
+        PdfCopyTools.protect(app,locked.toString(),unlocked,pass,true);
+        check(PdfCovers.count(app,unlocked.toString())==4,"Password round trip");
+        check(original.length()==bytes,"Changed source");
     }
     private Activity launch(Intent intent) {
         Activity a=startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

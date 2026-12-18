@@ -46,7 +46,10 @@ public final class ExternalPdfActivity extends Activity {
         }
         if ("file".equalsIgnoreCase(scheme)) {
             String path=uri.getPath();
-            if(path==null || !path.startsWith(android.os.Environment.getExternalStorageDirectory()+"/")
+            if(path==null) return null;
+            try { path=new java.io.File(path).getCanonicalPath(); }
+            catch(java.io.IOException invalid) { return null; }
+            if(!path.startsWith(android.os.Environment.getExternalStorageDirectory()+"/")
                     || path.contains("/Android/") || !path.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) return null;
         }
         String type = intent.getType();

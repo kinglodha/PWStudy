@@ -39,6 +39,7 @@ import java.util.concurrent.Executors;
  * Notes/bookmarks stay in PWStudy; source PDFs are never overwritten.
  */
 public class PdfStudyToolsActivity extends Activity {
+    private PdfCopyPanel copies;
     private static final int EXPORT_DESTINATION = 810;
     private static final int MERGE_SOURCE = 811;
     private static final int MERGE_DESTINATION = 812;
@@ -60,6 +61,7 @@ public class PdfStudyToolsActivity extends Activity {
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + .5f); }
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        copies=new PdfCopyPanel(this,io,state);
         documentId = getIntent().getStringExtra("document_id");
         currentPage = getIntent().getIntExtra("page_index", 0);
         pageCount = getIntent().getIntExtra("page_count", 0);
@@ -116,6 +118,7 @@ public class PdfStudyToolsActivity extends Activity {
         addButton(root, "View saved bookmarks", this::openBookmarks);
         addButton(root, "Write / edit notes for this page", this::editNote);
         addSection(root, "EDIT A COPY");
+        addButton(root,"Compress, flatten, watermark or protect",()->copies.show(documentId));
         addButton(root, "Extract, reorder, rotate or omit pages", this::askPageRange);
         addButton(root, "Combine with another PDF (save a new file)", this::pickMergeSource);
         addSection(root, "SEARCH RESULTS");
@@ -341,6 +344,7 @@ public class PdfStudyToolsActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putString("selection", selection);
         out.putParcelable("second", secondDocument);
+        if(copies!=null) copies.saveState(out);
         super.onSaveInstanceState(out);
     }
     private void pickMergeSource() {
@@ -360,6 +364,7 @@ public class PdfStudyToolsActivity extends Activity {
     @Override @SuppressWarnings("deprecation")
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(copies.result(requestCode,resultCode,data)) return;
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (requestCode == MERGE_SOURCE) {
