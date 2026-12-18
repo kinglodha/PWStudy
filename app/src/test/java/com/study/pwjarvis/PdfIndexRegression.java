@@ -38,6 +38,8 @@ public final class PdfIndexRegression {
         Observer observer = new Observer();
         PdfIndex index = PdfIndex.local(base.toFile(), false, false, Collections.emptySet(), observer);
         check(index.fileCount == 467 && !index.incomplete, "expected exactly 467 PDFs");
+        check(index.visitedFolders == index.folderCount, "every discovered folder counted once");
+        check(observer.first.visitedFolders <= observer.first.folderCount, "early counts are bounded");
         check(observer.first != null && observer.first.fileCount > 0 && observer.first.fileCount < index.fileCount,
                 "early results should be independent of the final scan");
         check(!index.automaticFolders.containsKey(root + "/Android")

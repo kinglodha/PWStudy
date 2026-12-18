@@ -23,6 +23,7 @@ final class GrantedPdfScanner {
         while (!pending.isEmpty() && !listener.cancelled()) {
             if (index.full()) { index.incomplete = true; break; }
             Uri folder = pending.removeFirst();
+            index.visitedFolders++;
             String parent = folder.toString();
             Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(root,
                     DocumentsContract.getDocumentId(folder));

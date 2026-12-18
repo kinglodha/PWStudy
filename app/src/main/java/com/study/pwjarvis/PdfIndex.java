@@ -32,10 +32,10 @@ final class PdfIndex {
     final Map<String, String> covers = new HashMap<>();
     final Map<String, String> automaticFolders = new LinkedHashMap<>();
     final String root;
-    int fileCount, folderCount;
+    int fileCount, folderCount, visitedFolders;
     boolean incomplete;
     private long lastPublish;
-    private int published;
+    private int published, publishedFolders;
     private static final Pattern PACKAGE = Pattern.compile(
             "(?:com|org|net|io|in|app|cn|co|me|android)\\.[a-z0-9_]+(?:\\.[a-z0-9_]+)+",
             Pattern.CASE_INSENSITIVE);
@@ -55,15 +55,17 @@ final class PdfIndex {
         automaticFolders.putAll(source.automaticFolders);
         fileCount = source.fileCount;
         folderCount = source.folderCount;
+        visitedFolders = source.visitedFolders;
         incomplete = source.incomplete;
     }
 
     void publishIfReady(Listener listener) {
-        if (published == fileCount || listener.cancelled()) return;
+        if (listener.cancelled() || (published == fileCount && (visitedFolders - publishedFolders < 64))) return;
         long now = System.nanoTime();
         if (published > 0 && now - lastPublish < 600_000_000L) return;
         lastPublish = now;
         published = fileCount;
+        publishedFolders = visitedFolders;
         listener.partial(new PdfIndex(this));
     }
 
@@ -136,6 +138,7 @@ final class PdfIndex {
         while (!queue.isEmpty() && !listener.cancelled()) {
             if (index.full()) { index.incomplete = true; break; }
             File dir = queue.removeFirst();
+            index.visitedFolders++;
             File[] children;
             try {
                 if (!dir.equals(dir.getCanonicalFile())) continue;

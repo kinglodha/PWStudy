@@ -24,7 +24,7 @@ public class PdfManagerActivity extends Activity {
     private boolean automaticStorage;
     private String folderFilter;
     private static final int SAVE_MERGE = 6215, STUDY_TOOLS = 6216;
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final PdfScanScope io = new PdfScanScope();
     private final ExecutorService actionsIo = Executors.newSingleThreadExecutor();
     private final ArrayList<Item> shown = new ArrayList<>();
     private PdfIndex index;
@@ -166,7 +166,8 @@ public class PdfManagerActivity extends Activity {
     private String subject="All",scope;
     private String[] tabIcons={LIBRARY,FOLDER,RECENT,HEART,BOOKMARK};
     private boolean ascending, compactHeight, userScan, lostGrant, searchActive, indexText;
-    private int desiredColumns, resultVersion, foundCount;
+    private int desiredColumns, resultVersion;
+    private String scanStatus="Scanning folders…";
     private final ExecutorService results=Executors.newSingleThreadExecutor();
     private final ExecutorService indexing=Executors.newSingleThreadExecutor();
     private Future<?> queryWork, indexWork;
@@ -389,6 +390,7 @@ public class PdfManagerActivity extends Activity {
     private void visibility() {
         if(grid==null) return;
         boolean active=selection.active, up=!grid.collapsed && !searchActive;
+        if(!active) grid.finishRange();
         ((View)status.getParent()).setVisibility((searchActive || (active&&compactHeight))?View.GONE:View.VISIBLE);
         header.setVisibility(!active && up?View.VISIBLE:View.GONE);
         selectionBar.setVisibility(active?View.VISIBLE:View.GONE);
@@ -396,7 +398,7 @@ public class PdfManagerActivity extends Activity {
         categories.setVisibility(!active && up?View.VISIBLE:View.GONE);
         bottomTabs.setVisibility(searchActive || (compactHeight && active)?View.GONE:View.VISIBLE);
         boolean browsing=mode.equals("All PDFs") || mode.equals("Library");
-        boolean resume=up && !compactHeight && !active && browsing && subject.equals("All") && folderFilter==null
+        boolean resume=up && tree!=null && !lostGrant && !compactHeight && !active && browsing && subject.equals("All") && folderFilter==null
                 && filter.equals("All files") && search.length()==0 && resumeStrip.getChildCount()>1;
         resumeScroll.setVisibility(resume?View.VISIBLE:View.GONE);
         grid.selecting=active;
@@ -404,7 +406,7 @@ public class PdfManagerActivity extends Activity {
         if(!scanning) grid.swipe.setRefreshing(false);
         loading.setVisibility(scanning?View.VISIBLE:View.GONE);
         scanLabel.setVisibility(scanning?View.VISIBLE:View.GONE);
-        if(scanning) scanLabel.setText("Scanning · "+foundCount+" PDFs found");
+        if(scanning) scanLabel.setText(scanStatus);
     }
     private void saveQuery() {
         String q=search.getText().toString().trim();
@@ -633,10 +635,10 @@ public class PdfManagerActivity extends Activity {
 
     private void scan() {
         if (closed) return;
-        if (tree == null) { refresh(); return; }
+        if (tree == null) { scanning=false;refresh();return; }
         stopIndex();
         lostGrant=false;
-        foundCount=0;
+        scanStatus="Scanning folders…";
         priorIds=index!=null&&!scanning?index.items.keySet():null;
         final int generation = ++scanGeneration;
         scanning = true;
@@ -688,9 +690,9 @@ public class PdfManagerActivity extends Activity {
         scan();
     }
     private void publish(PdfIndex result,boolean complete) {
-        foundCount=result.fileCount;
+        scanStatus="Scanning · "+result.fileCount+" PDFs · "+result.visitedFolders+" / "+result.folderCount+" known folders";
         if(!complete && priorIds!=null) {
-            scanLabel.setText("Scanning · "+result.fileCount+" PDFs found");
+            scanLabel.setText(scanStatus);
             return; // Keep the previous list stable during manual refresh.
         }
         index=result;
@@ -782,6 +784,7 @@ public class PdfManagerActivity extends Activity {
         final String parent=currentFolder, within=folderFilter, category=subject, state=filter;
         final PdfCatalog.Query query=new PdfCatalog.Query(search.getText().toString());
         final boolean hide=hideRead, fullText=indexText && !query.term.isEmpty();
+        final boolean settled=!scanning;
         final Set<String> done=new HashSet<>(read), liked=new HashSet<>(favorites),
                 fixed=new HashSet<>(pinned), reset=new HashSet<>(unread);
         final PdfSelection checked=new PdfSelection(id->PdfMerge.identity(PdfCovers.uri(id)));
@@ -825,7 +828,7 @@ public class PdfManagerActivity extends Activity {
                     Object stamp=firstSeen.get(f.id);
                     long when=stamp instanceof Long?(Long)stamp:
                             (baseline || f.parent==null ? Math.max(0,Math.min(now,f.modified)):now);
-                    if(!f.directory && stamp==null && f.parent!=null && !scanning) {
+                    if(!f.directory && stamp==null && f.parent!=null && settled) {
                         update.putLong(f.id,when); changed=true;
                     }
                     if(folders && !Objects.equals(parent,f.parent)) continue;
@@ -1251,6 +1254,10 @@ public class PdfManagerActivity extends Activity {
     private void selectionTools() {
         List<Item> files=selection.files();
         if(files.isEmpty()||session.busy||session.merging) return;
+        for(int i=0;index!=null && i<files.size();i++) {
+            Item scanned=index.items.get(files.get(i).id);
+            if(scanned!=null && !scanned.directory) files.set(i,scanned);
+        }
         DocumentUi.Sheet sheet=u.new Sheet(files.size()+" selected");
         sheet.add("Search, notes or extract pages",TOOLS,()->{
             if(files.size()==1) { openTools(files.get(0)); return; }
@@ -1840,7 +1847,7 @@ public class PdfManagerActivity extends Activity {
         scanGeneration++;
         if(search!=null) {search.removeCallbacks(debounce);search.removeCallbacks(saveQuery);}
         indexGeneration++; results.shutdownNow(); indexing.shutdownNow();
-        io.shutdownNow();
+        io.close();
         actionsIo.shutdown();
         super.onDestroy();
     }

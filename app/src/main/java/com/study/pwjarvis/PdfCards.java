@@ -129,6 +129,7 @@ final class PdfCards extends androidx.recyclerview.widget.ListAdapter<Row, PdfCa
         final TextView name,meta,tag;
         final ImageView favorite,menu,check;
         final ProgressBar progress;
+        String lastId;
         Holder(DocumentUi u,int type) {
             super(u.column());
             this.u=u;
@@ -216,8 +217,11 @@ final class PdfCards extends androidx.recyclerview.widget.ListAdapter<Row, PdfCa
             menu.setContentDescription("Options for "+f.name);
             menu.setOnClickListener(v -> events.actions(f));
             favorite.setVisibility(selecting||f.directory||narrow?View.GONE:View.VISIBLE);
-            favorite.animate().cancel();
-            favorite.setScaleX(1); favorite.setScaleY(1);
+            if(!f.id.equals(lastId)) {
+                favorite.animate().cancel();
+                favorite.setScaleX(1); favorite.setScaleY(1);
+            }
+            lastId=f.id;
             favorite.setSelected(row.favorite);
             favorite.setImageDrawable(u.icon(HEART,row.favorite?u.accent:u.muted,22));
             favorite.setBackground(u.touch(row.favorite?u.active:0));
