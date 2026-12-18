@@ -1322,6 +1322,7 @@ public class PdfActivity extends Activity {
             }
             PdfReaderSettings.savePage(this,documentId,index);
             PdfReadingProgress.record(this,documentId,index,renderer.getPageCount());
+            PdfDailyGoal.opened(this,documentId,index);
             if(autoScroll) scheduleAuto();
         });
     }

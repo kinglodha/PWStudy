@@ -137,6 +137,13 @@ public final class PdfSmoke extends Instrumentation {
                 testCopies(directory,file);
                 testRecovery(directory,file);
                 testContents(directory,file);
+                PdfDailyGoal.set(app,10);
+                PdfDailyGoal.opened(app,file.getPath(),0);
+                PdfDailyGoal.opened(app,file.getPath(),0);
+                PdfDailyGoal.opened(app,file.getPath(),1);
+                check(PdfDailyGoal.count(app)==2,"Repeated page counted twice");
+                PdfDailyGoal.set(app,0);
+                check(PdfDailyGoal.count(app)==0,"Goal history not cleared");
             }
             report.putString("stream","PDF_SMOKE_OK "+code+"\n");
             finish(Activity.RESULT_OK,report);

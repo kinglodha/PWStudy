@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         LauncherIcons.migrateLegacyLaunch(this, getIntent());
         PdfQuickAccess.shortcuts(this);
+        if(state==null) getWindow().getDecorView().post(()->TweakUpdate.whatsNew(this));
         toolsFromTab = state != null && state.getBoolean("tools_screen", false);
     }
 

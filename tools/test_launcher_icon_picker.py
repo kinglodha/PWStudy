@@ -23,7 +23,7 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertNotIn("Home-screen photo shortcut", settings)
         for path in SOURCE.parent.glob("*.java"):
             source = path.read_text(encoding="utf-8")
-            # Only an explicit file action may pin an individual PDF for reading.
+            # Only an explicit document or folder action may request a pin.
             if path.name == "PdfManagerActivity.java":
                 start = source.index("private void shortcut(Item f)")
                 end = source.index("private Map<Integer,String> bookmarks", start)
@@ -37,7 +37,10 @@ class LauncherIconPickerRegression(unittest.TestCase):
                 self.assertIn("setShortLabel(f.name)", method)
                 self.assertNotIn("MainActivity.class", method)
                 self.assertIn('sheet.add("Add PDF to home screen",HOME,()->shortcut(f))', source)
-                self.assertEqual(source.count("shortcut("), 2)
+                self.assertIn('if (n == 2) shortcut(folder);', source)
+                self.assertIn('Pin folder to home screen', source)
+                self.assertIn('PdfQuickAccess.library(this,"Folder").putExtra("folder_shortcut",f.id)', method)
+                self.assertEqual(source.count("shortcut("), 3)
                 source = source[:start] + source[end:]
             self.assertNotIn("requestPinShortcut(", source, path.name)
         self.assertIn("FullSpectrumPicker.show(", SOURCE.with_name("CustomizationActivity.java").read_text())

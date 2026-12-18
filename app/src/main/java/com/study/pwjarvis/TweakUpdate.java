@@ -37,6 +37,20 @@ final class TweakUpdate {
         for(byte b:hash) hex.append(String.format(Locale.ROOT,"%02X",b&255));
         return hex.toString();
     }
+    static void whatsNew(Activity host) {
+        try {
+            PackageInfo info=installed(host);
+            android.content.SharedPreferences seen=host.getSharedPreferences("release_notes",0);
+            String marker="shown_pdf_v2";
+            if(seen.getBoolean(marker,false) || host.isFinishing() || host.isDestroyed()) return;
+            if(info.lastUpdateTime>info.firstInstallTime) {
+                new AlertDialog.Builder(host).setTitle("What’s new in TWEAK 2")
+                    .setMessage("Try page previews, markup and reading themes from the reader menu. Find the recycle bin in PDF display options. Check future APKs under Settings → Updates & about.")
+                    .setPositiveButton("Got it",null).show();
+            }
+            seen.edit().putBoolean(marker,true).apply();
+        } catch(Exception unavailable) { /* Release notes must never block startup. */ }
+    }
     static void show(Activity host) {
         String info;
         try {

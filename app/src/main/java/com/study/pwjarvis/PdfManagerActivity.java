@@ -50,7 +50,9 @@ public class PdfManagerActivity extends Activity {
     private final ArrayList<TextView> tabLabels=new ArrayList<>();
     private EditText search;
     private DocumentFile tree;
-    private String currentFolder;
+    private String currentFolder,pinnedFolder;
+    private LinearLayout goalRow;
+    private TextView goalText;
     private volatile boolean closed;
     private volatile int scanGeneration;
     private String mode="All PDFs", layout="Book Cover", order="Name A-Z";
@@ -93,9 +95,12 @@ public class PdfManagerActivity extends Activity {
         if (b != null) toolsId = b.getString("tools_id");
         showHidden=safeBoolean("hidden",false);showCovers=safeBoolean("covers",true);
         hideRead=safeBoolean("hide_read",false);folderPreview=safeBoolean("folder_preview",true);
+        pinnedFolder=b==null?getIntent().getStringExtra("folder_shortcut"):b.getString("folder_shortcut");
         initScreen();
         String saved=shortcuts.active();
-        if (b != null && b.getBoolean("using_shortcut") && saved != null) selectFolder(saved);
+        String source=getIntent().getStringExtra("shortcut_root");
+        if (pinnedFolder!=null && source!=null && shortcuts.all().contains(source)) selectFolder(source);
+        else if (b != null && b.getBoolean("using_shortcut") && saved != null) selectFolder(saved);
         else if(hasStorageAccess()) useAutomaticStorage();
         else if(saved!=null) selectFolder(saved);
         if(b!=null) {
@@ -122,6 +127,7 @@ public class PdfManagerActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         if(copies!=null) copies.saveState(out);
         out.putString("restore_trash",trashId);
+        out.putString("folder_shortcut",pinnedFolder);
         super.onSaveInstanceState(out);
         out.putBoolean("using_shortcut", !automaticStorage && tree != null);
         out.putString("tools_id", toolsId);
@@ -219,9 +225,6 @@ public class PdfManagerActivity extends Activity {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
-        androidx.core.view.WindowInsetsControllerCompat bars=androidx.core.view.WindowCompat.getInsetsController(getWindow(),screen);
-        bars.setAppearanceLightStatusBars(light);
-        bars.setAppearanceLightNavigationBars(light);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(screen,(view,insets)->{
             androidx.core.graphics.Insets safe=insets.getInsetsIgnoringVisibility(
                     androidx.core.view.WindowInsetsCompat.Type.systemBars() |
@@ -249,6 +252,15 @@ public class PdfManagerActivity extends Activity {
         header.addView(u.iconButton(REFRESH,"Rescan PDF folders",this::rescan),dp(48),dp(48));
         header.addView(u.iconButton(SETTINGS,"PDF display options",this::options),dp(48),dp(48));
         screen.addView(header);
+        goalRow=u.row();
+        goalRow.setBackground(u.shape(u.panel,14,0));
+        goalText=u.action("Daily pages",BOOKMARK,u.accent,this::chooseGoal);
+        goalRow.addView(goalText,u.flex());
+        goalRow.addView(u.iconButton(CLOSE,"Turn off daily reading goal",()->{
+            PdfDailyGoal.set(this,0);
+            visibility();
+        }),dp(48),dp(48));
+        screen.addView(goalRow);
         selectionBar=u.row();
         selectionBar.addView(u.iconButton(CLOSE,"Cancel selection",()->{
             if(!session.merging) { selection.clear(); updateSelection(); }
@@ -389,7 +401,28 @@ public class PdfManagerActivity extends Activity {
         renderFolderStrip();
         visibility();
         setContentView(screen);
+        // On API 35 PhoneWindow cannot supply the controller until its decor exists.
+        androidx.core.view.WindowInsetsControllerCompat bars=androidx.core.view.WindowCompat.getInsetsController(getWindow(),screen);
+        bars.setAppearanceLightStatusBars(light);
+        bars.setAppearanceLightNavigationBars(light);
         androidx.core.view.ViewCompat.requestApplyInsets(screen);
+    }
+    private void chooseGoal() {
+        String[] labels={"Turn off","5 pages","10 pages","20 pages","30 pages","50 pages","100 pages"};
+        int[] targets={0,5,10,20,30,50,100};
+        new AlertDialog.Builder(this).setTitle("Distinct pages opened per day")
+            .setItems(labels,(d,i)->{PdfDailyGoal.set(this,targets[i]);visibility();})
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void chooseTabs() {
+        String[] choices={"All five tabs","Hide Folders","Hide Recent","Hide Favorites","Hide Bookmarks"};
+        int selected=safeInt("omit_tab",0);
+        new AlertDialog.Builder(this).setTitle("Customize bottom bar")
+            .setSingleChoiceItems(choices,selected,(dialog,i)->{
+                prefs().edit().putInt("omit_tab",i).apply();
+                dialog.dismiss();
+                refresh();
+            }).setNegativeButton("Cancel",null).show();
     }
     private void navigate(String tab) {
         if(session.merging) return;
@@ -418,6 +451,13 @@ public class PdfManagerActivity extends Activity {
         categories.setVisibility(!active && up?View.VISIBLE:View.GONE);
         bottomTabs.setVisibility(searchActive || (compactHeight && active)?View.GONE:View.VISIBLE);
         boolean browsing=mode.equals("All PDFs") || mode.equals("Library");
+        int target=PdfDailyGoal.goal(this);
+        boolean showGoal=target>0 && up && !active && browsing && !compactHeight && search.length()==0;
+        goalRow.setVisibility(showGoal?View.VISIBLE:View.GONE);
+        if(showGoal) {
+            int pages=PdfDailyGoal.count(this);
+            goalText.setText((pages>=target?"Goal reached · ":"Today · ")+Math.min(target,pages)+" / "+target+" pages");
+        }
         boolean resume=up && tree!=null && !lostGrant && !compactHeight && !active && browsing && subject.equals("All") && folderFilter==null
                 && filter.equals("All files") && search.length()==0 && resumeStrip.getChildCount()>1;
         resumeScroll.setVisibility(resume?View.VISIBLE:View.GONE);
@@ -725,6 +765,16 @@ public class PdfManagerActivity extends Activity {
         }
         index=result;
         scanning=!complete;
+        if(pinnedFolder!=null) {
+            Item requested=result.items.get(pinnedFolder);
+            if(requested!=null && requested.directory && !excluded(pinnedFolder)) {
+                currentFolder=pinnedFolder; mode="Folder"; folderFilter=null;
+                pinnedFolder=null;
+            } else if(complete) {
+                pinnedFolder=null;
+                message("Folder unavailable. Check access and scan exclusions.");
+            }
+        }
         if(currentFolder==null || (complete && !result.items.containsKey(currentFolder))) currentFolder=result.root;
         if(complete && folderFilter!=null && !result.items.containsKey(folderFilter)) folderFilter=null;
         if(complete) {
@@ -794,8 +844,10 @@ public class PdfManagerActivity extends Activity {
     private void refresh() {
         if(grid==null || closed) return;
         visibility(); setLayout(); selectionSummary();
+        int omit=safeInt("omit_tab",0);
         for(int n=0;n<tabLabels.size();n++) {
             TextView label=tabLabels.get(n);
+            label.setVisibility(n>0 && n==omit?View.GONE:View.VISIBLE);
             boolean active=label.getContentDescription().equals(mode)||(mode.equals("All PDFs")&&n==0);
             int color=active?u.accent:u.muted;
             label.setTextColor(color);
@@ -1033,8 +1085,8 @@ public class PdfManagerActivity extends Activity {
         Item folder = index == null ? null : index.items.get(key);
         if (folder == null) return;
         String[] labels = automaticStorage
-                ? new String[]{"Open folder", "Select PDFs including subfolders", "Hide from library"}
-                : new String[]{"Open folder", "Select PDFs including subfolders"};
+                ? new String[]{"Open folder", "Select PDFs including subfolders", "Pin folder to home screen", "Hide from library"}
+                : new String[]{"Open folder", "Select PDFs including subfolders", "Pin folder to home screen"};
         long bytes=0;
         int count=0;
         for(Item child:index.items.values()) if(!child.directory && index.under(child,key)) {
@@ -1043,7 +1095,8 @@ public class PdfManagerActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(folder.name+" · "+count+" PDFs · "+formatSize(bytes)).setItems(labels, (d, n) -> {
             if (n == 0) open(folder);
             if (n == 1) toggleItem(folder);
-            if (n == 2) {
+            if (n == 2) shortcut(folder);
+            if (n == 3) {
                 hideFolder(key);
             }
         }).setNegativeButton("Cancel", null).show();
@@ -1242,11 +1295,20 @@ public class PdfManagerActivity extends Activity {
         sheet.add("Unlock a PDF with its owner password",TOOLS,copies::unlock);
         sheet.add("Recycle bin · 30 days",DELETE,this::showTrash);
         sheet.add("Storage and scan info",INFO,this::storageInfo);
+        sheet.add("Daily reading goal",BOOKMARK,this::chooseGoal);
+        sheet.add("Customize bottom bar",SETTINGS,this::chooseTabs);
+        int omit=safeInt("omit_tab",0);
+        if(omit>0 && omit<tabLabels.size()) {
+            String name=tabLabels.get(omit).getContentDescription().toString();
+            sheet.add("Open "+name,tabIcons[omit],()->tabLabels.get(omit).performClick());
+        }
         sheet.add("Open PDF from device",OPEN,this::pickPdf);
         sheet.add("Manage folders",FOLDER,this::manageFolders);
         sheet.add("Offline PDF organizer",TOOLS,this::organizer);
         sheet.divider();
         sheet.add("Reset to defaults",REFRESH,u.accent,()->{
+            prefs().edit().remove("omit_tab").apply();
+            PdfDailyGoal.set(this,0);
             layout="List"; desiredColumns=0; folderPreview=showCovers=true;
             includeApps=showHidden=hideRead=indexText=false; filter="All files";
             order="Name"; ascending=true;
@@ -1512,7 +1574,11 @@ public class PdfManagerActivity extends Activity {
         try {
             android.content.pm.ShortcutManager manager=getSystemService(android.content.pm.ShortcutManager.class);
             if(manager==null || !manager.isRequestPinShortcutSupported()) {message("Launcher does not support pinned shortcuts");return;}
-            Intent target=PdfViewerLauncher.intent(this,f.id,-1);
+            Intent target;
+            if(f.directory) {
+                target=PdfQuickAccess.library(this,"Folder").putExtra("folder_shortcut",f.id);
+                if(!automaticStorage && tree!=null) target.putExtra("shortcut_root",tree.getUri().toString());
+            } else target=PdfViewerLauncher.intent(this,f.id,-1);
             android.content.pm.ShortcutInfo shortcut=new android.content.pm.ShortcutInfo.Builder(this,"pdf-"+PdfCovers.digest(f.id))
                     .setShortLabel(f.name).setLongLabel(f.name)
                     .setIcon(android.graphics.drawable.Icon.createWithResource(this,R.mipmap.ic_launcher))
