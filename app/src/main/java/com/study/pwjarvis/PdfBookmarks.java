@@ -96,6 +96,10 @@ public final class PdfBookmarks {
 
     /** Adds or renames the bookmark at the specified page. */
     public static boolean save(Context context, String documentUri, int page, String title) {
+        return save(context,documentUri,page,title,-1);
+    }
+
+    public static boolean save(Context context,String documentUri,int page,String title,int label) {
         if (page < 0) throw new IllegalArgumentException("Negative PDF page");
         List<Entry> old = list(context, documentUri);
         ArrayList<Entry> updated = new ArrayList<>(old.size() + 1);
@@ -115,10 +119,6 @@ public final class PdfBookmarks {
     }
 
     public static boolean remove(Context context, String documentUri, int page) {
-        return save(context,documentUri,page,title,-1);
-    }
-
-    public static boolean save(Context context,String documentUri,int page,String title,int label) {
         if (page < 0) return false;
         List<Entry> old = list(context, documentUri);
         ArrayList<Entry> updated = new ArrayList<>(old.size());
