@@ -259,7 +259,11 @@ public class PdfActivity extends Activity {
             view.setPadding(safe.left,safe.top,safe.right,safe.bottom);
             return insets;
         });
+        // Keep focus on the page when a hardware key takes Android out of touch mode.
+        // Otherwise the first D-pad press may be consumed by focus traversal.
+        image.setFocusableInTouchMode(true);
         setContentView(root);
+        image.requestFocus();
         applyTheme(false);
         scheduleControlsHide();
         scaleDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -1290,6 +1294,7 @@ public class PdfActivity extends Activity {
             pageIndex=index;
             renderedBitmap=next;
             image.setImageBitmap(next);
+            image.setContentDescription("Page "+(index+1)+" of "+renderer.getPageCount());
             zoom=1f;
             matrixReady=false;
             updateImageMatrix(0,0);

@@ -132,6 +132,7 @@ public final class PdfSmoke extends Instrumentation {
                     close(library);
                 }
                 testCopies(directory,file);
+                testRecovery(directory,file);
             }
             report.putString("stream","PDF_SMOKE_OK "+code+"\n");
             finish(Activity.RESULT_OK,report);
@@ -160,6 +161,35 @@ public final class PdfSmoke extends Instrumentation {
         PdfCopyTools.protect(app,locked.toString(),unlocked,pass,true);
         check(PdfCovers.count(app,unlocked.toString())==4,"Password round trip");
         check(original.length()==bytes,"Changed source");
+    }
+    private void testRecovery(File folder,File original) throws Exception {
+        // A FileProvider grants read access but is not a deletable DocumentsProvider.
+        // An unsuccessful delete must preserve BOTH the original and the recovery copy.
+        Uri source=FileProvider.getUriForFile(app,app.getPackageName()+".provider",original);
+        PdfIndex.Item entry=new PdfIndex.Item(source.toString(),original.getName(),"root",false,original.length(),0);
+        PdfFileOps ops=new PdfFileOps(app);
+        try {
+            PdfTrash.trash(app,entry,ops);
+            throw new AssertionError("Deletion through FileProvider was allowed");
+        } catch(java.io.IOException denied) {
+            check(original.isFile(),"Delete failure lost the source");
+        }
+        java.util.List<PdfTrash.Record> records=PdfTrash.list(app);
+        check(records.size()==1 && records.get(0).file.length()==original.length(),"Missing recovery data");
+        String key=records.get(0).key;
+        try {
+            PdfTrash.restore(app,key,source);
+            throw new AssertionError("Nonempty destination overwritten");
+        } catch(java.io.IOException expected) {
+            check(PdfTrash.list(app).size()==1,"Failed restore removed recovery data");
+        }
+        Uri dest=empty(folder,"restored");
+        PdfTrash.restore(app,key,dest);
+        check(PdfTrash.list(app).isEmpty() && PdfCovers.count(app,dest.toString())==4,"Restore failed");
+        PdfIndex index=new PdfIndex("root","Test");
+        index.add(entry);
+        index.add(new PdfIndex.Item(dest.toString(),"restored.pdf","root",false,original.length(),0));
+        check(ops.duplicates(index).size()==1,"Duplicate check failed");
     }
     private Activity launch(Intent intent) {
         Activity a=startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

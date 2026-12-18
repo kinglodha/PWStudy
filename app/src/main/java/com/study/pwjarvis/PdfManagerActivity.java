@@ -21,6 +21,8 @@ import com.google.android.material.snackbar.Snackbar;
 /** Additive device-PDF browser. Never changes the existing home or video player. */
 public class PdfManagerActivity extends Activity {
     private PdfCopyPanel copies;
+    private static final int RESTORE_COPY=835;
+    private String trashId;
     private static final int PICK_TREE=6211, PICK_PDF=6212, STORAGE_ACCESS=6213, LEGACY_ACCESS=6214;
     private boolean automaticStorage;
     private String folderFilter;
@@ -65,6 +67,9 @@ public class PdfManagerActivity extends Activity {
         setTheme(light?R.style.DocumentsLight:R.style.DocumentsDark);
         super.onCreate(b);
         copies=new PdfCopyPanel(this,actionsIo,b);
+        if(b!=null) trashId=b.getString("restore_trash");
+        Context app=getApplicationContext();
+        actionsIo.execute(()->PdfTrash.list(app));
         shortcuts=new PdfFolderShortcuts(this);
         favorites.addAll(stored("favorites"));read.addAll(stored("read"));
         excludedFolders.addAll(stored("excluded_folders"));
@@ -116,6 +121,7 @@ public class PdfManagerActivity extends Activity {
     @Override public Object onRetainNonConfigurationInstance() { return session; }
     @Override protected void onSaveInstanceState(Bundle out) {
         if(copies!=null) copies.saveState(out);
+        out.putString("restore_trash",trashId);
         super.onSaveInstanceState(out);
         out.putBoolean("using_shortcut", !automaticStorage && tree != null);
         out.putString("tools_id", toolsId);
@@ -578,6 +584,11 @@ public class PdfManagerActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(copies.result(request,result,data)) return;
+        if(request==RESTORE_COPY) {
+            String id=trashId; trashId=null;
+            if(id!=null && result==RESULT_OK && data!=null && data.getData()!=null) restoreTrash(id,data.getData());
+            return;
+        }
         if(request==DESTINATION) {
             if(result==RESULT_OK && data!=null && data.getData()!=null) pickedDestination(data);
             else session.pending=null;
@@ -1229,6 +1240,7 @@ public class PdfManagerActivity extends Activity {
         sheet.divider();
         sheet.add("Images to PDF",FILE,copies::images);
         sheet.add("Unlock a PDF with its owner password",TOOLS,copies::unlock);
+        sheet.add("Recycle bin · 30 days",DELETE,this::showTrash);
         sheet.add("Storage and scan info",INFO,this::storageInfo);
         sheet.add("Open PDF from device",OPEN,this::pickPdf);
         sheet.add("Manage folders",FOLDER,this::manageFolders);
@@ -1518,15 +1530,48 @@ public class PdfManagerActivity extends Activity {
         return pages;
     }
 
+    private void showTrash() {
+        Context app=getApplicationContext();
+        actionsIo.execute(()->{
+            List<PdfTrash.Record> records=PdfTrash.list(app);
+            runOnUiThread(()->{
+                if(closed || isFinishing()) return;
+                if(records.isEmpty()) {message("Recycle bin is empty");return;}
+                ArrayAdapter<PdfTrash.Record> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,records);
+                new AlertDialog.Builder(this).setTitle("Restore a copy · kept 30 days")
+                        .setAdapter(adapter,(d,n)->{
+                            PdfTrash.Record record=records.get(n);
+                            trashId=record.key;
+                            try {
+                                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf")
+                                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,record.name),RESTORE_COPY);
+                            } catch(RuntimeException unavailable) { trashId=null; message("No file picker available"); }
+                        }).setNegativeButton("Close",null).show();
+            });
+        });
+    }
+
+    private void restoreTrash(String id,Uri dest) {
+        Context app=getApplicationContext();
+        actionsIo.execute(()->{
+            try {
+                PdfTrash.restore(app,id,dest);
+                runOnUiThread(()->{ if(!closed) {message("Restored and verified the PDF");scan();} });
+            } catch(Exception | OutOfMemoryError failure) {
+                runOnUiThread(()->{if(!closed) message("Cannot restore. Choose a new empty PDF with enough free space.");});
+            }
+        });
+    }
+
     private void confirmDelete(List<Item> items) {
         if(session.merging || session.busy || items.isEmpty()) return;
         List<Item> files=new ArrayList<>(items);
         String first=files.size()==1?files.get(0).name:files.size()+" selected PDFs";
-        new AlertDialog.Builder(this).setTitle("Delete "+first+"?")
-                .setMessage("This removes the original files from storage. You have eight seconds to undo before deletion starts.")
+        new AlertDialog.Builder(this).setTitle("Move "+first+" to the recycle bin?")
+                .setMessage("After 8 seconds, verified copies are kept privately for 30 days and originals are removed. Uninstalling the app clears the bin.")
                 .setNegativeButton("Cancel",null)
-                .setPositiveButton("Delete",(dialog,n)->{
-                    Snackbar bar=Snackbar.make(screen,"Delete "+files.size()+" PDF(s) in 8 seconds",8000);
+                .setPositiveButton("Move to bin",(dialog,n)->{
+                    Snackbar bar=Snackbar.make(screen,"Move to bin · "+files.size()+" PDF(s) in 8 seconds",8000);
                     bar.setAction("Undo",v->snack("Deletion cancelled"));
                     bar.addCallback(new Snackbar.Callback(){
                         @Override public void onDismissed(Snackbar b,int event) {
@@ -1571,7 +1616,7 @@ public class PdfManagerActivity extends Activity {
         job.busy=true; selectionSummary();
         stopIndex();
         PdfIndex source=index;
-        String action=target==null?"deleted":move?"moved":"copied";
+        String action=target==null?"moved to recycle bin":move?"moved":"copied";
         snack("Processing "+files.size()+" PDF(s)…");
         PdfFileOps ops=new PdfFileOps(this);
         actionsIo.execute(()->{
@@ -1580,7 +1625,7 @@ public class PdfManagerActivity extends Activity {
             for(Item file:files) {
                 try {
                     if(target==null) {
-                        ops.delete(file);
+                        PdfTrash.trash(getApplicationContext(),file,ops);
                         success.put(file,null);
                         PdfRecentHistory.forget(this,file.id);
                         continue;
