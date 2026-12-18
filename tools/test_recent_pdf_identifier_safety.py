@@ -59,6 +59,15 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn('!decoded.endsWith("/")', file_branch)
         self.assertIn('!"/".equals(decoded)', file_branch)
 
+    def test_file_uri_directory_path_with_query_is_rejected(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        file_branch = validator.split('if ("file".equalsIgnoreCase(scheme))', 1)[1]
+        # A URI such as file:///folder/?view=1 does not end with a slash,
+        # but its actual filesystem path is still a directory.
+        self.assertIn('!path.endsWith("/")', file_branch)
+        self.assertIn('!decoded.endsWith("/")', file_branch)
+
     def test_history_reads_and_writes_share_validation(self):
         self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)
         self.assertIn("if (!validId(id)) return;", SOURCE)
