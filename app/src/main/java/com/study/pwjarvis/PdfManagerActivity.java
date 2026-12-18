@@ -237,10 +237,7 @@ public class PdfManagerActivity extends Activity {
         });
         header=u.row();
         header.addView(u.iconButton(HOME,"Home",this::goHome),dp(48),dp(48));
-        TextView title=u.label("Documents",21,u.text);
-        title.setTypeface(MEDIUM); title.setSingleLine();
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(title,14,21,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        TextView title=u.fittedLabel("Documents",14,21,u.text);
         header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
         title.setGravity(Gravity.CENTER_VERTICAL);
         select=u.label("Select",14,u.accent);
@@ -379,17 +376,15 @@ public class PdfManagerActivity extends Activity {
         String[] names={"Library","Folder","Recent","Favorites","Bookmarks"};
         for(int i=0;i<names.length;i++) {
             String tab=names[i];
-            TextView label=u.label(tab.equals("Folder")?"Folders":tab,12,u.muted);
-            label.setSingleLine(); label.setGravity(Gravity.CENTER);
+            TextView label=u.fittedLabel(tab.equals("Folder")?"Folders":tab,10,13,u.muted);
+            label.setGravity(Gravity.CENTER);
             label.setContentDescription(tab);
             label.setCompoundDrawablePadding(dp(3));
-            label.setTypeface(MEDIUM);
             label.setOnClickListener(v->{
                 if(tab.equals("Folder") && tree==null) manageFolders();
                 else navigate(tab);
             });
             label.setFocusable(true);
-            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(label,10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             tabLabels.add(label);
             LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(0,dp(56),1);
             slot.setMargins(0,dp(4),0,dp(4));

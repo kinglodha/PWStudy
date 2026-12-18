@@ -128,6 +128,8 @@ public final class PdfSmoke extends Instrumentation {
                     Activity library=launch(new Intent(app,PdfManagerActivity.class));
                     String theme=light?"light":"dark";
                     screenshot(theme,light);
+                    checkLabelFits(library,"Documents");
+                    checkLabelFits(library,"Bookmarks");
                     runOnMainSync(()->{
                         View button=find(library.getWindow().getDecorView(),"PDF display options");
                         if(button!=null) button.performClick();
@@ -157,6 +159,19 @@ public final class PdfSmoke extends Instrumentation {
             report.putString("stream",android.util.Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED,report);
         }
+    }
+    private void checkLabelFits(Activity library,String text) {
+        boolean[] fits={false};
+        runOnMainSync(()->{
+            View v=find(library.getWindow().getDecorView(),text);
+            if(!(v instanceof TextView) || !v.isShown()) return;
+            TextView label=(TextView)v;
+            android.text.Layout layout=label.getLayout();
+            int width=label.getWidth()-label.getCompoundPaddingLeft()-label.getCompoundPaddingRight();
+            fits[0]=layout!=null && layout.getLineCount()==1 && layout.getEllipsisCount(0)==0
+                    && layout.getLineWidth(0)<=width;
+        });
+        check(fits[0],"Missing or clipped library label: "+text);
     }
     // Check the actual bottom sheet, including saved state after switching themes.
     private void togglePreview(SharedPreferences prefs,boolean expected) {

@@ -67,6 +67,19 @@ final class DocumentUi {
         t.setIncludeFontPadding(false);
         return t;
     }
+    TextView fittedLabel(String value, int minSp, int maxSp, int color) {
+        TextView t = new androidx.appcompat.widget.AppCompatTextView(host);
+        t.setText(value);
+        t.setTextColor(color);
+        t.setTypeface(MEDIUM);
+        t.setIncludeFontPadding(false);
+        // setSingleLine enables horizontal scrolling, so auto-size ignores the slot width.
+        t.setMaxLines(1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                t,minSp,maxSp,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        return t;
+    }
     TextView action(String value, String vector, int color, Runnable click) {
         TextView v = label(value, 15, color);
         v.setGravity(Gravity.CENTER_VERTICAL);
