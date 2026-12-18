@@ -70,8 +70,9 @@ def check_build_identity():
     require("namespace 'com.study.pwjarvis'" in gradle, "Namespace changed")
     require("applicationId = isPreview ? 'com.study.tweek.preview' : 'com.study.tweek'" in gradle,
             "Stable TWEAK package or isolated preview ID changed")
-    require("CI requires the permanent TWEAK signing key" in gradle,
-            "CI temporary-key signing must fail closed")
+    require("applicationIdSuffix '.dev'" in gradle and "debuggable false" in gradle
+            and "signingConfigs.debug" not in gradle,
+            "Debug signing must be isolated from both release packages")
     require("project.hasProperty('pwstudyPreview')" in gradle,
             "Preview package property removed")
     require("com.google.android.gms:play-services-ads" not in gradle,

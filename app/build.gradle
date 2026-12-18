@@ -3,34 +3,21 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-// CI injects the same private keystore for every upgradeable APK.
-// Never commit a signing key or its passwords to the repository.
-def signingPath = System.getenv('TWEAK_KEYSTORE_PATH')
-def signingStorePassword = System.getenv('TWEAK_KEYSTORE_PASSWORD')
-def signingAlias = System.getenv('TWEAK_KEY_ALIAS')
-def signingKeyPassword = System.getenv('TWEAK_KEY_PASSWORD')
+// Production APKs are signed only after verification by the protected signing step.
 def ciVersion = System.getenv('TWEAK_VERSION_CODE')
 def isPreview = project.hasProperty('pwstudyPreview')
-if (System.getenv('CI') == 'true' && !signingPath) {
-    throw new GradleException('CI requires the permanent TWEAK signing key')
-}
-if (signingPath && (!file(signingPath).isFile() || !signingStorePassword || !signingAlias || !signingKeyPassword)) {
-    throw new GradleException('Incomplete TWEAK persistent signing configuration')
+if (System.getenv('CI') == 'true' && !ciVersion) {
+    throw new GradleException('CI requires an explicit TWEAK version code')
 }
 android {
-    signingConfigs {
-        if (signingPath) {
-            persistent {
-                storeFile file(signingPath)
-                storePassword signingStorePassword
-                keyAlias signingAlias
-                keyPassword signingKeyPassword
-            }
-        }
-    }
     buildTypes {
         debug {
-            if (signingPath) signingConfig signingConfigs.persistent
+            // Never let a disposable SDK key occupy either permanent package.
+            applicationIdSuffix '.dev'
+            manifestPlaceholders = [appLabel: 'Tweak Dev']
+        }
+        release {
+            debuggable false
         }
     }
     compileOptions {
@@ -47,7 +34,7 @@ android {
         minSdk 23
         targetSdk 35
         versionCode ciVersion ? Integer.parseInt(ciVersion) : 16
-        versionName '0.16-dual-apk-upgrade'
+        versionName "2.0.${ciVersion ?: 16}"
     }
 }
 
