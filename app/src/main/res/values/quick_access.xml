@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_continue">Continue reading</string>
+    <string name="widget_pinned">Pinned PDFs</string>
+    <string name="widget_search">Search PDFs</string>
+    <string name="widget_empty">Open a PDF to get started</string>
+    <string name="widget_pin_hint">Pin a PDF from the library</string>
+</resources>

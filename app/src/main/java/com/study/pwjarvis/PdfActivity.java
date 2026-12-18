@@ -52,7 +52,12 @@ public class PdfActivity extends Activity {
     private Bitmap renderedBitmap;
     private boolean ocrBusy;
     private ImageView image;
-    private TextView pageLabel;
+    private TextView pageLabel, snippet;
+    private LinearLayout matchesBar;
+    private int[] matches;
+    private String[] snippets;
+    private int matchIndex;
+    private String query;
     private android.widget.Chronometer timer;
     private long elapsed;
     private boolean timing;
@@ -195,6 +200,20 @@ public class PdfActivity extends Activity {
         controls.setPadding(dp(5), dp(5), dp(5), dp(5));
         controls.setBackgroundColor(Color.TRANSPARENT);
         root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        matchesBar=new LinearLayout(this);
+        matchesBar.setGravity(Gravity.CENTER_VERTICAL);
+        matchesBar.setBackgroundColor(0xf4152435);
+        matchesBar.setVisibility(View.GONE);
+        FrameLayout.LayoutParams matchLayout=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
+        matchLayout.topMargin=dp(58);
+        root.addView(matchesBar,matchLayout);
+        snippet=new TextView(this);
+        snippet.setTextColor(Color.WHITE); snippet.setTextSize(14); snippet.setMaxLines(4);
+        matchesBar.addView(overlayAction("‹","Previous match",()->match(-1)),dp(48),dp(48));
+        matchesBar.addView(snippet,new LinearLayout.LayoutParams(0,-2,1));
+        matchesBar.addView(overlayAction("›","Next match",()->match(1)),dp(48),dp(48));
+        matchesBar.addView(overlayAction("×","Close matches",()->matchesBar.setVisibility(View.GONE)),dp(48),dp(48));
 
         pageLabel = new TextView(this);
         pageLabel.setTextColor(Color.WHITE);
@@ -921,8 +940,24 @@ public class PdfActivity extends Activity {
         }
         if (requestCode == 710 && resultCode == RESULT_OK && data != null && renderer != null) {
             int target = data.getIntExtra("go_to_page", -1);
-            if (target >= 0 && target < renderer.getPageCount()) showPage(target);
+            matches=data.getIntArrayExtra("matches");
+            snippets=data.getStringArrayExtra("snippets");
+            query=data.getStringExtra("query");
+            if(matches!=null && snippets!=null && matches.length>0 && matches.length==snippets.length) {
+                matchIndex=data.getIntExtra("match_index",0);
+                match(0);
+            } else if (target>=0 && target<renderer.getPageCount()) {
+                matchesBar.setVisibility(View.GONE); showPage(target);
+            }
         }
+    }
+
+    private void match(int change) {
+        if(matches==null || matches.length==0) return;
+        matchIndex=(matchIndex+matches.length+change)%matches.length;
+        snippet.setText(PdfTextReader.hits((matchIndex+1)+"/"+matches.length+"  ·  "+snippets[matchIndex],query));
+        matchesBar.setVisibility(View.VISIBLE);
+        showPage(matches[matchIndex]);
     }
 
     private void scheduleControlsHide() {
@@ -1162,6 +1197,7 @@ public class PdfActivity extends Activity {
 
     @Override protected void onStop() {
         if (renderedBitmap != null) PdfReaderSettings.flushPage(this, documentId, pageIndex);
+        if(renderedBitmap!=null) PdfQuickAccess.update(this);
         super.onStop();
     }
 
@@ -1184,6 +1220,7 @@ public class PdfActivity extends Activity {
 
     private void request(int index,int degrees,int history) {
         if(renderer==null || opening || index<0 || index>=renderer.getPageCount()) return;
+        if(matches!=null && matches.length>0 && matches[matchIndex]!=index) matchesBar.setVisibility(View.GONE);
         if(pageJob!=null) pageJob.cancel(null);
         targetPage=index;
         requestedRotation=degrees;

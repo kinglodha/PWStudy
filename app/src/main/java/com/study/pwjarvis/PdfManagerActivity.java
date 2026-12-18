@@ -97,6 +97,16 @@ public class PdfManagerActivity extends Activity {
             currentFolder=b.getString("currentFolder"); folderFilter=b.getString("folderFilter");
             search.setText(b.getString("search","")); renderFolderStrip();
         }
+        if(b==null) {
+            String mode=getIntent().getStringExtra("library_mode");
+            if("Recent".equals(mode) || "Favorites".equals(mode)) navigate(mode);
+            if("Scan".equals(mode) && !scanning) screen.post(this::rescan);
+            if("Search".equals(mode)) search.post(()->{
+                search.requestFocus();
+                ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
+                        .showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            });
+        }
         if (b == null && getIntent().getBooleanExtra("open_tools", false) && selection.size() == 1) {
             openTools(selection.files().get(0));
         }
@@ -1896,6 +1906,8 @@ public class PdfManagerActivity extends Activity {
         for(String id:recent) if(data.get("recent:"+id) instanceof Number)
             opened.put(id,((Number)data.get("recent:"+id)).longValue());
     }
+
+    @Override protected void onPause() { PdfQuickAccess.update(this); super.onPause(); }
 
     @Override protected void onResume() {
         super.onResume();

@@ -8,7 +8,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.speech.tts.TextToSpeech;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -52,9 +51,11 @@ public class PdfStudyToolsActivity extends Activity {
     private Button bookmarkButton;
     private Uri secondDocument;
     private String selection;
-    private TextToSpeech speech;
-    private boolean voiceReady;
-    private String pendingSpeech;
+    private final PdfTextReader textReader=new PdfTextReader(this);
+    private volatile int searchVersion;
+    private String lastQuery="";
+    private int[] resultPages;
+    private String[] resultText;
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + .5f); }
     @Override protected void onCreate(Bundle state) {
@@ -107,12 +108,8 @@ public class PdfStudyToolsActivity extends Activity {
             query.requestFocus();
             getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         }
-        addButton(root, "🔊 Read current page aloud", this::readPage);
-        addButton(root, "Stop reading", () -> {
-            pendingSpeech = null;
-            if (speech != null) speech.stop();
-            updateStatus("Reading stopped.");
-        });
+        addButton(root, "Text reflow and selection", ()->readPage(false));
+        addButton(root, "Read current page aloud", ()->readPage(true));
         addSection(root, "STUDY ORGANIZER");
         bookmarkButton = addButton(root, "", this::toggleBookmark);
         updateBookmarkLabel();
@@ -218,7 +215,7 @@ public class PdfStudyToolsActivity extends Activity {
                 }).show();
     }
     private void jumpToPage(int zeroBased) {
-        setResult(RESULT_OK, new Intent().putExtra("go_to_page", zeroBased));
+        setResult(RESULT_OK,new Intent().putExtra("go_to_page",zeroBased));
         finish();
     }
     private InputStream openDocument(String id) throws Exception {
@@ -238,6 +235,9 @@ public class PdfStudyToolsActivity extends Activity {
             updateStatus("Enter text to search.");
             return;
         }
+        if(query.length()>200) { updateStatus("Search up to 200 characters at a time.");return; }
+        int version=++searchVersion;
+        lastQuery=query; resultPages=null;
         results.removeAllViews();
         updateStatus("Searching document…");
         asyncRead(() -> {
@@ -246,14 +246,17 @@ public class PdfStudyToolsActivity extends Activity {
             try (InputStream in = openDocument(documentId);
                  PDDocument pdf = PDDocument.load(in, MemoryUsageSetting.setupTempFileOnly())) {
                 PDFTextStripper stripper = new PDFTextStripper();
-                String needle = query.toLowerCase(Locale.ROOT);
+                if(!pdf.getCurrentAccessPermission().canExtractContent()) throw new IOException("Text extraction is restricted");
+                java.util.regex.Pattern needle=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(query),
+                        java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.UNICODE_CASE);
                 for (int i = 0; i < pdf.getNumberOfPages(); i++) {
-                    if (Thread.currentThread().isInterrupted()) return;
+                    if (Thread.currentThread().isInterrupted() || version!=searchVersion) return;
                     stripper.setStartPage(i + 1);
                     stripper.setEndPage(i + 1);
                     String pageText = stripper.getText(pdf);
-                    int where = pageText.toLowerCase(Locale.ROOT).indexOf(needle);
-                    if (where >= 0) {
+                    java.util.regex.Matcher matcher=needle.matcher(pageText);
+                    while (matcher.find() && pages.size()<100) {
+                        int where=matcher.start();
                         pages.add(i);
                         int start = Math.max(0, where - 37);
                         int end = Math.min(pageText.length(), where + query.length() + 52);
@@ -262,8 +265,8 @@ public class PdfStudyToolsActivity extends Activity {
                     if (i % 25 == 0) updateStatus("Searching page " + (i + 1) + " / " + pdf.getNumberOfPages());
                     if (pages.size() >= 100) break;
                 }
-                runOnUiThread(() -> showSearchResults(pages, previews, query));
-            } catch (Exception e) {
+                runOnUiThread(() -> { if(version==searchVersion) showSearchResults(pages, previews, query); });
+            } catch (Exception | OutOfMemoryError e) {
                 updateStatus("Search failed: " + e.getMessage());
             }
         });
@@ -272,52 +275,46 @@ public class PdfStudyToolsActivity extends Activity {
         if (isFinishing() || isDestroyed()) return;
         results.removeAllViews();
         updateStatus(pages.isEmpty() ? "No matching selectable text for: " + query
-                : pages.size() + " matching pages for: " + query
+                : pages.size() + " matches for: " + query
                 + (pages.size() >= 100 ? " (first 100 shown)" : ""));
-        for (int i = 0; i < pages.size(); i++) {
-            final int target = pages.get(i);
-            addButton(results, "Page " + (target + 1) + ": " + previews.get(i),
-                    () -> jumpToPage(target));
+        resultPages=new int[pages.size()];
+        resultText=previews.toArray(new String[0]);
+        for(int i=0;i<pages.size();i++) {
+            final int match=i;
+            int target=pages.get(i);
+            resultPages[i]=target;
+            Button row=addButton(results,"",()->{
+                setResult(RESULT_OK,new Intent().putExtra("go_to_page",target)
+                        .putExtra("matches",resultPages).putExtra("snippets",resultText)
+                        .putExtra("match_index",match).putExtra("query",lastQuery));
+                finish();
+            });
+            row.setText(PdfTextReader.hits("Page "+(target+1)+" · "+previews.get(i),query));
         }
+        if(!pages.isEmpty()) results.post(()->results.requestRectangleOnScreen(
+                new android.graphics.Rect(0,0,results.getWidth(),dp(110)),true));
     }
-    private void readPage() {
-        updateStatus("Extracting page text for read-aloud…");
-        asyncRead(() -> {
-            try (InputStream in = openDocument(documentId);
-                 PDDocument pdf = PDDocument.load(in, MemoryUsageSetting.setupTempFileOnly())) {
-                PDFTextStripper stripper = new PDFTextStripper();
-                stripper.setStartPage(currentPage + 1);
-                stripper.setEndPage(currentPage + 1);
-                String pageText = stripper.getText(pdf).trim();
-                runOnUiThread(() -> {
-                    if (isFinishing()) return;
-                    if (pageText.isEmpty()) {
-                        updateStatus("This page has no selectable text. Return to the reader and use Offline OCR.");
-                        return;
-                    }
-                    int max = TextToSpeech.getMaxSpeechInputLength() - 100;
-                    pendingSpeech = pageText.substring(0, Math.min(pageText.length(), max));
-                    if (speech == null) speech = new TextToSpeech(this, this::onSpeechReady);
-                    else if (voiceReady) speakPending();
+
+    private void readPage(boolean speak) {
+        updateStatus("Extracting page text…");
+        asyncRead(()->{
+            MemoryUsageSetting memory=MemoryUsageSetting.setupTempFileOnly().setTempDir(getCacheDir());
+            try(InputStream in=openDocument(documentId);PDDocument pdf=PDDocument.load(in,memory)) {
+                if(!pdf.getCurrentAccessPermission().canExtractContent()) throw new IOException("Text extraction is restricted");
+                PDFTextStripper stripper=new PDFTextStripper();
+                stripper.setStartPage(currentPage+1);
+                stripper.setEndPage(currentPage+1);
+                String text=stripper.getText(pdf).trim();
+                runOnUiThread(()->{
+                    updateStatus("Page "+(currentPage+1)+" · "+text.length()+" characters");
+                    textReader.show(text,currentPage,lastQuery,speak);
                 });
-            } catch (Exception e) { updateStatus("Read-aloud unavailable: " + e.getMessage()); }
+            } catch(Exception | OutOfMemoryError error) {
+                updateStatus("Page text unavailable. Check access or try OCR.");
+            }
         });
     }
-    private void onSpeechReady(int code) {
-        voiceReady = code == TextToSpeech.SUCCESS;
-        if (!voiceReady) {
-            updateStatus("Device text-to-speech engine is unavailable.");
-            return;
-        }
-        speech.setLanguage(Locale.getDefault());
-        speakPending();
-    }
-    private void speakPending() {
-        if (speech == null || !voiceReady || pendingSpeech == null) return;
-        speech.speak(pendingSpeech, TextToSpeech.QUEUE_FLUSH, null, "pwstudy-read-pdf-page");
-        pendingSpeech = null;
-        updateStatus("Reading page " + (currentPage + 1) + ". Long pages may be shortened.");
-    }
+
     private void askPageRange() {
         EditText input = new EditText(this);
         input.setSingleLine(true);
@@ -426,12 +423,10 @@ public class PdfStudyToolsActivity extends Activity {
             }
         });
     }
+    @Override protected void onStop() { textReader.stop(); super.onStop(); }
     @Override protected void onDestroy() {
         io.shutdownNow();
-        if (speech != null) {
-            speech.stop();
-            speech.shutdown();
-        }
+        textReader.close();
         super.onDestroy();
     }
 }

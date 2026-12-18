@@ -61,15 +61,23 @@ public final class PdfSmoke extends Instrumentation {
                 PdfInk.save(app,file.getPath(),2,java.util.Collections.singletonList(ink));
                 check(PdfBookmarks.save(app,file.getPath(),2,"Review"),"Save bookmark");
                 PdfReaderSettings.setRememberPage(app,true);
-                PdfReaderSettings.savePage(app,file.getPath(),2);
                 PdfReaderSettings.setTheme(app,1);
+                Activity before=launch(new Intent(app,PdfActivity.class).putExtra("file_path",file.getPath())
+                        .putExtra("initial_page",2));
+                waitForPage(before,"3/4");
+                close(before);
+                for(int n=0;n<100 && !before.isDestroyed();n++) SystemClock.sleep(50);
+                check(before.isDestroyed(),"Reader lifecycle did not finish");
+                check(PdfReaderSettings.lastPage(app,file.getPath())==2 && PdfReaderSettings.theme(app)==1,
+                        "Reader did not save settings before upgrade");
                 check(state.edit().putInt("version",code).commit(),"Seed failed");
             } else {
                 int before=state.getInt("version",-1);
                 check(before>0 && before<code,"Version did not increase");
                 check(file.isFile() && PdfBookmarks.contains(app,file.getPath(),2),"Bookmark lost");
-                check(PdfReaderSettings.theme(app)==1 && PdfReaderSettings.lastPage(app,file.getPath())==2,
-                        "Preferences lost");
+                check(PdfReaderSettings.theme(app)==1,"Theme lost, observed "+PdfReaderSettings.theme(app));
+                check(PdfReaderSettings.lastPage(app,file.getPath())==2,
+                        "Position lost, observed "+PdfReaderSettings.lastPage(app,file.getPath()));
                 check(PdfInk.read(app,file.getPath(),2).size()==1 && PdfInk.read(app,file.getPath(),1).isEmpty(),
                         "Markup lost or moved");
                 check(PdfInk.summary(app,file.getPath(),4).get(0).page==2,"Wrong page in summary");

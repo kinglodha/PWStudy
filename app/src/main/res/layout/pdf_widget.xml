@@ -1,0 +1,28 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#101B2A" android:paddingHorizontal="12dp" android:orientation="vertical">
+    <TextView android:id="@+id/widget_title" android:layout_width="match_parent"
+        android:layout_height="48dp" android:gravity="center_vertical" android:textSize="16sp"
+        android:textStyle="bold" android:textColor="#99CDFF" android:text="@string/widget_continue"/>
+    <LinearLayout android:id="@+id/widget_rows" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView android:id="@+id/book_one" android:layout_width="match_parent"
+            android:layout_height="48dp" android:gravity="center_vertical" android:textSize="14sp"
+            android:textColor="#F4F7FB" android:maxLines="2" android:ellipsize="end"/>
+        <ProgressBar android:id="@+id/read_one" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="4dp"
+            android:progressTint="#58D8AD" android:progressBackgroundTint="#33425A"/>
+        <TextView android:id="@+id/book_two" android:layout_width="match_parent"
+            android:layout_height="48dp" android:gravity="center_vertical" android:textSize="14sp"
+            android:textColor="#F4F7FB" android:maxLines="2" android:ellipsize="end"/>
+        <ProgressBar android:id="@+id/read_two" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="4dp"
+            android:progressTint="#58D8AD" android:progressBackgroundTint="#33425A"/>
+        <TextView android:id="@+id/book_three" android:layout_width="match_parent"
+            android:layout_height="48dp" android:gravity="center_vertical" android:textSize="14sp"
+            android:textColor="#F4F7FB" android:maxLines="2" android:ellipsize="end"/>
+        <ProgressBar android:id="@+id/read_three" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="4dp"
+            android:progressTint="#58D8AD" android:progressBackgroundTint="#33425A"/>
+    </LinearLayout>
+</LinearLayout>

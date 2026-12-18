@@ -72,5 +72,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <receiver android:name=".PdfQuickAccess$Continue" android:exported="false"
+            android:label="@string/widget_continue">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_continue" />
+        </receiver>
+        <receiver android:name=".PdfQuickAccess$Pins" android:exported="false"
+            android:label="@string/widget_pinned">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pinned" />
+        </receiver>
+        <receiver android:name=".PdfQuickAccess$Search" android:exported="false"
+            android:label="@string/widget_search">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_search" />
+        </receiver>
+        <service android:name=".PdfQuickAccess$ResumeTile" android:exported="true"
+            android:label="@string/widget_continue" android:icon="@drawable/ic_files_all_documents"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
     </application>
 </manifest>

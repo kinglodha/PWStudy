@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         LauncherIcons.migrateLegacyLaunch(this, getIntent());
+        PdfQuickAccess.shortcuts(this);
         toolsFromTab = state != null && state.getBoolean("tools_screen", false);
     }
 

@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_continue">पढ़ना जारी रखें</string>
+    <string name="widget_pinned">पिन की गई PDF</string>
+    <string name="widget_search">PDF खोजें</string>
+    <string name="widget_empty">शुरू करने के लिए PDF खोलें</string>
+    <string name="widget_pin_hint">लाइब्रेरी से PDF पिन करें</string>
+</resources>
