@@ -69,7 +69,7 @@ public final class PdfRecentHistory {
                 String path = uri.getPath();
                 return (authority == null || authority.isEmpty())
                     && path != null && path.startsWith("/") && path.length() > 1
-                    && !decoded.endsWith("/") && !"/".equals(decoded);
+                    && !path.endsWith("/") && !decoded.endsWith("/") && !"/".equals(decoded);
             }
             return false;
         } catch (RuntimeException error) {
