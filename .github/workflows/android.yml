@@ -356,3 +356,33 @@ jobs:
           path: build/distribution/TWEAK-Preview.apk
           if-no-files-found: error
           retention-days: 30
+
+  device:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Allow the runner to use hardware virtualization
+        run: sudo chown "$(id -un)" /dev/kvm
+      - name: Exercise version upgrade, reader, FileProvider, and library themes
+        run: bash tools/device_check.sh
+      - name: Collect diagnostic logs after a failure
+        if: failure()
+        run: |
+          tail -60 "$RUNNER_TEMP/emulator.log" || true
+          timeout 10 adb logcat -d -s AndroidRuntime:E || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDF-emulator-screens
+          path: build/screens/*.png
+          if-no-files-found: error
+          retention-days: 7

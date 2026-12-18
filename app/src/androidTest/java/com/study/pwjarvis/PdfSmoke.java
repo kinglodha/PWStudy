@@ -1,0 +1,152 @@
+package com.study.pwjarvis;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.pdf.PdfDocument;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
+
+/** Uses only a synthetic PDF on a clean CI emulator with an isolated development package. */
+public final class PdfSmoke extends Instrumentation {
+    private boolean seed;
+    private Context app;
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        seed="seed".equals(args.getString("phase"));
+        start();
+    }
+
+    private static void check(boolean ok, String label) {
+        if (!ok) throw new AssertionError(label);
+    }
+    @Override public void onStart() {
+        Bundle report=new Bundle();
+        try {
+            app=getTargetContext();
+            check(app.getPackageName().equals("com.study.tweek.dev"),"Test package isolation");
+            File directory=new File(app.getCacheDir(),"shared-pages");
+            directory.mkdirs();
+            File file=new File(directory,"sample.pdf");
+            SharedPreferences state=app.getSharedPreferences("smoke",0);
+            int code=app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionCode;
+            if(seed) {
+                try(PdfDocument pdf=new PdfDocument(); FileOutputStream out=new FileOutputStream(file)) {
+                    Paint ink=new Paint();
+                    ink.setTextSize(20);
+                    for(int n=1;n<=4;n++) {
+                        PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(400,600,n).create());
+                        page.getCanvas().drawText("Physics notes "+n,60,140,ink);
+                        pdf.finishPage(page);
+                    }
+                    pdf.writeTo(out);
+                }
+                check(PdfBookmarks.save(app,file.getPath(),2,"Review"),"Save bookmark");
+                PdfReaderSettings.setRememberPage(app,true);
+                PdfReaderSettings.savePage(app,file.getPath(),2);
+                PdfReaderSettings.setTheme(app,1);
+                check(state.edit().putInt("version",code).commit(),"Seed failed");
+            } else {
+                int before=state.getInt("version",-1);
+                check(before>0 && before<code,"Version did not increase");
+                check(file.isFile() && PdfBookmarks.contains(app,file.getPath(),2),"Bookmark lost");
+                check(PdfReaderSettings.theme(app)==1 && PdfReaderSettings.lastPage(app,file.getPath())==2,
+                        "Preferences lost");
+                Intent path=new Intent(app,PdfActivity.class).putExtra("file_path",file.getPath());
+                Activity reader=launch(path);
+                waitForPage(reader,"3/4");
+                sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+                waitForPage(reader,"4/4");
+                screenshot("page",null);
+                close(reader);
+                Uri uri=FileProvider.getUriForFile(app,app.getPackageName()+".provider",file);
+                Activity granted=launch(new Intent(app,PdfActivity.class).setData(uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra("initial_page",1));
+                waitForPage(granted,"2/4");
+                close(granted);
+                for(boolean light:new boolean[]{false,true}) {
+                    app.getSharedPreferences("pdf_manager",0).edit().putBoolean("light_library",light).commit();
+                    Activity library=launch(new Intent(app,PdfManagerActivity.class));
+                    String theme=light?"light":"dark";
+                    screenshot(theme,light);
+                    runOnMainSync(()->{
+                        View button=find(library.getWindow().getDecorView(),"PDF display options");
+                        if(button!=null) button.performClick();
+                    });
+                    screenshot(theme+"-sheet",light);
+                    check(!library.hasWindowFocus(),"Sheet missing");
+                    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+                    close(library);
+                }
+            }
+            report.putString("stream","PDF_SMOKE_OK "+code+"\n");
+            finish(Activity.RESULT_OK,report);
+        } catch(Throwable error) {
+            report.putString("stream",android.util.Log.getStackTraceString(error));
+            finish(Activity.RESULT_CANCELED,report);
+        }
+    }
+    private Activity launch(Intent intent) {
+        Activity a=startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        waitForIdleSync();
+        check(!a.isFinishing(),"Failed to open "+intent.getComponent());
+        return a;
+    }
+    private void close(Activity a) {
+        runOnMainSync(a::finish);
+        waitForIdleSync();
+    }
+    private View find(View v,String text) {
+        if(text.contentEquals(v.getContentDescription()==null?"":v.getContentDescription())
+                || v instanceof TextView && text.contentEquals(((TextView)v).getText())) return v;
+        if(v instanceof ViewGroup) {
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++) {
+                View hit=find(group.getChildAt(i),text);
+                if(hit!=null) return hit;
+            }
+        }
+        return null;
+    }
+    private void waitForPage(Activity a,String text) {
+        boolean[] found={false};
+        for(int n=0;n<100;n++) {
+            runOnMainSync(()->found[0]=find(a.getWindow().getDecorView(),text)!=null);
+            if(found[0]) return;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("Page not rendered "+text);
+    }
+    private void screenshot(String name,Boolean light) throws Exception {
+        waitForIdleSync();
+        SystemClock.sleep(800);
+        Bitmap shot=getUiAutomation().takeScreenshot();
+        check(shot!=null,"No screenshot");
+        try(FileOutputStream out=app.openFileOutput(name+".png",Context.MODE_PRIVATE)) {
+            check(shot.compress(Bitmap.CompressFormat.PNG,100,out),"Screenshot encoding");
+        }
+        if(light!=null) {
+            int bright=0,total=0;
+            for(int y=shot.getHeight()/2;y<shot.getHeight()*9/10;y+=12)
+                for(int x=shot.getWidth()/5;x<shot.getWidth()*4/5;x+=12) {
+                    if(Color.green(shot.getPixel(x,y))>200) bright++;
+                    total++;
+                }
+            check(light?bright>total/3:bright<total/3,"Unexpected surface tone in "+name);
+        }
+        shot.recycle();
+    }
+}

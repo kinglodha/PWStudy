@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Only run on a disposable Actions runner. No private release credentials are used.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 2
+export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" >/dev/null
+avdmanager create avd -n reader -k "system-images;android-35;google_apis;x86_64" --force <<'INPUT'
+no
+INPUT
+emulator -avd reader -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+emu=$!
+trap 'kill "$emu" 2>/dev/null || true' EXIT
+mkdir -p build/screens
+export TWEAK_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))
+TWEAK_VERSION_CODE=$((TWEAK_VERSION_CODE - 1)) bash tools/build_release.sh assembleDebug assembleDebugAndroidTest
+timeout 180 adb wait-for-device
+for i in {1..100}; do
+    if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then break; fi
+    sleep 2
+done
+adb shell input keyevent 82
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+install_test() {
+    adb install -r app/build/outputs/apk/debug/app-debug.apk
+    adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+    timeout 150 adb shell am instrument -w -e phase "$1" com.study.tweek.dev.test/com.study.pwjarvis.PdfSmoke | tee "$RUNNER_TEMP/result"
+    grep -q PDF_SMOKE_OK "$RUNNER_TEMP/result"
+}
+install_test seed
+bash tools/build_release.sh assembleDebug assembleDebugAndroidTest
+install_test verify
+for name in dark dark-sheet light light-sheet page; do
+    adb exec-out run-as com.study.tweek.dev cat "files/$name.png" > "build/screens/$name.png"
+    file "build/screens/$name.png" | grep 'PNG image'
+done

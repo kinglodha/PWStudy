@@ -32,6 +32,7 @@ android {
         applicationId = isPreview ? 'com.study.tweek.preview' : 'com.study.tweek'
         manifestPlaceholders = [appLabel: isPreview ? 'Tweak Preview' : 'Tweak']
         minSdk 23
+        testInstrumentationRunner 'com.study.pwjarvis.PdfSmoke'
         targetSdk 35
         versionCode ciVersion ? Integer.parseInt(ciVersion) : 16
         versionName "2.0.${ciVersion ?: 16}"
