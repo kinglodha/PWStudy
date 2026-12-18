@@ -30,6 +30,16 @@ final class PdfSelection {
         }
     }
 
+    void range(List<PdfIndex.Item> files, boolean remove) {
+        active = true;
+        for (PdfIndex.Item item : files) {
+            if (item.directory) continue;
+            String id = key.of(item.id);
+            if (remove) selected.remove(id);
+            else if (!selected.containsKey(id)) selected.put(id, item);
+        }
+    }
+
     void replace(List<PdfIndex.Item> ordered) {
         clear();
         toggle(ordered);

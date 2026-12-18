@@ -11,9 +11,9 @@ public final class PdfNameRules {
     private static final Pattern PHYSICS = Pattern.compile(
             "\\b(physics|mechanics|kinematics|thermodynamics|electrostatics|optics|magnetism|gravitation|saleem|phy)\\b");
     private static final Pattern CHEMISTRY = Pattern.compile(
-            "\\b(chemistry|organic|inorganic|stoichiometry|mole concept|chemical bonding|periodic table|hydrocarbons|che)\\b");
+            "\\b(chemistry|organic|inorganic|stoichiometry|mole concept|chemical bonding|periodic table|hydrocarbons|redox|periodicity|chem|che)\\b");
     private static final Pattern BIOLOGY = Pattern.compile(
-            "\\b(biology|botany|zoology|biomolecules|photosynthesis|respiration|genetics|cell the unit of life|plant kingdom|animal kingdom|bio)\\b");
+            "\\b(biology|botany|zoology|biomolecules|photosynthesis|respiration|genetics|cell the unit of life|plant kingdom|animal kingdom|living world|biological classification|structural organisation in animals|bio)\\b");
 
     public static String suggest(String name) {
         if (name == null) return "Unnamed.pdf";

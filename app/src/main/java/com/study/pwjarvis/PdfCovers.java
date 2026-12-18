@@ -2,6 +2,7 @@ package com.study.pwjarvis;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
@@ -10,21 +11,27 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.util.LruCache;
 import android.widget.ImageView;
-import java.io.File;
-import java.io.IOException;
-import java.lang.ref.WeakReference;
+import android.view.View;
+import java.io.*;
+import java.security.MessageDigest;
 import java.util.*;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.*;
 
-/** Shared memory-only first pages. Neither the cache nor queued work keeps an Activity alive. */
+/** Only attached covers request work. Persistent entries require versioned metadata. */
 final class PdfCovers {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final ExecutorService WORKERS = Executors.newFixedThreadPool(2);
-    private static final LruCache<String, Bitmap> CACHE = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
-        @Override protected int sizeOf(String key, Bitmap bitmap) { return bitmap.getByteCount(); }
+    private static final ThreadPoolExecutor WORKERS = (ThreadPoolExecutor) Executors.newFixedThreadPool(2);
+    private static final LruCache<String, Preview> CACHE = new LruCache<String, Preview>(12 * 1024 * 1024) {
+        @Override protected int sizeOf(String key, Preview p) { return p.bitmap.getByteCount(); }
     };
-    private static final Map<String, List<WeakReference<ImageView>>> WAITING = new HashMap<>();
+    private static final int DISK_LIMIT = 48 * 1024 * 1024;
+    private static int writes;
+    interface Result { void loaded(int pages); }
+    private static final class Preview {
+        final Bitmap bitmap;
+        final int pages;
+        Preview(Bitmap bitmap,int pages) { this.bitmap=bitmap; this.pages=pages; }
+    }
 
     static Uri uri(String id) {
         return id.startsWith("/") ? Uri.fromFile(new File(id)) : Uri.parse(id);
@@ -41,47 +48,155 @@ final class PdfCovers {
     }
 
     static void bind(ImageView view, String id, long modified, long bytes) {
-        if (id == null) return;
-        String key = modified + ":" + bytes + ":" + id;
-        view.setTag(key);
-        Bitmap cached = CACHE.get(key);
-        if (cached != null) { view.setImageBitmap(cached); return; }
-        List<WeakReference<ImageView>> targets = WAITING.get(key);
-        if (targets != null) { targets.add(new WeakReference<>(view)); return; }
-        targets = new ArrayList<>();
-        targets.add(new WeakReference<>(view));
-        WAITING.put(key, targets);
-        Context app = view.getContext().getApplicationContext();
-        WORKERS.execute(() -> {
-            Bitmap result = render(app, id);
-            MAIN.post(() -> {
-                List<WeakReference<ImageView>> waiting = WAITING.remove(key);
-                if (result == null || waiting == null) return;
-                CACHE.put(key, result);
-                for (WeakReference<ImageView> ref : waiting) {
-                    ImageView target = ref.get();
-                    if (target != null && key.equals(target.getTag())) target.setImageBitmap(result);
-                }
-            });
-        });
+        bind(view,id,modified,bytes,pages -> {});
     }
 
-    private static Bitmap render(Context app, String id) {
-        try (ParcelFileDescriptor fd = open(app, id); PdfRenderer renderer = new PdfRenderer(fd)) {
-            if (renderer.getPageCount() == 0) return null;
-            try (PdfRenderer.Page page = renderer.openPage(0)) {
-                int w = page.getWidth(), h = page.getHeight();
-                if (w <= 0 || h <= 0) return null;
-                float scale = Math.min(300f / w, 400f / h);
-                Bitmap cover = Bitmap.createBitmap(Math.max(1, Math.round(w * scale)),
-                        Math.max(1, Math.round(h * scale)), Bitmap.Config.ARGB_8888);
-                cover.eraseColor(Color.WHITE);
-                page.render(cover, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-                return cover;
-            }
-        } catch (Exception | OutOfMemoryError unavailable) {
-            // Locked, missing, and non-seekable files keep their placeholder.
-            return null;
+    static void release(ImageView view) {
+        if (view.getTag() instanceof Request) {
+            Request old = (Request) view.getTag();
+            old.cancel();
+            view.removeOnAttachStateChangeListener(old);
+            view.setTag(null);
         }
+    }
+
+    static void bind(ImageView view, String id, long modified, long bytes, Result result) {
+        release(view);
+        if (id == null) return;
+        Request request = new Request(view, id, modified, bytes, result);
+        view.setTag(request);
+        view.addOnAttachStateChangeListener(request);
+        if (view.isAttachedToWindow()) request.onViewAttachedToWindow(view);
+    }
+
+    private static final class Request implements View.OnAttachStateChangeListener, Runnable {
+        final ImageView view;
+        final String id, key;
+        final boolean cacheable;
+        final Result callback;
+        Future<?> task;
+        int revision;
+        boolean delivered;
+        Request(ImageView view, String id, long modified, long bytes, Result callback) {
+            this.view=view; this.id=id; this.callback=callback;
+            key=modified+":"+bytes+":"+id;
+            cacheable=modified>0 && bytes>0;
+        }
+        @Override public void onViewAttachedToWindow(View v) {
+            if (delivered) return;
+            Preview hit = cacheable ? CACHE.get(key) : null;
+            if (hit!=null) deliver(hit);
+            else MAIN.postDelayed(this,45);
+        }
+        @Override public void onViewDetachedFromWindow(View v) { cancel(); }
+        void cancel() {
+            MAIN.removeCallbacks(this);
+            revision++;
+            if (task!=null) {
+                task.cancel(true);
+                WORKERS.remove((Runnable)task);
+                task=null;
+            }
+        }
+        @Override public void run() {
+            if (view.getTag()!=this || !view.isAttachedToWindow()) return;
+            final int ticket=revision;
+            Context app=view.getContext().getApplicationContext();
+            task=WORKERS.submit(() -> {
+                Preview value=null;
+                try {
+                    File file=cacheable ? diskFile(app,key) : null;
+                    if (cacheable) value=CACHE.get(key);
+                    if (value==null && file!=null && file.isFile()) {
+                        // Check access before displaying a cached page from a revoked grant.
+                        try (ParcelFileDescriptor check=open(app,id)) { value=read(file); }
+                    }
+                    if (Thread.currentThread().isInterrupted()) return;
+                    if (value==null) {
+                        value=render(app,id);
+                        if (value!=null && file!=null && !Thread.currentThread().isInterrupted()) write(file,value);
+                    }
+                    if (value!=null && cacheable) CACHE.put(key,value);
+                } catch (Exception | OutOfMemoryError ignored) { }
+                Preview result=value;
+                MAIN.post(() -> {
+                    if (revision==ticket && view.getTag()==this && view.isAttachedToWindow()) deliver(result);
+                });
+            });
+        }
+        void deliver(Preview preview) {
+            delivered=true;
+            if (preview!=null) view.setImageBitmap(preview.bitmap);
+            callback.loaded(preview==null ? -1 : preview.pages);
+        }
+    }
+
+    static void clearMemory() { CACHE.evictAll(); }
+
+    static String digest(String key) {
+        try {
+            byte[] hash=MessageDigest.getInstance("SHA-256").digest(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder out=new StringBuilder(64);
+            for(byte b:hash) out.append(Character.forDigit((b&255)>>4,16)).append(Character.forDigit(b&15,16));
+            return out.toString();
+        } catch (Exception impossible) { throw new IllegalStateException(impossible); }
+    }
+    private static File diskFile(Context app,String key) {
+        File dir=new File(app.getCacheDir(),"covers-v2");
+        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) return null;
+        return new File(dir,digest(key)+".cover");
+    }
+    private static Preview read(File file) {
+        try (DataInputStream input=new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
+            int pages=input.readInt();
+            Bitmap bitmap=BitmapFactory.decodeStream(input);
+            if (pages<1 || bitmap==null) return null;
+            file.setLastModified(System.currentTimeMillis());
+            return new Preview(bitmap,pages);
+        } catch (IOException e) { return null; }
+    }
+    private static synchronized void write(File file, Preview value) {
+        File temp=new File(file.getPath()+".tmp");
+        try {
+            try (DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(temp)))) {
+                out.writeInt(value.pages);
+                if (!value.bitmap.compress(Bitmap.CompressFormat.JPEG,91,out)) return;
+            }
+            if (!temp.renameTo(file) || writes++%16!=0) return;
+            File[] files=file.getParentFile().listFiles();
+            if (files==null) return;
+            long bytes=0;
+            for (File child:files) bytes+=child.length();
+            if(bytes<=DISK_LIMIT) return;
+            Arrays.sort(files,(a,b)->Long.compare(a.lastModified(),b.lastModified()));
+            for(File child:files) {
+                if(bytes<=DISK_LIMIT) break;
+                long size=child.length();
+                if(child.delete()) bytes-=size;
+            }
+        } catch (IOException | SecurityException ignored) { }
+        finally { temp.delete(); }
+    }
+
+    static int count(Context app, String id) {
+        try (ParcelFileDescriptor fd=open(app,id); PdfRenderer renderer=new PdfRenderer(fd)) {
+            return renderer.getPageCount();
+        } catch (Exception | OutOfMemoryError ignored) { return -1; }
+    }
+
+    private static Preview render(Context app, String id) {
+        try (ParcelFileDescriptor fd=open(app,id); PdfRenderer renderer=new PdfRenderer(fd)) {
+            if (renderer.getPageCount()==0) return null;
+            try (PdfRenderer.Page page=renderer.openPage(0)) {
+                int w=page.getWidth(), h=page.getHeight();
+                if (w<=0 || h<=0) return null;
+                float scale=Math.min(420f/w,520f/h);
+                Bitmap cover=Bitmap.createBitmap(Math.max(1, Math.round(w*scale)),
+                        Math.max(1, Math.round(h*scale)), Bitmap.Config.ARGB_8888);
+                cover.eraseColor(Color.WHITE);
+                page.render(cover,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                return new Preview(cover,renderer.getPageCount());
+            }
+        } catch (Exception | OutOfMemoryError unavailable) { return null; }
     }
 }

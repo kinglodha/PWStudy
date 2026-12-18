@@ -57,4 +57,21 @@ public final class PdfStudyStorage {
         if (note.isEmpty()) edit.remove(k); else edit.putString(k, note);
         edit.apply();
     }
+
+    static void move(Context context,String oldId,String newId) {
+        try {
+            SharedPreferences p=prefs(context);
+            SharedPreferences.Editor update=p.edit();
+            String prefix="note_"+key(oldId)+"_";
+            for(java.util.Map.Entry<String,?> e:p.getAll().entrySet()) {
+                String from=e.getKey(), to;
+                if(from.equals(bookmarksKey(oldId))) to=bookmarksKey(newId);
+                else if(from.startsWith(prefix)) to="note_"+key(newId)+"_"+from.substring(prefix.length());
+                else continue;
+                if(!p.contains(to) && e.getValue() instanceof String)
+                    update.putString(to,(String)e.getValue()).remove(from);
+            }
+            update.apply();
+        } catch(RuntimeException unavailable) { /* Existing notes are retained. */ }
+    }
 }

@@ -171,4 +171,13 @@ public final class PdfBookmarks {
         }
         return prefs(context).edit().putString(key(documentUri), data.toString()).commit();
     }
+
+    static void move(Context context,String oldId,String newId) {
+        try {
+            SharedPreferences p=prefs(context);
+            String from=key(oldId),to=key(newId);
+            if(p.contains(from)&&!p.contains(to))
+                p.edit().putString(to,p.getString(from,"[]")).remove(from).apply();
+        } catch(RuntimeException unavailable) { /* Keep the original metadata. */ }
+    }
 }

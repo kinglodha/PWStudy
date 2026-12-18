@@ -189,6 +189,9 @@ public class SettingsActivity extends Activity {
         }
         if ("appearance".equals(section)) {
         addHeading(root, "THEMES & INTERFACE");
+        addSwitch(root, "Light documents library", "Use light surfaces in Documents and its menus",
+                safeBoolean("pdf_manager", "light_library", false),
+                value -> getSharedPreferences("pdf_manager", MODE_PRIVATE).edit().putBoolean("light_library", value).apply());
         addAction(root, "Appearance & colours", "Colour wheel for text, accents and the Home background",
                 () -> startActivity(new Intent(this, CustomizationActivity.class)));
         addAction(root, "120 named shades", "Choose and apply an accent colour directly",
@@ -226,6 +229,9 @@ public class SettingsActivity extends Activity {
         pdfSection.setOrientation(LinearLayout.VERTICAL);
         root.addView(pdfSection);
         addHeading(pdfSection, "PDF VIEWER");
+        addSwitch(pdfSection, "Reading session timer", "Count active reading time in the reader toolbar",
+                safeBoolean("pwstudy_pdf_settings", "session_timer", false),
+                value -> getSharedPreferences("pwstudy_pdf_settings", MODE_PRIVATE).edit().putBoolean("session_timer", value).apply());
         addText(pdfSection, "In an open PDF, tap PDF Tools for offline search, bookmarks, notes, read-aloud, page extraction and merge.", 12, 0xFFADB8C8);
         addAction(pdfSection, "Open PDFs", "Pick a PDF to read and access its advanced tools",
                 () -> startActivity(new Intent(this, DeviceDocumentsActivity.class)));

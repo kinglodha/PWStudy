@@ -22,7 +22,21 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertNotIn("PhotoShortcutDialog", settings)
         self.assertNotIn("Home-screen photo shortcut", settings)
         for path in SOURCE.parent.glob("*.java"):
-            self.assertNotIn("requestPinShortcut(", path.read_text(encoding="utf-8"), path.name)
+            source = path.read_text(encoding="utf-8")
+            # Only an explicit file action may pin an individual PDF for reading.
+            if path.name == "PdfManagerActivity.java":
+                start = source.index("private void shortcut(Item f)")
+                end = source.index("private Map<Integer,String> bookmarks", start)
+                method = source[start:end]
+                self.assertEqual(method.count("requestPinShortcut("), 1)
+                self.assertIn("new Intent(this,PdfActivity.class)", method)
+                self.assertIn("PdfCovers.digest(f.id)", method)
+                self.assertIn("setShortLabel(f.name)", method)
+                self.assertNotIn("MainActivity.class", method)
+                self.assertIn('sheet.add("Add PDF to home screen",HOME,()->shortcut(f))', source)
+                self.assertEqual(source.count("shortcut("), 2)
+                source = source[:start] + source[end:]
+            self.assertNotIn("requestPinShortcut(", source, path.name)
         self.assertIn("FullSpectrumPicker.show(", SOURCE.with_name("CustomizationActivity.java").read_text())
 
     def test_package_manager_failure_does_not_crash_icon_picker(self):

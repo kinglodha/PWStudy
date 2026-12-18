@@ -46,6 +46,9 @@ public class PdfActivity extends Activity {
     private boolean ocrBusy;
     private ImageView image;
     private TextView pageLabel;
+    private android.widget.Chronometer timer;
+    private long elapsed;
+    private boolean timing;
     private TextView documentTitle;
     private SeekBar pageSeek;
     private LinearLayout topBar;
@@ -152,14 +155,21 @@ public class PdfActivity extends Activity {
         fixedHeader.setPadding(dp(4),dp(3),dp(4),dp(3));
         fixedHeader.setBackgroundColor(Color.TRANSPARENT);
         TextView back=overlayAction("‹","Back to previous screen",this::finish);
-        fixedHeader.addView(back,new LinearLayout.LayoutParams(dp(44),dp(46)));
+        fixedHeader.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        timer=new android.widget.Chronometer(this);
+        timer.setTextColor(Color.WHITE);
+        timer.setTextSize(14);
+        timer.setVisibility(View.GONE);
+        timer.setContentDescription("Time spent reading this session");
+        if(state!=null) elapsed=state.getLong("active_reading_ms",0);
+        fixedHeader.addView(timer,new LinearLayout.LayoutParams(-2,dp(48)));
         fixedHeader.addView(documentTitle,new LinearLayout.LayoutParams(0,dp(46),1));
         fixedHeader.addView(topScroll,new LinearLayout.LayoutParams(dp(120),dp(48)));
         TextView theme=overlayAction("Theme ▾","Choose reading theme",this::showThemeChoices);
         theme.setTextSize(13);
-        fixedHeader.addView(theme,new LinearLayout.LayoutParams(dp(80),dp(46)));
+        fixedHeader.addView(theme,new LinearLayout.LayoutParams(dp(80),dp(48)));
         TextView menu=overlayAction("⋮","Reader options",this::quickActions);
-        fixedHeader.addView(menu,new LinearLayout.LayoutParams(dp(44),dp(46)));
+        fixedHeader.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(48)));
         root.addView(fixedHeader,new FrameLayout.LayoutParams(-1,dp(54),Gravity.TOP));
 
         controls = new LinearLayout(this);
@@ -342,7 +352,19 @@ public class PdfActivity extends Activity {
                         ? PdfReaderSettings.lastPage(this, documentId) : 0)
                     : state.getInt("page", 0);
             if(state==null&&getIntent().hasExtra("initial_page"))initialPage=getIntent().getIntExtra("initial_page",initialPage);
+            if(state==null && !getIntent().hasExtra("initial_page") && PdfReaderSettings.rememberPage(this)) {
+                Bundle viewport=PdfViewport.load(this,documentId,initialPage);
+                if(viewport!=null) {
+                    restoreViewport=true;
+                    restoreZoom=viewport.getFloat("pdf_viewport_zoom");
+                    restoreCenterX=viewport.getFloat("pdf_center_x");
+                    restoreCenterY=viewport.getFloat("pdf_center_y");
+                    fitWidth=viewport.getBoolean("pdf_fit_width");
+                    rotation=viewport.getInt("pdf_rotation");
+                }
+            }
             showPage(Math.max(0, Math.min(renderer.getPageCount() - 1, initialPage)));
+            PdfViewport.opened(this,documentId);
             PdfRecentHistory.record(this,documentId,documentTitle.getText().toString());
         } catch (Exception e) {
             Toast.makeText(this, "PDF नहीं खुल पाया: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -415,9 +437,9 @@ public class PdfActivity extends Activity {
         pageLabel.setTextSize(14);
         pageLabel.setContentDescription("Current page; tap to jump to another page");
         pageLabel.setFocusable(true);pageLabel.setOnClickListener(v->showJumpDialog());
-        panel.addView(previous,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        panel.addView(pageLabel,new LinearLayout.LayoutParams(dp(88),dp(44)));
-        panel.addView(next,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        panel.addView(previous,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        panel.addView(pageLabel,new LinearLayout.LayoutParams(dp(88),dp(48)));
+        panel.addView(next,new LinearLayout.LayoutParams(dp(48),dp(48)));
         LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(-2,-2);
         position.gravity=Gravity.START;position.setMargins(dp(8),0,0,dp(12));
         controls.addView(panel,position);
@@ -959,6 +981,12 @@ public class PdfActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if(timer!=null) {
+            try { timing=getSharedPreferences("pwstudy_pdf_settings",MODE_PRIVATE).getBoolean("session_timer",false); }
+            catch(ClassCastException invalid) { timing=false; }
+            timer.setVisibility(timing?View.VISIBLE:View.GONE);
+            if(timing) {timer.setBase(android.os.SystemClock.elapsedRealtime()-elapsed);timer.start();}
+        }
         tapEdges = PdfReaderSettings.tapEdges(this);
         int preferredTheme = PdfReaderSettings.theme(this);
         if (themeMode != preferredTheme) {
@@ -979,6 +1007,20 @@ public class PdfActivity extends Activity {
             setControlsVisible(true);
             scheduleControlsHide();
         }
+    }
+
+    @Override protected void onPause() {
+        if(timing && timer!=null) {
+            timer.stop();
+            elapsed=android.os.SystemClock.elapsedRealtime()-timer.getBase();
+            timing=false;
+        }
+        if(renderer!=null && matrixReady) {
+            Bundle position=new Bundle();
+            capturePosition(position);
+            PdfViewport.save(this,documentId,pageIndex,position);
+        }
+        super.onPause();
     }
 
     @Override protected void onStop() {
@@ -1082,6 +1124,12 @@ public class PdfActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
+        out.putLong("active_reading_ms",timing?android.os.SystemClock.elapsedRealtime()-timer.getBase():elapsed);
+        capturePosition(out);
+        super.onSaveInstanceState(out);
+    }
+
+    private void capturePosition(Bundle out) {
         out.putInt("page", pageIndex);
         out.putInt("pdf_rotation", rotation);
         out.putBoolean("pdf_fit_width", fitWidth);
@@ -1094,7 +1142,6 @@ public class PdfActivity extends Activity {
             out.putFloat("pdf_center_y", Math.max(0f, Math.min(1f,
                     (image.getHeight() / 2f - offsetY) / Math.max(1f, height))));
         }
-        super.onSaveInstanceState(out);
     }
 
     private void showPageTools() {

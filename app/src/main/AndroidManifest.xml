@@ -23,7 +23,7 @@
         <activity android:name=".HomeCustomizationActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".PdfToolbarEditorActivity" android:exported="false" />
-        <activity android:name=".PdfStudyToolsActivity" android:exported="false" />
+        <activity android:name=".PdfStudyToolsActivity" android:theme="@style/DocumentsDark" android:exported="false" />
         <activity android:name=".CustomizationActivity" android:exported="false" />
         <activity android:name=".FileManagerActivity" android:exported="false" />
         <activity android:name=".DeviceDocumentsActivity" android:exported="false" />
@@ -31,8 +31,8 @@
         <activity android:name=".FocusTimerActivity" android:exported="false" />
         <activity android:name=".StudyPlannerActivity" android:exported="false" />
         <activity android:name=".FlashcardsActivity" android:exported="false" />
-        <activity android:name=".PdfOrganizerActivity" android:exported="false" />
-        <activity android:name=".PdfManagerActivity" android:exported="false" />
+        <activity android:name=".PdfOrganizerActivity" android:theme="@style/DocumentsDark" android:exported="false" />
+        <activity android:name=".PdfManagerActivity" android:theme="@style/DocumentsDark" android:windowSoftInputMode="adjustResize" android:exported="false" />
         <activity android:name=".ExternalPdfActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -46,7 +46,7 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
-        <activity android:name=".PdfActivity" android:exported="false" />
+        <activity android:name=".PdfActivity" android:theme="@style/DocumentsDark" android:exported="false" />
         <activity android:name=".PlayerActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="false" />
         <activity android:name=".LibraryActivity" android:exported="false" />
         <activity android:name=".WebActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="false" />

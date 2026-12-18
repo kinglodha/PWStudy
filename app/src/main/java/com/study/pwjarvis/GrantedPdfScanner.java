@@ -36,7 +36,7 @@ final class GrantedPdfScanner {
                     if (!directory && !PdfIndex.pdf(label) && !"application/pdf".equals(mime)) continue;
                     Uri child = DocumentsContract.buildDocumentUriUsingTree(root, id);
                     boolean added = index.add(new PdfIndex.Item(child.toString(), label, parent,
-                            directory, rows.getLong(3), rows.getLong(4)));
+                            directory, rows.isNull(3) ? -1 : rows.getLong(3), rows.getLong(4)));
                     if (added && directory) pending.addLast(child);
                     if (added && !directory && index.fileCount % 48 == 0) index.publishIfReady(listener);
                 }

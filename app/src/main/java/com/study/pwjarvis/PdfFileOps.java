@@ -1,0 +1,125 @@
+package com.study.pwjarvis;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
+import androidx.documentfile.provider.DocumentFile;
+import com.study.pwjarvis.PdfIndex.Item;
+import java.io.*;
+import java.util.*;
+import java.security.MessageDigest;
+
+/** Disk operations only on the worker. Never replace a name, and verify copies before a move. */
+final class PdfFileOps {
+    final Context app;
+    PdfFileOps(Context c) { app=c.getApplicationContext(); }
+
+    private File local(Uri uri) throws Exception {
+        File file=new File(uri.getPath());
+        String base=Environment.getExternalStorageDirectory().getCanonicalPath()+File.separator;
+        String path=file.getCanonicalPath();
+        if(!file.isFile() || !file.getAbsolutePath().equals(path) || !path.startsWith(base)
+                || path.startsWith(base+"Android/data/") || path.startsWith(base+"Android/obb/"))
+            throw new IOException("Invalid path");
+        return file;
+    }
+    private void validate(Item item) throws Exception {
+        if(item.directory || !PdfIndex.pdf(item.name) || item.name.indexOf('/')>=0 || item.name.indexOf('\\')>=0)
+            throw new IOException("Expected one PDF");
+        Uri uri=PdfCovers.uri(item.id);
+        String name;
+        long size,modified;
+        if("file".equals(uri.getScheme())) {
+            File file=local(uri);
+            name=file.getName(); size=file.length(); modified=file.lastModified();
+        } else {
+            if(!"content".equals(uri.getScheme()) || !DocumentsContract.isDocumentUri(app,uri))
+                throw new IOException("Pick a local document");
+            String[] fields={Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,
+                    Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};
+            try(Cursor c=app.getContentResolver().query(uri,fields,null,null,null)) {
+                if(c==null || c.getCount()!=1 || !c.moveToFirst() || Document.MIME_TYPE_DIR.equals(c.getString(1)))
+                    throw new IOException("Not a file");
+                name=c.getString(0); size=c.isNull(2)?-1:c.getLong(2); modified=c.getLong(3);
+            }
+        }
+        if(!item.name.equals(name) || (item.size>=0 && item.size!=size)
+                || (item.modified>0 && item.modified!=modified)) throw new IOException("Source changed");
+    }
+    private byte[] stream(Uri uri,long expected,OutputStream output) throws Exception {
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
+        byte[] buffer=new byte[65536];
+        long total=0;
+        try(InputStream in=app.getContentResolver().openInputStream(uri)) {
+            if(in==null) throw new IOException("Cannot read");
+            int n;
+            while((n=in.read(buffer))!=-1) {
+                if(n==0 || Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+                total+=n;
+                if(expected>=0 && total>expected) throw new IOException("File grew");
+                digest.update(buffer,0,n);
+                if(output!=null) output.write(buffer,0,n);
+            }
+        }
+        if(total==0 || expected>=0 && total!=expected) throw new IOException("Incomplete copy");
+        return digest.digest();
+    }
+    void delete(Item file) throws Exception {
+        validate(file);
+        Uri uri=PdfCovers.uri(file.id);
+        if("file".equals(uri.getScheme())) {
+            if(!local(uri).delete()) throw new IOException("Access denied");
+        } else if(!DocumentsContract.deleteDocument(app.getContentResolver(),uri)) throw new IOException("Access denied");
+    }
+    String transfer(Item file,DocumentFile folder,boolean move) throws Exception {
+        validate(file);
+        Uri source=PdfCovers.uri(file.id);
+        if(folder==null || !folder.isDirectory() || folder.findFile(file.name)!=null)
+            throw new IOException("Name already used or inaccessible folder");
+        DocumentFile created=folder.createFile("application/pdf",file.name);
+        if(created==null || !created.isFile()) throw new IOException("Cannot create file");
+        Uri out=created.getUri();
+        String key=PdfMerge.identity(out);
+        if(key==null || key.equals(PdfMerge.identity(source))) throw new IOException("Same file");
+        try(InputStream check=app.getContentResolver().openInputStream(out)) {
+            if(check==null || check.read()!=-1) throw new IOException("Destination already contains data");
+        }
+        byte[] copied;
+        try(OutputStream output=app.getContentResolver().openOutputStream(out,"w")) {
+            if(output==null) throw new IOException("Folder is read-only");
+            copied=stream(source,file.size,output);
+        }
+        if(!MessageDigest.isEqual(copied,stream(out,file.size,null))) throw new IOException("Readback failed");
+        if(move) {
+            if(!MessageDigest.isEqual(copied,stream(source,file.size,null))) throw new IOException("File changed");
+            delete(file);
+        }
+        return key.startsWith("/") && file.id.startsWith("/") ? key : out.toString();
+    }
+    List<List<Item>> duplicates(PdfIndex source) throws Exception {
+        Map<Long,List<Item>> sizes=new LinkedHashMap<>();
+        for(Item item:source.items.values()) {
+            if(item.directory || item.size<=0) continue;
+            if(!sizes.containsKey(item.size)) sizes.put(item.size,new ArrayList<>());
+            sizes.get(item.size).add(item);
+        }
+        List<List<Item>> groups=new ArrayList<>();
+        for(List<Item> items:sizes.values()) {
+            if(items.size()<2) continue;
+            Map<String,List<Item>> matches=new LinkedHashMap<>();
+            for(Item item:items) {
+                if(Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+                try {
+                    String hash=android.util.Base64.encodeToString(stream(PdfCovers.uri(item.id),item.size,null),android.util.Base64.NO_WRAP);
+                    if(!matches.containsKey(hash)) matches.put(hash,new ArrayList<>());
+                    matches.get(hash).add(item);
+                } catch(IOException | SecurityException unavailable) { /* An unreadable file is never a match. */ }
+            }
+            for(List<Item> group:matches.values()) if(group.size()>1) groups.add(group);
+        }
+        return groups;
+    }
+}

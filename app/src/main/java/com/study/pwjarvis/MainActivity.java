@@ -269,7 +269,7 @@ public class MainActivity extends Activity {
                 card.setPadding(dp(8), dp(8), dp(4), dp(8));
                 card.setBackground(TweakControls.surface(this, CARD, 0xFF334760, 14));
                 android.widget.ImageView cover = new android.widget.ImageView(this);
-                cover.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
                 cover.setImageResource(android.R.drawable.ic_menu_agenda);
                 cover.setBackground(TweakControls.surface(this, 0xFF101929, Color.TRANSPARENT, 6));
                 card.addView(cover, new LinearLayout.LayoutParams(grid ? -1 : dp(54), dp(grid ? 152 : 72)));

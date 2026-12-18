@@ -1,0 +1,84 @@
+<resources>
+    <style name="DocumentsDark" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="android:colorBackground">#141F30</item>
+        <item name="android:textColorPrimary">#F1F5F9</item>
+        <item name="android:textColorSecondary">#94A3B8</item>
+        <item name="android:colorAccent">#90C5FF</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowBackground">#080E17</item>
+        <item name="android:alertDialogTheme">@style/DocumentAlertDark</item>
+        <item name="alertDialogTheme">@style/DocumentDialogDark</item>
+        <item name="bottomSheetDialogTheme">@style/DocumentSheetDark</item>
+        <item name="colorPrimary">#90C5FF</item>
+        <item name="colorSecondary">#90C5FF</item>
+        <item name="colorSurface">#141F30</item>
+        <item name="colorOnSurface">#F1F5F9</item>
+        <item name="colorOnPrimary">#080E17</item>
+    </style>
+    <style name="DocumentAlertDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">#141F30</item>
+        <item name="android:textColorPrimary">#F1F5F9</item>
+        <item name="android:textColorSecondary">#94A3B8</item>
+        <item name="android:colorAccent">#90C5FF</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowBackground">#141F30</item>
+    </style>
+    <style name="DocumentDialogDark" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="android:colorBackground">#141F30</item>
+        <item name="android:textColorPrimary">#F1F5F9</item>
+        <item name="android:textColorSecondary">#94A3B8</item>
+        <item name="android:colorAccent">#90C5FF</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="colorSurface">#141F30</item>
+    </style>
+    <style name="DocumentSheetDark" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
+        <item name="android:colorBackground">#141F30</item>
+        <item name="android:textColorPrimary">#F1F5F9</item>
+        <item name="android:textColorSecondary">#94A3B8</item>
+        <item name="android:colorAccent">#90C5FF</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="colorSurface">#141F30</item>
+        <item name="colorOnSurface">#F1F5F9</item>
+    </style>
+    <style name="DocumentsLight" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#172338</item>
+        <item name="android:textColorSecondary">#475569</item>
+        <item name="android:colorAccent">#075DAE</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowBackground">#F4F7FB</item>
+        <item name="android:alertDialogTheme">@style/DocumentAlertLight</item>
+        <item name="alertDialogTheme">@style/DocumentDialogLight</item>
+        <item name="bottomSheetDialogTheme">@style/DocumentSheetLight</item>
+        <item name="colorPrimary">#075DAE</item>
+        <item name="colorSecondary">#075DAE</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#172338</item>
+        <item name="colorOnPrimary">#F4F7FB</item>
+    </style>
+    <style name="DocumentAlertLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#172338</item>
+        <item name="android:textColorSecondary">#475569</item>
+        <item name="android:colorAccent">#075DAE</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+    </style>
+    <style name="DocumentDialogLight" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#172338</item>
+        <item name="android:textColorSecondary">#475569</item>
+        <item name="android:colorAccent">#075DAE</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="colorSurface">#FFFFFF</item>
+    </style>
+    <style name="DocumentSheetLight" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#172338</item>
+        <item name="android:textColorSecondary">#475569</item>
+        <item name="android:colorAccent">#075DAE</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#172338</item>
+    </style>
+</resources>
