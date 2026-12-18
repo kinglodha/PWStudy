@@ -1,0 +1,195 @@
+package com.study.pwjarvis;
+
+import android.graphics.Color;
+import android.view.*;
+import android.widget.*;
+import androidx.recyclerview.widget.*;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+import com.study.pwjarvis.PdfIndex.Item;
+import com.study.pwjarvis.PdfCatalog.Row;
+import java.util.*;
+import static com.study.pwjarvis.DocumentUi.*;
+
+/** Fast scrolling and checked-range gestures use positions in the displayed diff, never a later scan. */
+final class DocumentList extends FrameLayout {
+    interface Listener {
+        void scroll(boolean collapse);
+        void range(List<Item> items,boolean remove);
+        String bubble(Row row);
+    }
+    final RecyclerView list;
+    final GridLayoutManager layout;
+    final SwipeRefreshLayout swipe;
+    final DocumentUi u;
+    final PdfCards cards;
+    final Listener listener;
+    final FrameLayout handle;
+    final TextView bubble;
+    final LinearLayout empty;
+    final ImageView art;
+    final TextView hint;
+    final Button retry;
+    int anchor=-1, end=-1;
+    boolean remove, jumping, selecting, collapsed;
+    int distance;
+    List<Row> snapshot;
+
+    DocumentList(DocumentUi u,PdfCards cards,Listener listener,Runnable refresh) {
+        super(u.host);
+        this.u=u; this.cards=cards; this.listener=listener;
+        list=new RecyclerView(u.host);
+        layout=new GridLayoutManager(u.host,1);
+        list.setLayoutManager(layout);
+        list.setAdapter(cards);
+        list.setClipToPadding(false);
+        list.setPadding(0,u.dp(2),0,u.dp(10));
+        if(list.getItemAnimator() instanceof SimpleItemAnimator)
+            ((SimpleItemAnimator)list.getItemAnimator()).setSupportsChangeAnimations(false);
+        swipe=new SwipeRefreshLayout(u.host);
+        swipe.setColorSchemeColors(u.accent);
+        swipe.setProgressBackgroundColorSchemeColor(u.panel);
+        swipe.addView(list);
+        swipe.setOnRefreshListener(refresh::run);
+        addView(swipe,FILL,FILL);
+        empty=u.column();
+        empty.setGravity(Gravity.CENTER);
+        art=new ImageView(u.host);
+        empty.addView(art,u.dp(52),u.dp(52));
+        hint=u.label("",15,u.muted);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(u.dp(12),u.dp(12),u.dp(12),u.dp(12));
+        empty.addView(hint);
+        retry=new Button(u.host);
+        retry.setAllCaps(false);
+        retry.setBackground(u.touch(u.active));
+        retry.setTextColor(u.accent);
+        retry.setPadding(u.dp(18),0,u.dp(18),0);
+        retry.setMinHeight(u.dp(48));
+        empty.addView(retry,WRAP,WRAP);
+        empty.setVisibility(GONE);
+        addView(empty,new LayoutParams(FILL,FILL));
+        bubble=u.label("",16,u.text);
+        bubble.setPadding(u.dp(12),u.dp(8),u.dp(12),u.dp(8));
+        bubble.setBackground(u.shape(u.raised,12,u.border));
+        bubble.setVisibility(GONE);
+        LayoutParams b=new LayoutParams(WRAP,WRAP,Gravity.END);
+        b.setMarginEnd(u.dp(44));
+        addView(bubble,b);
+        handle=new FrameLayout(u.host);
+        View thumb=new View(u.host);
+        thumb.setBackground(u.shape(u.accent,4,0));
+        LayoutParams t=new LayoutParams(u.dp(6),u.dp(36),Gravity.END|Gravity.CENTER_VERTICAL);
+        t.setMarginEnd(u.dp(2));
+        handle.addView(thumb,t);
+        handle.setVisibility(GONE);
+        handle.setContentDescription("Fast scroll through documents");
+        handle.setFocusable(true);
+        handle.setOnClickListener(v->list.scrollToPosition(0));
+        handle.setOnTouchListener(this::jump);
+        addView(handle,new LayoutParams(u.dp(48),u.dp(48),Gravity.END));
+        list.addOnScrollListener(new RecyclerView.OnScrollListener(){
+            @Override public void onScrolled(RecyclerView rv,int dx,int dy) {
+                updateHandle();
+                if(jumping || anchor>=0 || selecting) return;
+                if(!rv.canScrollVertically(-1)) setCollapsed(false);
+                else if(rv.getScrollState()!=RecyclerView.SCROLL_STATE_IDLE) {
+                    if((distance>0)!=(dy>0)) distance=0;
+                    distance+=dy;
+                    if(distance>u.dp(76)) setCollapsed(true);
+                    if(distance< -u.dp(28)) setCollapsed(false);
+                }
+            }
+        });
+        list.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener(){
+            @Override public boolean onInterceptTouchEvent(RecyclerView rv, MotionEvent ev) {
+                if(ev.getActionMasked()==MotionEvent.ACTION_DOWN) finishRange();
+                if(anchor<0) return false;
+                if(ev.getActionMasked()==MotionEvent.ACTION_MOVE) { moveRange(ev); return true; }
+                if(ev.getActionMasked()!=MotionEvent.ACTION_DOWN) finishRange();
+                return false;
+            }
+            @Override public void onTouchEvent(RecyclerView rv,MotionEvent ev) {
+                if(ev.getActionMasked()==MotionEvent.ACTION_MOVE) moveRange(ev);
+                else finishRange();
+            }
+        });
+    }
+
+    void setCollapsed(boolean value) {
+        if (collapsed==value) return;
+        collapsed=value; distance=0;
+        listener.scroll(value);
+    }
+    void startRange(Item file,boolean remove) {
+        if(file.directory) return;
+        snapshot=cards.getCurrentList();
+        for(int i=0;i<snapshot.size();i++) if(snapshot.get(i).file.id.equals(file.id)) {
+            anchor=end=i;
+            this.remove=remove;
+            list.requestDisallowInterceptTouchEvent(true);
+            return;
+        }
+    }
+    void moveRange(MotionEvent e) {
+        if(anchor<0) return;
+        View child=list.findChildViewUnder(e.getX(),e.getY());
+        if(child==null) return;
+        int position=list.getChildAdapterPosition(child);
+        if(position<0 || position>=snapshot.size() || position==end) return;
+        List<Item> range=new ArrayList<>();
+        int step=position>end?1:-1;
+        for(int i=end+step;i!=position+step;i+=step) {
+            Item item=snapshot.get(i).file;
+            if(!item.directory) range.add(item);
+        }
+        end=position;
+        if(!range.isEmpty()) listener.range(range,remove);
+        if(e.getY()<u.dp(32)) list.scrollBy(0,-u.dp(20));
+        if(e.getY()>getHeight()-u.dp(32)) list.scrollBy(0,u.dp(20));
+    }
+    void finishRange() {
+        if(anchor>=0) list.requestDisallowInterceptTouchEvent(false);
+        anchor=end=-1;
+        snapshot=null;
+    }
+    void updateHandle() {
+        if(jumping) return;
+        int total=cards.getItemCount(), first=layout.findFirstVisibleItemPosition();
+        if(total<30 || first<0 || selecting || getHeight()<u.dp(100)) { handle.setVisibility(GONE); return; }
+        int visible=Math.max(1,layout.findLastVisibleItemPosition()-first+1);
+        handle.setVisibility(VISIBLE);
+        float fraction=Math.min(1f,first/(float)Math.max(1,total-visible));
+        handle.setTranslationY((getHeight()-u.dp(48))*fraction);
+        handle.setAlpha(1);
+        handle.removeCallbacks(hide);
+        handle.postDelayed(hide,1500);
+    }
+    final Runnable hide=this::hideHandle;
+    void hideHandle() { if(!jumping) handle.setVisibility(GONE); }
+    boolean jump(View v,MotionEvent e) {
+        if(e.getActionMasked()==MotionEvent.ACTION_UP || e.getActionMasked()==MotionEvent.ACTION_CANCEL) {
+            jumping=false; bubble.setVisibility(GONE); updateHandle(); return true;
+        }
+        int count=cards.getItemCount();
+        if(count==0) return false;
+        jumping=true;
+        float travel=Math.max(1,getHeight()-u.dp(48));
+        float y=Math.min(travel,Math.max(0,v.getTranslationY()+e.getY()-u.dp(24)));
+        int pos=Math.round((count-1)*y/travel);
+        bubble.setVisibility(VISIBLE); bubble.setTranslationY(y);
+        bubble.setText(listener.bubble(cards.getCurrentList().get(pos)));
+        v.setTranslationY(y);
+        layout.scrollToPositionWithOffset(pos,0);
+        return true;
+    }
+    void empty(boolean show,boolean access,String message,String action,Runnable click) {
+        empty.setVisibility(show?VISIBLE:GONE);
+        if(!show) return;
+        art.setImageDrawable(u.icon(access?FOLDER:SEARCH,u.accent,42));
+        art.setVisibility(getHeight()>u.dp(170)?VISIBLE:GONE);
+        hint.setText(message);
+        retry.setText(action);
+        retry.setVisibility(action.isEmpty()?GONE:VISIBLE);
+        retry.setOnClickListener(v->click.run());
+    }
+}

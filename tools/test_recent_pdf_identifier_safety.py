@@ -1,0 +1,62 @@
+"""Source-level regression checks for safe Recent PDF identifiers."""
+from pathlib import Path
+import unittest
+
+SOURCE = (Path(__file__).resolve().parents[1] /
+          "app/src/main/java/com/study/pwjarvis/PdfRecentHistory.java").read_text()
+
+
+class RecentPdfIdentifierSafety(unittest.TestCase):
+    def test_rejects_control_characters_before_local_path_acceptance(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertIn("ch < 0x20 || ch == 0x7f", validator)
+        self.assertLess(validator.index("ch < 0x20"), validator.index('id.startsWith("/")'))
+
+    def test_rejects_ambiguous_double_slash_paths(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertLess(validator.index('id.startsWith("//")'),
+                        validator.index('id.startsWith("/")'))
+
+    def test_encoded_controls_are_rejected_before_provider_access(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertIn("String decoded = id;", validator)
+        self.assertIn("String next = Uri.decode(decoded);", validator)
+        self.assertIn("for (int depth = 0; depth < 4; depth++)", validator)
+        self.assertIn("next.charAt(i)", validator)
+        self.assertLess(validator.index("Uri.decode(decoded)"), validator.index("Uri.parse(id)"))
+        self.assertLess(validator.index("next.charAt(i)"), validator.index("uri.getAuthority()"))
+
+    def test_content_uri_requires_document_path(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertIn("String path = uri.getPath();", validator)
+        self.assertIn('path != null && !path.isEmpty() && !"/".equals(path)', validator)
+        self.assertLess(validator.index('if ("content".equalsIgnoreCase(scheme))'),
+                        validator.index('if ("file".equalsIgnoreCase(scheme))'))
+
+    def test_encoded_controls_are_checked_for_absolute_local_paths(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertLess(validator.index("Uri.decode(decoded)"),
+                        validator.index('if (id.startsWith("/")) return id.length() > 1'))
+        self.assertLess(validator.index("next.charAt(i)"),
+                        validator.index('if (id.startsWith("/")) return id.length() > 1 && !"/".equals(decoded);'))
+
+    def test_filesystem_roots_cannot_enter_recent_pdf_history(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        self.assertIn('id.startsWith("/")) return id.length() > 1', validator)
+        self.assertIn('!"/".equals(decoded)', validator)
+        self.assertIn('path.startsWith("/") && path.length() > 1', validator)
+
+    def test_history_reads_and_writes_share_validation(self):
+        self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)
+        self.assertIn("if (!validId(id)) return;", SOURCE)
+        self.assertIn("if (!validId(oldId) || !validId(newId)) return;", SOURCE)
+
+
+if __name__ == "__main__":
+    unittest.main()

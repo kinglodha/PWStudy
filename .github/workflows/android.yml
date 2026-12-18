@@ -1,29 +1,367 @@
 name: Build Android APK
+
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "pwstudy-v3-integration-preview-2026-11-29", "main", "pwstudy-v1", "pwstudy-telegram-fix", "pwstudy-player-pdf-fix", "pwstudy-pdf-settings-2026-11-16", "pwstudy-pdf-toolbar-custom-2026-11-16", "pwstudy-advanced-pdf-tools-2026-11-16", "pwstudy-pdfs-home-customize-2026-11-17", "pwstudy-admob-test-2026-11-18", "pwstudy-telegram-landscape-2026-11-18", "pwstudy-adfree-2026-11-18", "pwstudy-restore-*", "pwstudy-v3-safe-*", "pwstudy-v3-lecture-resume-*", "pwstudy-v3-icon-option3-*", "pwstudy-v3-settings-recent-crash-fix-*", "tweak-*" ]
   workflow_dispatch:
+
+env:
+  TWEAK_VERSION_CODE: ${{ github.run_number }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Reject legacy launcher and missing advanced activities
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('app/src/main/AndroidManifest.xml').getroot()
+          ns = '{http://schemas.android.com/apk/res/android}'
+          app = root.find('application')
+          launchers = []
+          for node in app:
+              if node.tag not in ('activity', 'activity-alias'):
+                  continue
+              for intent in node.findall('intent-filter'):
+                  actions = {x.get(ns+'name') for x in intent.findall('action')}
+                  categories = {x.get(ns+'name') for x in intent.findall('category')}
+                  if 'android.intent.action.MAIN' in actions and 'android.intent.category.LAUNCHER' in categories:
+                      if node.get(ns+'enabled', 'true') != 'false':
+                          launchers.append(node.get(ns+'targetActivity') if node.tag == 'activity-alias' else node.get(ns+'name'))
+          assert launchers == ['.MainActivity'], f'Unexpected launcher(s): {launchers}'
+          required = {'MainActivity','SettingsActivity','HomeCustomizationActivity','PdfToolbarEditorActivity','PdfStudyToolsActivity','DeviceDocumentsActivity','TelegramViewerActivity','FocusTimerActivity','StudyPlannerActivity','FlashcardsActivity','PdfOrganizerActivity','PdfManagerActivity','ExternalPdfActivity','PdfActivity','PlayerActivity','LibraryActivity'}
+          names = {n.get(ns+'name','').split('.')[-1] for n in app.findall('activity')}
+          assert required <= names, f'Missing activities: {required - names}'
+          print('Advanced launcher and activity declarations preserved')
+          PY
+
+      - name: Verify TWEAK preview safety guards
+        run: python3 tools/check_tweak_preview.py
+
+      - name: Run named shade regression tests
+        run: python3 -m unittest discover -s tools -p 'test_named_colours.py' -v
+      - name: Run colour preference recovery regression tests
+        run: python3 -m unittest discover -s tools -p 'test_colour_preference_read_recovery.py' -v
+      - name: Run legacy colour preference regression tests
+        run: python3 -m unittest discover -s tools -p 'test_colour_legacy_string_recovery.py' -v
+
+      - name: Run File Manager copy safety regression tests
+        run: python3 -m unittest discover -s tools -p 'test_copy_*.py' -v
+
+      - name: Run Settings regression tests
+        run: python3 -m unittest discover -s tools -p 'test_settings_*.py' -v
+
+      - name: Run launcher icon picker and backup URI regression tests
+        run: python3 -m unittest discover -s tools -p 'test_launcher_icon_picker.py' -v
+
+      - name: Run Recent PDF identifier regression tests
+        run: python3 -m unittest discover -s tools -p 'test_recent_pdf_*.py' -v
+
+      - name: Run bounded Recent PDF decode regression tests
+        run: python3 -m unittest discover -s tools -p 'test_recent_decode_depth_guard.py' -v
+
+      - name: Run PDF Reader progress regression tests
+        run: python3 -m unittest discover -s tools -p 'test_reader_*.py' -v
+
+      - name: Run Downloads export regression tests
+        run: python3 -m unittest discover -s tools -p 'test_library_downloads_export.py' -v
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+
+      - name: Configure persistent APK signing
+        env:
+          KEYSTORE_B64: ${{ secrets.TWEAK_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TWEAK_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TWEAK_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.TWEAK_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Start well above the legacy manually assigned version codes.
+          echo "TWEAK_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Permanent TWEAK signing secrets are required; no temporary-key APK will be published."
+            exit 1
+          fi
+          keyfile="$RUNNER_TEMP/tweak-signing.jks"
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keyfile"
+          keytool -list -keystore "$keyfile" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
+          {
+            echo "TWEAK_KEYSTORE_PATH=$keyfile"
+            echo "TWEAK_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "TWEAK_KEY_ALIAS=$KEY_ALIAS"
+            echo "TWEAK_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Signing: persistent private keystore configured." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prevent ad SDK regressions
+        run: |
+          if grep -R -n -E 'com\.google\.android\.gms\.ads|play-services-ads|user-messaging-platform|StudyAdManager|StudyAdClock' app/src/main app/build.gradle; then
+            echo 'Ad code or SDK detected in the ad-free build'
+            exit 1
+          fi
+
+      - name: Run standalone PDF naming regression tests
+        run: |
+          mkdir -p build/pdf-regression
+          javac -encoding UTF-8 -d build/pdf-regression \
+            app/src/main/java/com/study/pwjarvis/PdfNameRules.java \
+            app/src/test/java/com/study/pwjarvis/PdfNameRulesRegression.java
+          java -cp build/pdf-regression com.study.pwjarvis.PdfNameRulesRegression
+
+      - name: Guard advanced navigation and offline feature entry points
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as ET
+
+          root = Path("app/src/main/java/com/study/pwjarvis")
+          manifest = ET.parse("app/src/main/AndroidManifest.xml").getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          activities = {
+              node.get(ns + "name", "").split(".")[-1]
+              for node in manifest.find("application").findall("activity")
+          }
+          home = (root / "MainActivity.java").read_text(encoding="utf-8")
+          checks = {
+              "PDF manager": ("PdfManagerActivity", "open(PdfManagerActivity.class)"),
+              "Telegram channels": ("TelegramViewerActivity", "open(TelegramViewerActivity.class)"),
+              "offline library": ("LibraryActivity", "open(LibraryActivity.class)"),
+              "settings": ("SettingsActivity", "open(SettingsActivity.class)"),
+              "PDF picker": ("PdfActivity", "choosePdf(PICK_READER_PDF)"),
+              "video picker": ("PlayerActivity", "this::chooseVideo"),
+          }
+          for name, (activity, entry) in checks.items():
+              assert activity in activities, f"{name}: activity missing from manifest"
+              assert (root / (activity + ".java")).is_file(), f"{name}: source missing"
+              assert entry in home, f"{name}: home navigation entry missing"
+              print("Preserved navigation:", name)
+
+          reader = (root / "PdfActivity.java").read_text(encoding="utf-8")
+          player = (root / "PlayerActivity.java").read_text(encoding="utf-8")
+          telegram = (root / "TelegramViewerActivity.java").read_text(encoding="utf-8")
+          for symbol in ("ScaleGestureDetector", "updateImageMatrix", "PdfRenderer"):
+              assert symbol in reader, f"PDF reader regression: {symbol}"
+          for symbol in ("onConfigurationChanged", "ExoPlayer", "enterFullscreen"):
+              assert symbol in player, f"Video player regression: {symbol}"
+          assert "TelegramViewerActivity" in home and len(telegram) > 1000
+          assert "OfflineVideoLibrary" in player
+          assert "PdfOrganizerActivity" in activities
+          assert "FlashcardsActivity" in activities
+          assert "FocusTimerActivity" in activities
+          print("Source-level PDF/video/Telegram/offline navigation checks passed")
+          PY
+
       - name: Build debug APK
-        run: gradle assembleDebug
-      - name: Upload APK
+        run: |
+          for attempt in 1 2 3 4; do
+            if gradle assembleDebug --stacktrace; then exit 0; fi
+            if [ "$attempt" -eq 4 ]; then exit 1; fi
+            echo "::warning::Build attempt $attempt failed; retrying without changing dependencies"
+            sleep $((attempt * 30))
+          done
+
+      - name: Verify advanced feature sources and report APK size
+        run: |
+          test -f app/src/main/java/com/study/pwjarvis/MainActivity.java
+          test -f app/src/main/java/com/study/pwjarvis/PdfManagerActivity.java
+          test -f app/src/main/java/com/study/pwjarvis/TelegramViewerActivity.java
+          test -f app/src/main/java/com/study/pwjarvis/PdfReadingProgress.java
+          test -f app/src/main/java/com/study/pwjarvis/PdfOrganizerActivity.java
+          test -f app/src/main/java/com/study/pwjarvis/FlashcardsActivity.java
+          test -f app/src/main/java/com/study/pwjarvis/StudyPlannerActivity.java
+          test -f app/src/main/java/com/study/pwjarvis/FocusTimerActivity.java
+          grep -q 'case "offline_ocr"' app/src/main/java/com/study/pwjarvis/PdfActivity.java
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          bytes=$(stat -c%s "$apk")
+          echo "Actual debug APK: $bytes bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$bytes" -lt 100000000 ]; then
+            echo "::warning::APK remains below 100 MB target; add only functional features"
+          fi
+      - name: Verify standard APK launcher
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          analyzer=$(command -v apkanalyzer || find "${ANDROID_HOME}/cmdline-tools" -type f -name apkanalyzer | sort -V | tail -n 1)
+          test -x "$analyzer"
+          "$analyzer" manifest print "$apk" > build/launcher-manifest.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('build/launcher-manifest.xml').getroot()
+          ns = '{http://schemas.android.com/apk/res/android}'
+          app = root.find('application')
+          package = root.get('package')
+          assert package == 'com.study.tweek', package
+          def name(value):
+              if value.startswith('.'):
+                  return 'com.study.pwjarvis' + value
+              return value if '.' in value else 'com.study.pwjarvis.' + value
+          aliases = {}
+          enabled_launchers = []
+          for node in app:
+              if node.tag not in ('activity', 'activity-alias'):
+                  continue
+              for intent in node.findall('intent-filter'):
+                  actions = {x.get(ns+'name') for x in intent.findall('action')}
+                  categories = {x.get(ns+'name') for x in intent.findall('category')}
+                  if 'android.intent.action.MAIN' not in actions or 'android.intent.category.LAUNCHER' not in categories:
+                      continue
+                  component = name(node.get(ns+'name'))
+                  enabled = node.get(ns+'enabled', 'true') != 'false'
+                  if enabled:
+                      enabled_launchers.append(component)
+                  if node.tag == 'activity-alias':
+                      aliases[component] = (name(node.get(ns+'targetActivity')), enabled, node.get(ns+'exported'))
+          prefix = 'com.study.pwjarvis.'
+          assert enabled_launchers == [prefix+'TweakDefaultLauncher'], enabled_launchers
+          assert aliases.get(prefix+'TweakDefaultLauncher') == (prefix+'MainActivity', True, 'true'), aliases
+          assert aliases.get(prefix+'TweakInfinityLauncher') == (prefix+'MainActivity', False, 'true'), aliases
+          from pathlib import Path
+          swatches = [line.split('\t') for line in Path('app/named-colours.tsv').read_text().splitlines()]
+          assert len(swatches) == 120
+          component_tags = list(app)
+          target = next(i for i, node in enumerate(component_tags) if node.tag == 'activity'
+                        and name(node.get(ns+'name')) == prefix+'MainActivity')
+          icon_ids = set()
+          for rgb, label in swatches:
+              component = prefix+'TweakColour'+rgb
+              assert aliases.get(component) == (prefix+'MainActivity', False, 'true'), label
+              node = next(n for n in app.findall('activity-alias') if name(n.get(ns+'name')) == component)
+              assert component_tags.index(node) > target, label
+              icon = node.get(ns+'icon')
+              assert icon and icon == node.get(ns+'roundIcon') and icon not in icon_ids, label
+              icon_ids.add(icon)
+          print('Verified the default launcher, infinity icon and 120 distinct packaged colour icons.')
+          PY
+          aapt=$(find "${ANDROID_HOME}/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          "$aapt" dump badging "$apk" > build/launcher-badging.txt
+          grep -Fx "application-label:'Tweak'" build/launcher-badging.txt
+          grep -F "versionCode='$TWEAK_VERSION_CODE'" build/launcher-badging.txt
+
+      - name: Preserve standard APK and verify signature
+        env:
+          EXPECTED_CERT: ${{ vars.TWEAK_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/distribution
+          cp app/build/outputs/apk/debug/app-debug.apk build/distribution/TWEAK.apk
+          signer=$(find "${ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          "$signer" verify --print-certs build/distribution/TWEAK.apk > build/standard-signature.txt
+          grep 'certificate SHA-256 digest:' build/standard-signature.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          expected=$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          actual=$(awk '/certificate SHA-256 digest:/ {print $NF}' build/standard-signature.txt)
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]] || [ "$actual" != "$expected" ]; then
+            echo "::error::Signing certificate does not match the pinned TWEAK certificate. APK publication blocked."
+            exit 1
+          fi
+
+      - name: Upload standard APK
         uses: actions/upload-artifact@v4
         with:
           name: PWStudy-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: build/distribution/TWEAK.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build side-by-side preview APK
+        run: |
+          for attempt in 1 2 3 4; do
+            if gradle -PpwstudyPreview assembleDebug --stacktrace; then exit 0; fi
+            if [ "$attempt" -eq 4 ]; then exit 1; fi
+            sleep $((attempt * 30))
+          done
+
+      - name: Verify preview package, launcher and signing identity
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          aapt=$(find "${ANDROID_HOME}/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          signer=$(find "${ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          "$aapt" dump badging "$apk" > build/preview-badging.txt
+          grep -F "package: name='com.study.tweek.preview'" build/preview-badging.txt
+          grep -F "versionCode='$TWEAK_VERSION_CODE'" build/preview-badging.txt
+          grep -Fx "application-label:'Tweak Preview'" build/preview-badging.txt
+          # Verify the actual compiled manifest rather than AAPT's alias summary.
+          analyzer=$(command -v apkanalyzer || find "${ANDROID_HOME}/cmdline-tools" -type f -name apkanalyzer | sort -V | tail -n 1)
+          test -x "$analyzer"
+          "$analyzer" manifest print "$apk" > build/preview-manifest.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('build/preview-manifest.xml').getroot()
+          ns = '{http://schemas.android.com/apk/res/android}'
+          app = root.find('application')
+          package = root.get('package')
+          assert package == 'com.study.tweek.preview', package
+          def name(value):
+              if value.startswith('.'):
+                  return 'com.study.pwjarvis' + value
+              return value if '.' in value else 'com.study.pwjarvis.' + value
+          aliases = {}
+          enabled_launchers = []
+          for node in app:
+              if node.tag not in ('activity', 'activity-alias'):
+                  continue
+              for intent in node.findall('intent-filter'):
+                  actions = {x.get(ns+'name') for x in intent.findall('action')}
+                  categories = {x.get(ns+'name') for x in intent.findall('category')}
+                  if 'android.intent.action.MAIN' not in actions or 'android.intent.category.LAUNCHER' not in categories:
+                      continue
+                  component = name(node.get(ns+'name'))
+                  enabled = node.get(ns+'enabled', 'true') != 'false'
+                  if enabled:
+                      enabled_launchers.append(component)
+                  if node.tag == 'activity-alias':
+                      aliases[component] = (name(node.get(ns+'targetActivity')), enabled, node.get(ns+'exported'))
+          prefix = 'com.study.pwjarvis.'
+          assert enabled_launchers == [prefix+'TweakDefaultLauncher'], enabled_launchers
+          assert aliases.get(prefix+'TweakDefaultLauncher') == (prefix+'MainActivity', True, 'true'), aliases
+          assert aliases.get(prefix+'TweakInfinityLauncher') == (prefix+'MainActivity', False, 'true'), aliases
+          from pathlib import Path
+          swatches = [line.split('\t') for line in Path('app/named-colours.tsv').read_text().splitlines()]
+          assert len(swatches) == 120
+          component_tags = list(app)
+          target = next(i for i, node in enumerate(component_tags) if node.tag == 'activity'
+                        and name(node.get(ns+'name')) == prefix+'MainActivity')
+          icon_ids = set()
+          for rgb, label in swatches:
+              component = prefix+'TweakColour'+rgb
+              assert aliases.get(component) == (prefix+'MainActivity', False, 'true'), label
+              node = next(n for n in app.findall('activity-alias') if name(n.get(ns+'name')) == component)
+              assert component_tags.index(node) > target, label
+              icon = node.get(ns+'icon')
+              assert icon and icon == node.get(ns+'roundIcon') and icon not in icon_ids, label
+              icon_ids.add(icon)
+          print('Verified the default launcher, infinity icon and 120 distinct packaged colour icons.')
+          PY
+          cp "$apk" build/distribution/TWEAK-Preview.apk
+          "$signer" verify --print-certs build/distribution/TWEAK-Preview.apk > build/preview-signature.txt
+          diff <(grep 'certificate SHA-256 digest:' build/standard-signature.txt) <(grep 'certificate SHA-256 digest:' build/preview-signature.txt)
+
+      - name: Upload side-by-side preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PWStudy-preview-apk
+          path: build/distribution/TWEAK-Preview.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove private keystore from runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tweak-signing.jks"
