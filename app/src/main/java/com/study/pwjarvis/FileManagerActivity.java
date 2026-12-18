@@ -660,7 +660,11 @@ public final class FileManagerActivity extends Activity {
         try {
             boolean local = "file".equals(uri.getScheme());
             Intent i;
-            if ("application/pdf".equals(mime) || lower.endsWith(".pdf")) i = new Intent(this,PdfActivity.class);
+            if ("application/pdf".equals(mime) || lower.endsWith(".pdf")) {
+                if(local && isProtected(new File(uri.getPath()))) throw new SecurityException();
+                PdfViewerLauncher.open(this,uri.toString(),-1);
+                return;
+            }
             else if (mime.startsWith("video/") || lower.endsWith(".mp4") || lower.endsWith(".mkv")) i = new Intent(this,PlayerActivity.class);
             else {
                 Uri safe = shareUri(uri);

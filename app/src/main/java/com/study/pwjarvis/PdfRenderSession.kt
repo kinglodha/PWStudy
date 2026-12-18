@@ -18,7 +18,7 @@ import kotlinx.coroutines.*
 
 /** One open page at a time per descriptor, including scrubber and overview requests. */
 class PdfRenderSession @JvmOverloads constructor(context: Context, private val id: String,
-        private val showMarks: Boolean = true) {
+        private val showMarks: Boolean = true, private val source: String = id) {
     fun interface Opened { fun complete(error: Throwable?) }
     fun interface Rendered { fun complete(bitmap: Bitmap?, error: Throwable?) }
     private val app = context.applicationContext
@@ -39,7 +39,7 @@ class PdfRenderSession @JvmOverloads constructor(context: Context, private val i
             var fd: ParcelFileDescriptor? = null
             var error: Throwable? = null
             try {
-                fd = PdfCovers.open(app, id)
+                fd = PdfCovers.open(app, source)
                 val opened = PdfRenderer(fd)
                 pdf = opened
                 fd = null // ownership moved to PdfRenderer

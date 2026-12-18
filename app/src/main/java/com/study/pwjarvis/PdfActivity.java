@@ -391,7 +391,9 @@ public class PdfActivity extends Activity {
         try {
             Uri uri = getIntent().getData();
             if (uri != null && "content".equalsIgnoreCase(uri.getScheme())) {
-                documentId = uri.toString();
+                String local=getIntent().getStringExtra(PdfViewerLauncher.LOCAL_ID);
+                documentId = local!=null && (getPackageName()+".provider").equals(uri.getAuthority())
+                        ? local : uri.toString();
                 documentTitle.setText("Opening PDF…");
                 // Some providers grant only temporary access; persist it when offered.
                 try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
@@ -407,7 +409,8 @@ public class PdfActivity extends Activity {
 
             }
             comfort=new PdfReadingOptions(this,documentId,this::applyComfort);
-            renderer=new PdfRenderSession(this,documentId);
+            renderer=new PdfRenderSession(this,documentId,true,
+                    uri!=null && "content".equals(uri.getScheme())?uri.toString():documentId);
             pageLabel.setText("Opening…");
             renderer.open(error->{
                 if(isFinishing() || isDestroyed()) return;

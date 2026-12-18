@@ -447,7 +447,7 @@ public class SettingsActivity extends Activity {
         try { return getPackageManager().getPackageInfo(getPackageName(),0).versionName; } catch (Exception e) { return "Unknown"; }
     }
     private void showAbout() {
-        new AlertDialog.Builder(this).setTitle("About TWEAK").setMessage("Installed version: "+version()+"\n\nLocal study tools. Project: kinglodha/PWStudy.").setPositiveButton("OK",null).show();
+        TweakUpdate.show(this);
     }
     private void dashboardHeading(LinearLayout parent, ArrayList<View> groups, String name) {
         TextView label = title(name, 13, safeAccent());
@@ -827,6 +827,7 @@ public class SettingsActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null) return;
+        if(request==TweakUpdate.PICK) { TweakUpdate.inspect(this,data); return; }
         // Backup providers can return malformed parcelables on some Android builds.
         // Resolve the URI once and keep the Settings screen alive on failure.
         if (request != EXPORT_READER && request != IMPORT_READER) return;

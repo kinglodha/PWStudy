@@ -648,9 +648,7 @@ public class TelegramViewerActivity extends Activity {
                     throw new Exception("Cannot finish downloaded PDF");
                 if (!isFinishing() && !isDestroyed()) {
                     runOnUiThread(() -> {
-                        Intent open = new Intent(this, PdfActivity.class);
-                        open.putExtra("file_path", destination.getAbsolutePath());
-                        startActivity(open);
+                        PdfViewerLauncher.open(this,destination.getAbsolutePath(),-1);
                     });
                 }
             } catch (Exception error) {

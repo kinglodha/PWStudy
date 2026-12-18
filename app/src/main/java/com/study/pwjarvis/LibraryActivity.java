@@ -215,8 +215,8 @@ public class LibraryActivity extends Activity {
         String name = file.getName().toLowerCase(java.util.Locale.ROOT);
         Intent intent;
         if (name.endsWith(".pdf")) {
-            intent = new Intent(this, PdfActivity.class);
-            intent.putExtra("file_path", file.getAbsolutePath());
+            PdfViewerLauncher.open(this,file.getAbsolutePath(),-1);
+            return;
         } else if (name.endsWith(".mp4") || name.endsWith(".mkv") || name.endsWith(".webm") ||
                 name.endsWith(".mov") || name.endsWith(".mp3") || name.endsWith(".m4v")) {
             intent = new Intent(this, PlayerActivity.class);

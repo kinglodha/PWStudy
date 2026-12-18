@@ -647,10 +647,7 @@ public class DeviceDocumentsActivity extends Activity {
                 int flags=data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION;
                 if(flags!=0)getContentResolver().takePersistableUriPermission(pdf,flags);
             }catch(SecurityException ignored){}
-            Intent read=new Intent(this,PdfActivity.class);
-            read.setData(pdf);
-            read.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(read);
+            PdfViewerLauncher.open(this,pdf.toString(),-1);
         }
         if(request==PICK_FOLDER&&result==RESULT_OK&&data!=null){
             Uri uri=data.getData();
@@ -862,9 +859,8 @@ public class DeviceDocumentsActivity extends Activity {
                 // SAF content:// URIs already have a persistent read grant from
                 // ACTION_OPEN_DOCUMENT_TREE; copying large files on the UI
                 // thread used to make taps appear broken or freeze the app.
-                Intent intent = pdfDocument
-                        ? new Intent(this, PdfActivity.class)
-                        : new Intent(this, PlayerActivity.class);
+                if(pdfDocument) { PdfViewerLauncher.open(this,doc.getUri().toString(),-1); return; }
+                Intent intent=new Intent(this, PlayerActivity.class);
                 intent.setData(doc.getUri());
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 startActivity(intent);

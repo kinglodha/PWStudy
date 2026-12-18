@@ -74,6 +74,16 @@ public final class PdfSmoke extends Instrumentation {
             } else {
                 int before=state.getInt("version",-1);
                 check(before>0 && before<code,"Version did not increase");
+                android.content.pm.PackageInfo installed=app.getPackageManager().getPackageInfo(app.getPackageName(),
+                        android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+                android.content.pm.PackageInfo test=app.getPackageManager().getPackageArchiveInfo(
+                        app.getApplicationInfo().sourceDir,android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+                check(test!=null && TweakUpdate.compare(installed,test).contains("Same build"),"Same version check");
+                test.setLongVersionCode(before);
+                check(TweakUpdate.compare(test,installed).contains("version is newer"),"Forward version check");
+                check(TweakUpdate.compare(installed,test).contains("Older build"),"Downgrade check");
+                test.packageName="com.study.tweek.preview";
+                check(TweakUpdate.compare(installed,test).contains("Different package"),"Preview check");
                 check(file.isFile() && PdfBookmarks.contains(app,file.getPath(),2),"Bookmark lost");
                 check(PdfReaderSettings.theme(app)==1,"Theme lost, observed "+PdfReaderSettings.theme(app));
                 check(PdfReaderSettings.lastPage(app,file.getPath())==2,
@@ -87,7 +97,13 @@ public final class PdfSmoke extends Instrumentation {
                 check(probe.getPixel(100,100)==Color.RED && probe.getPixel(10,10)==Color.WHITE,
                         "Markup did not render at the saved position");
                 probe.recycle();
-                Intent path=new Intent(app,PdfActivity.class).putExtra("file_path",file.getPath());
+                Intent path=PdfViewerLauncher.intent(app,file.getPath(),-1);
+                check("content".equals(path.getScheme()),"FileProvider URI required");
+                check(file.getPath().equals(path.getStringExtra(PdfViewerLauncher.LOCAL_ID)),"Lost saved identity");
+                try {
+                    PdfViewerLauncher.intent(app,"https://example.invalid/document.pdf",0);
+                    throw new AssertionError("Remote URI accepted");
+                } catch(IllegalArgumentException expected) { }
                 Activity reader=launch(path);
                 waitForPage(reader,"3/4");
                 sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -95,8 +111,7 @@ public final class PdfSmoke extends Instrumentation {
                 screenshot("page",null);
                 close(reader);
                 Uri uri=FileProvider.getUriForFile(app,app.getPackageName()+".provider",file);
-                Activity granted=launch(new Intent(app,PdfActivity.class).setData(uri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra("initial_page",1));
+                Activity granted=launch(PdfViewerLauncher.intent(app,uri.toString(),1));
                 waitForPage(granted,"2/4");
                 close(granted);
                 for(boolean light:new boolean[]{false,true}) {

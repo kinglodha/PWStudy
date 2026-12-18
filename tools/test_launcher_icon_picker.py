@@ -29,7 +29,10 @@ class LauncherIconPickerRegression(unittest.TestCase):
                 end = source.index("private Map<Integer,String> bookmarks", start)
                 method = source[start:end]
                 self.assertEqual(method.count("requestPinShortcut("), 1)
-                self.assertIn("new Intent(this,PdfActivity.class)", method)
+                self.assertIn("PdfViewerLauncher.intent(this,f.id,-1)", method)
+                launcher = SOURCE.with_name("PdfViewerLauncher.kt").read_text()
+                self.assertIn("Intent(context, PdfActivity::class.java)", launcher)
+                self.assertIn("FileProvider.getUriForFile", launcher)
                 self.assertIn("PdfCovers.digest(f.id)", method)
                 self.assertIn("setShortLabel(f.name)", method)
                 self.assertNotIn("MainActivity.class", method)

@@ -291,8 +291,7 @@ public class PdfOrganizerActivity extends Activity {
                 .setMessage(summary)
                 .setPositiveButton("Open PDF", (dialog, which) -> {
                     try {
-                        startActivity(new Intent(this, PdfActivity.class).setData(entry.uri)
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                        PdfViewerLauncher.open(this,entry.uri.toString(),-1);
                     } catch (Exception e) {
                         Toast.makeText(this, "Unable to open PDF", Toast.LENGTH_LONG).show();
                     }

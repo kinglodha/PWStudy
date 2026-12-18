@@ -297,10 +297,7 @@ public class MainActivity extends Activity {
                 info.addView(menu, new LinearLayout.LayoutParams(dp(40), dp(48)));
                 card.addView(info, new LinearLayout.LayoutParams(grid ? -1 : 0, -2, grid ? 0 : 1));
                 card.setOnClickListener(v -> {
-                    Intent intent = new Intent(this, PdfActivity.class);
-                    if (id.startsWith("/")) intent.putExtra("file_path", id);
-                    else intent.setData(Uri.parse(id)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    openRecentPdf(intent, id);
+                    openRecentPdf(id);
                 });
                 card.setOnLongClickListener(v -> { selectRecent(item, false); return true; });
                 row.addView(card, slot);
@@ -324,14 +321,13 @@ public class MainActivity extends Activity {
                 .putExtra("open_tools", tools));
     }
 
-    private void openRecentPdf(Intent intent, String id) {
+    private void openRecentPdf(String id) {
         final int ticket = ++recentGeneration;
         recentIo.execute(() -> {
             try (ParcelFileDescriptor ignored = PdfCovers.open(this, id)) {
                 runOnUiThread(() -> {
                     if (ticket != recentGeneration || isFinishing() || isDestroyed() || toolsFromTab) return;
-                    try { startActivity(intent); }
-                    catch (RuntimeException unavailable) { recentUnavailable(); }
+                    PdfViewerLauncher.open(this,id,-1);
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> {
@@ -579,10 +575,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (request == PICK_READER_PDF) {
-            Intent read = new Intent(this, PdfActivity.class);
-            read.setData(uri);
-            read.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(read);
+            PdfViewerLauncher.open(this,uri.toString(),-1);
             return;
         }
         try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "r")) {

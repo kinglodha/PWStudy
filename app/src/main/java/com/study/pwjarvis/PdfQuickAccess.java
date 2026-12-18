@@ -24,11 +24,8 @@ public final class PdfQuickAccess {
     }
     static Intent reader(Context app,String id) {
         if(id==null || id.isEmpty()) return library(app,"Recent");
-        Intent intent=new Intent(app,PdfActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if(id.startsWith("/")) return intent.putExtra("file_path",id);
-        Uri uri=Uri.parse(id);
-        if("content".equals(uri.getScheme()) || "file".equals(uri.getScheme())) return intent.setData(uri);
-        return library(app,"Recent");
+        try { return PdfViewerLauncher.intent(app,id,-1).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
+        catch(Exception missing) { return library(app,"Recent"); }
     }
     static List<String> books(Context app,boolean pins) {
         SharedPreferences p=app.getSharedPreferences("pdf_manager",0);

@@ -601,7 +601,7 @@ public class PdfManagerActivity extends Activity {
         if(request==PICK_PDF){
             Uri uri=data.getData();
             try{getContentResolver().takePersistableUriPermission(uri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-            try{startActivity(new Intent(this,PdfActivity.class).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(Exception e){Toast.makeText(this,"Unable to open PDF",Toast.LENGTH_LONG).show();}
+            PdfViewerLauncher.open(this,uri.toString(),-1);
             return;
         }
         if(request!=PICK_TREE)return;
@@ -1493,9 +1493,7 @@ public class PdfManagerActivity extends Activity {
         try {
             android.content.pm.ShortcutManager manager=getSystemService(android.content.pm.ShortcutManager.class);
             if(manager==null || !manager.isRequestPinShortcutSupported()) {message("Launcher does not support pinned shortcuts");return;}
-            Uri uri=PdfCovers.uri(f.id);
-            Intent target=new Intent(this,PdfActivity.class).setAction(Intent.ACTION_VIEW);
-            if("file".equals(uri.getScheme())) target.putExtra("file_path",uri.getPath()); else target.setData(uri);
+            Intent target=PdfViewerLauncher.intent(this,f.id,-1);
             android.content.pm.ShortcutInfo shortcut=new android.content.pm.ShortcutInfo.Builder(this,"pdf-"+PdfCovers.digest(f.id))
                     .setShortLabel(f.name).setLongLabel(f.name)
                     .setIcon(android.graphics.drawable.Icon.createWithResource(this,R.mipmap.ic_launcher))
@@ -1889,13 +1887,7 @@ public class PdfManagerActivity extends Activity {
 
     private void launch(Item f, int page) {
         closeInput();
-        Intent intent = new Intent(this, PdfActivity.class);
-        Uri uri = PdfCovers.uri(f.id);
-        if ("file".equals(uri.getScheme())) intent.putExtra("file_path", uri.getPath());
-        else intent.setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        if (page >= 0) intent.putExtra("initial_page", page);
-        try { startActivity(intent); }
-        catch (RuntimeException failure) { message("PDF unavailable. Open it again from your device."); }
+        PdfViewerLauncher.open(this,f.id,page);
     }
 
     private void readRecents() {
