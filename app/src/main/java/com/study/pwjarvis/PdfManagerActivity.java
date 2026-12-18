@@ -1518,7 +1518,12 @@ public class PdfManagerActivity extends Activity {
         PdfReaderSettings.movePage(this,file.id,newId);
         PdfViewport.move(this,file.id,newId);
         PdfStudyStorage.move(this,file.id,newId);
-        PdfBookmarks.move(this,file.id,newId);
+        try {
+            if(!PdfBookmarks.move(this,file.id,newId))
+                runOnUiThread(()->{if(!closed) message("Named bookmarks stayed at their original location.");});
+        } catch(RuntimeException unavailable) {
+            runOnUiThread(()->{if(!closed) message("Could not transfer named bookmarks.");});
+        }
     }
     private void updateIds(String oldId,String newId) {
         if(oldId.equals(newId)) return;
