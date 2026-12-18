@@ -647,8 +647,8 @@ public class PdfActivity extends Activity {
             "Reading comfort and controls","Continuous scroll","Swipe horizontally","Page grid",
             "Previous location","Next location","Start auto-scroll","Reset viewer toolbars",
             "Share page as image","Print current page","Find in PDF","Report a PDF problem",
-            "Annotate this page","Annotations summary"};
-        int[] order={17,18,19,20,29,30,27,21,22,23,4,5,6,16,7,8,25,26,11,12,13,14,15,9,24,10,2,3,1,0,28};
+            "Annotate this page","Annotations summary","Chapter tabs"};
+        int[] order={17,18,19,20,31,29,30,27,21,22,23,4,5,6,16,7,8,25,26,11,12,13,14,15,9,24,10,2,3,1,0,28};
         String[] rows=new String[order.length];
         for(int i=0;i<rows.length;i++) rows[i]=actions[order[i]];
         new AlertDialog.Builder(this).setTitle("Reader actions").setItems(rows,(d,selected)->{
@@ -698,6 +698,7 @@ public class PdfActivity extends Activity {
                         .putExtra("document_id",documentId).putExtra("page",pageIndex),711);
                     break;
                 case 30:showAnnotationSummary();break;
+                case 31:showSections();break;
             }
         }).setNegativeButton("Close",null).show();
     }
@@ -728,6 +729,23 @@ public class PdfActivity extends Activity {
         },"pdf-mark-summary").start();
     }
 
+    private void showSections() {
+        List<PdfBookmarks.Entry> chapters=new java.util.ArrayList<>();
+        List<String> labels=new java.util.ArrayList<>();
+        labels.add("Add or edit this page · choose § Section");
+        for(PdfBookmarks.Entry entry:PdfBookmarks.list(this,documentId)) if(entry.label==6) {
+            chapters.add(entry);
+            labels.add((entry.page+1)+"   "+entry.title);
+        }
+        new AlertDialog.Builder(this).setTitle("Chapter tabs")
+                .setItems(labels.toArray(new String[0]),(dialog,n)->{
+                    if(n>0) { showPage(chapters.get(n-1).page); return; }
+                    String name=null;
+                    for(PdfBookmarks.Entry e:PdfBookmarks.list(this,documentId)) if(e.page==pageIndex) name=e.title;
+                    editNamedBookmark(pageIndex,name,"",true);
+                }).setNegativeButton("Close",null).show();
+    }
+
     private void showNamedBookmarks() {
         showNamedBookmarksFiltered("");
     }
@@ -748,7 +766,7 @@ public class PdfActivity extends Activity {
         labels[2] = "⇄ Backup / restore bookmarks";
         for (int i = 0; i < matches.size(); i++) {
             PdfBookmarks.Entry entry = matches.get(i);
-            labels[i + 3] = "Page " + (entry.page + 1) + " · " + entry.title;
+            labels[i + 3] = (entry.label==0?"":PdfBookmarks.LABELS[entry.label]+" · ")+"Page " + (entry.page + 1) + " · " + entry.title;
         }
         new AlertDialog.Builder(this)
                 .setTitle("Named PDF bookmarks (" + matches.size() + " shown)")
@@ -868,6 +886,10 @@ public class PdfActivity extends Activity {
     }
 
     private void editNamedBookmark(int pageNumber, String existingTitle, String query) {
+        editNamedBookmark(pageNumber,existingTitle,query,false);
+    }
+
+    private void editNamedBookmark(int pageNumber, String existingTitle, String query,boolean section) {
         if (renderer == null || pageNumber < 0 || pageNumber >= renderer.getPageCount()) {
             Toast.makeText(this, "Page is unavailable", Toast.LENGTH_SHORT).show();
             return;
@@ -877,14 +899,27 @@ public class PdfActivity extends Activity {
         title.setHint("Bookmark title");
         title.setText(existingTitle == null ? "Page " + (pageNumber + 1) : existingTitle);
         title.setSelectAllOnFocus(true);
+        LinearLayout form=new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20),0,dp(20),0);
+        form.addView(title);
+        android.widget.Spinner label=new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> choices=new android.widget.ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item,PdfBookmarks.LABELS);
+        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        label.setAdapter(choices); label.setContentDescription("Bookmark label");
+        for(PdfBookmarks.Entry entry:PdfBookmarks.list(this,documentId))
+            if(entry.page==pageNumber) label.setSelection(entry.label);
+        if(section) label.setSelection(6);
+        form.addView(label,-1,dp(48));
         new AlertDialog.Builder(this)
                 .setTitle((existingTitle == null ? "Save" : "Rename")
                         + " bookmark · page " + (pageNumber + 1))
-                .setView(title)
+                .setView(form)
                 .setNegativeButton("Cancel", (d, which) -> showNamedBookmarksFiltered(query))
                 .setPositiveButton("Save", (d, which) -> {
                     boolean saved = PdfBookmarks.save(this, documentId, pageNumber,
-                            title.getText().toString());
+                            title.getText().toString(),label.getSelectedItemPosition());
                     Toast.makeText(this, saved ? "Bookmark saved" :
                             "Unable to save bookmark", Toast.LENGTH_SHORT).show();
                     showNamedBookmarksFiltered(query);
@@ -1349,8 +1384,6 @@ public class PdfActivity extends Activity {
         int key=event.getKeyCode();
         boolean volume=key==KeyEvent.KEYCODE_VOLUME_DOWN || key==KeyEvent.KEYCODE_VOLUME_UP;
         if(volume && !comfort.enabled("volume")) return super.dispatchKeyEvent(event);
-        if(getCurrentFocus() instanceof SeekBar && !volume && key!=KeyEvent.KEYCODE_ESCAPE)
-            return super.dispatchKeyEvent(event);
         boolean down=event.getAction()==KeyEvent.ACTION_DOWN && event.getRepeatCount()==0;
         if(down) stopAuto();
         switch(key) {

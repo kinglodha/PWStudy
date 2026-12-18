@@ -59,7 +59,7 @@ public final class PdfSmoke extends Instrumentation {
                 ink.points.add(new android.graphics.PointF(.2f,.5f));
                 ink.points.add(new android.graphics.PointF(.8f,.5f));
                 PdfInk.save(app,file.getPath(),2,java.util.Collections.singletonList(ink));
-                check(PdfBookmarks.save(app,file.getPath(),2,"Review"),"Save bookmark");
+                check(PdfBookmarks.save(app,file.getPath(),2,"Review",2),"Save bookmark");
                 PdfReaderSettings.setRememberPage(app,true);
                 PdfReaderSettings.setTheme(app,1);
                 Activity before=launch(new Intent(app,PdfActivity.class).putExtra("file_path",file.getPath())
@@ -85,6 +85,7 @@ public final class PdfSmoke extends Instrumentation {
                 test.packageName="com.study.tweek.preview";
                 check(TweakUpdate.compare(installed,test).contains("Different package"),"Preview check");
                 check(file.isFile() && PdfBookmarks.contains(app,file.getPath(),2),"Bookmark lost");
+                check(PdfBookmarks.list(app,file.getPath()).get(0).label==2,"Label lost");
                 check(PdfReaderSettings.theme(app)==1,"Theme lost, observed "+PdfReaderSettings.theme(app));
                 check(PdfReaderSettings.lastPage(app,file.getPath())==2,
                         "Position lost, observed "+PdfReaderSettings.lastPage(app,file.getPath()));
@@ -106,6 +107,8 @@ public final class PdfSmoke extends Instrumentation {
                 } catch(IllegalArgumentException expected) { }
                 Activity reader=launch(path);
                 waitForPage(reader,"3/4");
+                for(int n=0;n<100 && !reader.hasWindowFocus();n++) SystemClock.sleep(50);
+                check(reader.hasWindowFocus(),"Reader did not gain window focus");
                 sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
                 waitForPage(reader,"4/4");
                 screenshot("page",null);
@@ -132,6 +135,7 @@ public final class PdfSmoke extends Instrumentation {
             report.putString("stream","PDF_SMOKE_OK "+code+"\n");
             finish(Activity.RESULT_OK,report);
         } catch(Throwable error) {
+            try { screenshot("failure",null); } catch(Throwable ignored) { }
             report.putString("stream",android.util.Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED,report);
         }

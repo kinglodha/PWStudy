@@ -26,7 +26,10 @@ install_test() {
     adb install -r app/build/outputs/apk/debug/app-debug.apk
     adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
     timeout 150 adb shell am instrument -w -e phase "$1" com.study.tweek.dev.test/com.study.pwjarvis.PdfSmoke | tee "$RUNNER_TEMP/result"
-    grep -q PDF_SMOKE_OK "$RUNNER_TEMP/result"
+    if ! grep -q PDF_SMOKE_OK "$RUNNER_TEMP/result"; then
+        adb exec-out run-as com.study.tweek.dev cat files/failure.png > build/screens/failure.png || true
+        exit 1
+    fi
 }
 install_test seed
 bash tools/build_release.sh assembleDebug assembleDebugAndroidTest

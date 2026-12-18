@@ -384,6 +384,7 @@ jobs:
           tail -60 "$RUNNER_TEMP/emulator.log" || true
           timeout 10 adb logcat -d -s AndroidRuntime:E || true
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: PDF-emulator-screens
           path: build/screens/*.png

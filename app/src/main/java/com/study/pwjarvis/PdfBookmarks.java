@@ -24,13 +24,21 @@ public final class PdfBookmarks {
 
     private PdfBookmarks() {}
 
+    static final String[] LABELS={"None","🟡 Yellow","🟢 Green","🔵 Blue","🟣 Purple","🔴 Red","§ Section"};
+
     public static final class Entry {
         public final int page;
         public final String title;
         public final long createdAt;
+        public final int label;
 
         public Entry(int page, String title, long createdAt) {
+            this(page,title,createdAt,0);
+        }
+
+        Entry(int page,String title,long createdAt,int label) {
             if (page < 0) throw new IllegalArgumentException("Negative PDF page");
+            this.label=label>=0 && label<LABELS.length?label:0;
             this.page = page;
             this.title = cleanTitle(title, page);
             this.createdAt = Math.max(0, createdAt);
@@ -62,7 +70,7 @@ public final class PdfBookmarks {
 
     private static JSONObject encode(Entry entry) throws JSONException {
         return new JSONObject().put("page", entry.page)
-                .put("title", entry.title).put("created", entry.createdAt);
+                .put("title", entry.title).put("created", entry.createdAt).put("label",entry.label);
     }
 
     /** Malformed individual records are ignored, preserving other saved bookmarks. */
@@ -75,7 +83,7 @@ public final class PdfBookmarks {
             int page = record.optInt("page", -1);
             if (page < 0) continue;
             Entry entry = new Entry(page, record.optString("title", ""),
-                    record.optLong("created", 0L));
+                    record.optLong("created", 0L),record.optInt("label",0));
             boolean duplicate = false;
             for (Entry saved : entries) {
                 if (saved.page == page) { duplicate = true; break; }
@@ -95,18 +103,22 @@ public final class PdfBookmarks {
         boolean found = false;
         for (Entry entry : old) {
             if (entry.page == page) {
-                updated.add(new Entry(page, title, entry.createdAt));
+                updated.add(new Entry(page, title, entry.createdAt, label<0?entry.label:label));
                 found = true;
             } else updated.add(entry);
         }
         if (!found) {
             if (updated.size() >= MAX_BOOKMARKS) return false;
-            updated.add(new Entry(page, title, timestamp));
+            updated.add(new Entry(page, title, timestamp,label));
         }
         return persist(context, documentUri, updated);
     }
 
     public static boolean remove(Context context, String documentUri, int page) {
+        return save(context,documentUri,page,title,-1);
+    }
+
+    public static boolean save(Context context,String documentUri,int page,String title,int label) {
         if (page < 0) return false;
         List<Entry> old = list(context, documentUri);
         ArrayList<Entry> updated = new ArrayList<>(old.size());
@@ -157,7 +169,7 @@ public final class PdfBookmarks {
                 if (previous.page == page) throw new JSONException("Duplicate PDF page");
             }
             imported.add(new Entry(page, record.optString("title", ""),
-                    record.optLong("created", 0L)));
+                    record.optLong("created", 0L),record.optInt("label",0)));
         }
         return persist(context, documentUri, imported);
     }
