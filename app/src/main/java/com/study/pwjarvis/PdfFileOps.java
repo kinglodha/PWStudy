@@ -79,6 +79,9 @@ final class PdfFileOps {
         Uri source=PdfCovers.uri(file.id);
         if(folder==null || !folder.isDirectory() || folder.findFile(file.name)!=null)
             throw new IOException("Name already used or inaccessible folder");
+        if (file.size > 0 && "file".equals(folder.getUri().getScheme())
+                && new File(folder.getUri().getPath()).getUsableSpace() < file.size)
+            throw new IOException("Free more storage in the destination folder");
         DocumentFile created=folder.createFile("application/pdf",file.name);
         if(created==null || !created.isFile()) throw new IOException("Cannot create file");
         Uri out=created.getUri();

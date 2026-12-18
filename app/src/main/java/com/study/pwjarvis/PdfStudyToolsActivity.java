@@ -20,7 +20,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.multipdf.PDFMergerUtility;
+import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.text.PDFTextStripper;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.io.MemoryUsageSetting;
@@ -28,7 +28,7 @@ import com.tom_roush.pdfbox.io.MemoryUsageSetting;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -51,8 +51,7 @@ public class PdfStudyToolsActivity extends Activity {
     private LinearLayout results;
     private Button bookmarkButton;
     private Uri secondDocument;
-    private int extractStart;
-    private int extractEnd;
+    private String selection;
     private TextToSpeech speech;
     private boolean voiceReady;
     private String pendingSpeech;
@@ -67,6 +66,10 @@ public class PdfStudyToolsActivity extends Activity {
             Toast.makeText(this, "Open a PDF first", Toast.LENGTH_SHORT).show();
             finish();
             return;
+        }
+        if (state != null) {
+            selection = state.getString("selection");
+            secondDocument = state.getParcelable("second");
         }
         PDFBoxResourceLoader.init(getApplicationContext());
         ScrollView scroller = new ScrollView(this);
@@ -112,7 +115,7 @@ public class PdfStudyToolsActivity extends Activity {
         addButton(root, "View saved bookmarks", this::openBookmarks);
         addButton(root, "Write / edit notes for this page", this::editNote);
         addSection(root, "EDIT A COPY");
-        addButton(root, "Extract selected page range to a new PDF", this::askPageRange);
+        addButton(root, "Extract, reorder, rotate or omit pages", this::askPageRange);
         addButton(root, "Combine with another PDF (save a new file)", this::pickMergeSource);
         addSection(root, "SEARCH RESULTS");
         results = new LinearLayout(this);
@@ -136,6 +139,7 @@ public class PdfStudyToolsActivity extends Activity {
     private Button button(String title) {
         Button b = new Button(this);
         b.setText(title);
+        b.setMinimumHeight(dp(48));
         b.setAllCaps(false);
         b.setTextSize(13);
         b.setTextColor(Color.WHITE);
@@ -315,25 +319,28 @@ public class PdfStudyToolsActivity extends Activity {
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
         input.setText((currentPage + 1) + "-" + (currentPage + 1));
-        input.setHint("e.g. 5-12");
+        input.setHint("1-10, 15, 22-30");
+        input.selectAll();
         new AlertDialog.Builder(this).setTitle("Extract pages (1–" + pageCount + ")")
-                .setMessage("Create a new PDF containing an inclusive range of pages.")
+                .setMessage("List pages in the order you want. Leave pages out to remove them from the copy. For example, 3-1, 5@90, 7-9@180 reverses the first three and rotates the others clockwise. The original stays unchanged.")
                 .setView(input)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Choose save location", (d, w) -> {
-                    String[] parts = input.getText().toString().trim().split("-");
                     try {
-                        int start = Integer.parseInt(parts[0].trim());
-                        int end = parts.length == 1 ? start : Integer.parseInt(parts[1].trim());
-                        if (parts.length > 2 || start < 1 || end < start || end > pageCount)
-                            throw new IllegalArgumentException("Range is outside the PDF");
-                        extractStart = start - 1;
-                        extractEnd = end - 1;
-                        createDestination(EXPORT_DESTINATION, "PWStudy-pages-" + start + "-" + end + ".pdf");
-                    } catch (Exception e) {
-                        updateStatus("Invalid range. Use a start-end range from 1 to " + pageCount + ".");
+                        String plan = input.getText().toString();
+                        PdfPagePlan.parse(plan, pageCount);
+                        selection = plan;
+                        createDestination(EXPORT_DESTINATION, "TWEAK-pages.pdf");
+                    } catch (IllegalArgumentException e) {
+                        updateStatus("Use pages 1–" + pageCount + " and rotations 0, 90, 180 or 270.");
                     }
                 }).show();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        out.putString("selection", selection);
+        out.putParcelable("second", secondDocument);
+        super.onSaveInstanceState(out);
     }
     private void pickMergeSource() {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -346,7 +353,8 @@ public class PdfStudyToolsActivity extends Activity {
         save.addCategory(Intent.CATEGORY_OPENABLE);
         save.setType("application/pdf");
         save.putExtra(Intent.EXTRA_TITLE, filename);
-        startActivityForResult(save, code);
+        try { startActivityForResult(save, code); }
+        catch (RuntimeException e) { updateStatus("No document picker available."); }
     }
     @Override @SuppressWarnings("deprecation")
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -363,36 +371,55 @@ public class PdfStudyToolsActivity extends Activity {
         }
     }
     private void exportRange(Uri destination) {
-        updateStatus("Extracting pages…");
-        final int first = extractStart, last = extractEnd;
+        final String requested = selection;
+        updateStatus("Preparing a new PDF…");
         asyncRead(() -> {
-            try (InputStream source = openDocument(documentId);
-                 PDDocument original = PDDocument.load(source, MemoryUsageSetting.setupTempFileOnly());
-                 PDDocument extracted = new PDDocument()) {
-                for (int page = first; page <= last; page++) extracted.importPage(original.getPage(page));
-                try (OutputStream out = getContentResolver().openOutputStream(destination, "w")) {
-                    if (out == null) throw new Exception("Cannot open save location");
-                    extracted.save(out);
+            File temp = null;
+            try {
+                List<PdfPagePlan> plan = PdfPagePlan.parse(requested, pageCount);
+                if (PdfMerge.identity(PdfCovers.uri(documentId)).equals(PdfMerge.identity(destination)))
+                    throw new IOException("Select a new file");
+                PdfMerge.checkSpace(this, PdfMerge.size(this, documentId, 0));
+                temp = File.createTempFile("extract-", ".pdf", getCacheDir());
+                MemoryUsageSetting memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(getCacheDir());
+                try (InputStream stream = openDocument(documentId);
+                     PDDocument source = PDDocument.load(stream, memory);
+                     PDDocument copy = new PDDocument(memory)) {
+                    if (!source.getCurrentAccessPermission().canAssembleDocument())
+                        throw new IOException("This file restricts page assembly");
+                    if (source.getNumberOfPages() != pageCount) throw new IOException("Reopen the changed PDF");
+                    for (PdfPagePlan item : plan) {
+                        if (Thread.currentThread().isInterrupted()) return;
+                        PDPage original = source.getPage(item.index);
+                        PDPage page = copy.importPage(original);
+                        page.setResources(original.getResources());
+                        page.setRotation((original.getRotation() + item.degrees) % 360);
+                    }
+                    copy.save(temp);
                 }
-                updateStatus("Saved " + (last - first + 1) + " extracted pages as a new PDF.");
-            } catch (Exception e) { updateStatus("Page extraction failed: " + e.getMessage()); }
+                try (PDDocument check = PDDocument.load(temp, memory)) {
+                    if (check.getNumberOfPages() != plan.size()) throw new IOException("Incomplete result");
+                }
+                PdfMerge.publish(this, temp, destination);
+                updateStatus("Verified a new copy with " + plan.size() + " pages.");
+            } catch (Exception | OutOfMemoryError failure) {
+                updateStatus("Could not verify the copy. " + failure.getMessage());
+            } finally { if (temp != null) temp.delete(); }
         });
     }
+
     private void mergePdf(Uri destination, Uri second) {
         updateStatus("Merging PDFs…");
         asyncRead(() -> {
-            try (InputStream firstStream = openDocument(documentId);
-                 InputStream secondStream = getContentResolver().openInputStream(second);
-                 OutputStream out = getContentResolver().openOutputStream(destination, "w")) {
-                if (firstStream == null || secondStream == null || out == null)
-                    throw new Exception("Could not open the selected PDFs");
-                PDFMergerUtility merge = new PDFMergerUtility();
-                merge.addSource(firstStream);
-                merge.addSource(secondStream);
-                merge.setDestinationStream(out);
-                merge.mergeDocuments(MemoryUsageSetting.setupTempFileOnly());
-                updateStatus("A new combined PDF was saved. Originals are unchanged.");
-            } catch (Exception e) { updateStatus("Merge failed: " + e.getMessage()); }
+            try {
+                List<PdfIndex.Item> sources = new ArrayList<>();
+                sources.add(new PdfIndex.Item(documentId, "First PDF", null, false, -1, 0));
+                sources.add(new PdfIndex.Item(second.toString(), "Second PDF", null, false, -1, 0));
+                PdfMerge.write(this, sources, destination);
+                updateStatus("Verified a new combined PDF. Originals are unchanged.");
+            } catch (Exception | OutOfMemoryError failure) {
+                updateStatus("Could not verify the merged PDF. " + failure.getMessage());
+            }
         });
     }
     @Override protected void onDestroy() {

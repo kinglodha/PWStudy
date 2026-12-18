@@ -36,6 +36,13 @@ final class PdfMerge {
             if (!ids.add(key)) throw new IOException("Duplicate source: " + item.name);
         }
         if (ids.size() < 2) throw new IOException("Select at least two PDFs");
+        long bytes = 0;
+        for (PdfIndex.Item item : files) {
+            long size = size(app, item.id, item.size);
+            if (size > Long.MAX_VALUE - bytes) throw new IOException("Selection too large");
+            bytes += size;
+        }
+        checkSpace(app, bytes);
         PDFBoxResourceLoader.init(app);
         File result = File.createTempFile("merge-", ".pdf", app.getCacheDir());
         try {
@@ -62,18 +69,55 @@ final class PdfMerge {
             try (PDDocument check = PDDocument.load(result, memory)) {
                 if (check.getNumberOfPages() != pages) throw new IOException("Incomplete PDF");
             }
-            try (InputStream existing = app.getContentResolver().openInputStream(destination)) {
-                if (existing == null || existing.read() != -1) throw new IOException("Select a new empty file");
-            }
-            try (InputStream input = new FileInputStream(result);
-                 OutputStream output = app.getContentResolver().openOutputStream(destination, "w")) {
-                if (output == null) throw new IOException("Cannot write to that folder");
-                byte[] buffer = new byte[65536];
-                int n;
-                while ((n = input.read(buffer)) != -1) output.write(buffer, 0, n);
-            }
+            publish(app, result, destination);
         } finally {
-            if (!result.delete()) android.util.Log.w("TweakMerge", "Temporary PDF cleanup deferred");
+            result.delete();
         }
+    }
+
+    static long size(Context app, String id, long known) {
+        if (known > 0) return known;
+        try (android.os.ParcelFileDescriptor fd = PdfCovers.open(app, id)) {
+            return Math.max(0, fd.getStatSize());
+        } catch (Exception unavailable) { return 0; }
+    }
+
+    static void checkSpace(Context app, long bytes) throws IOException {
+        if (app.getCacheDir().getUsableSpace() < PdfPagePlan.requiredSpace(bytes))
+            throw new IOException("Free more storage before creating this copy");
+    }
+
+    static void publish(Context app, File result, Uri destination) throws IOException {
+        if (!"content".equals(destination.getScheme()) || result.length() == 0)
+            throw new IOException("Choose a new document");
+        try (InputStream existing = app.getContentResolver().openInputStream(destination)) {
+            if (existing == null || existing.read() != -1) throw new IOException("Select a new empty file");
+        }
+        try (InputStream input = new FileInputStream(result);
+             OutputStream output = app.getContentResolver().openOutputStream(destination, "w")) {
+            if (output == null) throw new IOException("Cannot write to that folder");
+            byte[] buffer = new byte[65536];
+            int n;
+            while ((n = input.read(buffer)) != -1) output.write(buffer, 0, n);
+        }
+        try (InputStream copy = app.getContentResolver().openInputStream(destination);
+             InputStream source = new FileInputStream(result)) {
+            if (copy == null || !Arrays.equals(digest(source, result.length()), digest(copy, result.length())))
+                throw new IOException("The saved copy could not be verified");
+        }
+    }
+
+    private static byte[] digest(InputStream stream, long length) throws IOException {
+        java.security.MessageDigest hash;
+        try { hash = java.security.MessageDigest.getInstance("SHA-256"); }
+        catch (java.security.NoSuchAlgorithmException impossible) { throw new IOException(impossible); }
+        byte[] buffer = new byte[65536];
+        for (int n; (n = stream.read(buffer)) != -1;) {
+            if (n < 1 || n > length) throw new IOException("Unexpected copy length");
+            length -= n;
+            hash.update(buffer, 0, n);
+        }
+        if (length != 0) throw new IOException("Incomplete copy");
+        return hash.digest();
     }
 }

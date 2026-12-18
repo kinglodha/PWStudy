@@ -9,7 +9,7 @@ final class PdfCatalog {
     static final String[] LAYOUTS = {"List","Condensed","Grid","Book Cover"};
     static final String[] SUBJECTS = {"All","Biology","Chemistry","Physics","Download"};
     static final String[] ORDERS = {"Name","Date added","Last opened","File size","Page count","Modified"};
-    static final String[] FILTERS = {"All files","Unread","In progress","Completed"};
+    static final String[] FILTERS = {"All files","Unread","In progress","Completed","Large files","Recently added","Unfinished"};
     static final String[] TAGS = {"Theory","Questions","Short Notes","PYQ"};
     static final int DAY = 86400000;
     private static final Pattern SIZE = Pattern.compile(
@@ -41,6 +41,9 @@ final class PdfCatalog {
         boolean matchesState(String filter, boolean hideRead) {
             if (filter.equals("Completed")) return done;
             if (done && hideRead) return false;
+            if (filter.equals("Large files")) return file.size>50L*1024*1024;
+            if (filter.equals("Recently added")) return fresh;
+            if (filter.equals("Unfinished")) return !done && progress<100;
             if (filter.equals("Unread")) return !done && progress==0;
             if (filter.equals("In progress")) return !done && progress>0;
             return true;

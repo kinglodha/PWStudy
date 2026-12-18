@@ -21,11 +21,26 @@ import java.util.concurrent.*;
 final class PdfCovers {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ThreadPoolExecutor WORKERS = (ThreadPoolExecutor) Executors.newFixedThreadPool(2);
-    private static final LruCache<String, Preview> CACHE = new LruCache<String, Preview>(12 * 1024 * 1024) {
+    private static final LruCache<String, Preview> CACHE = new LruCache<String, Preview>((int)Math.max(2L<<20, Math.min(12L<<20, Runtime.getRuntime().maxMemory()/24))) {
         @Override protected int sizeOf(String key, Preview p) { return p.bitmap.getByteCount(); }
     };
     private static final int DISK_LIMIT = 48 * 1024 * 1024;
     private static int writes;
+    private static volatile int epoch;
+    static final int LOCKED = -2;
+    static long diskSize(Context app) {
+        File[] files = new File(app.getCacheDir(),"covers-v2").listFiles();
+        long bytes = 0;
+        if(files!=null) for(File f:files) if(f.getName().endsWith(".cover")) bytes+=f.length();
+        return bytes;
+    }
+    static synchronized long clean(Context app) {
+        epoch++;
+        clearMemory();
+        File[] files=new File(app.getCacheDir(),"covers-v2").listFiles();
+        if(files!=null) for(File f:files) if(f.getName().endsWith(".cover")) f.delete();
+        return diskSize(app);
+    }
     interface Result { void loaded(int pages); }
     private static final class Preview {
         final Bitmap bitmap;
@@ -100,7 +115,8 @@ final class PdfCovers {
         }
         @Override public void run() {
             if (view.getTag()!=this || !view.isAttachedToWindow()) return;
-            final int ticket=revision;
+            final int ticket=revision, generation=epoch;
+            final int w=Math.max(48,view.getWidth()), h=Math.max(48,view.getHeight());
             Context app=view.getContext().getApplicationContext();
             task=WORKERS.submit(() -> {
                 Preview value=null;
@@ -109,14 +125,15 @@ final class PdfCovers {
                     if (cacheable) value=CACHE.get(key);
                     if (value==null && file!=null && file.isFile()) {
                         // Check access before displaying a cached page from a revoked grant.
-                        try (ParcelFileDescriptor check=open(app,id)) { value=read(file); }
+                        try (ParcelFileDescriptor check=open(app,id)) { value=read(file,w,h); }
                     }
                     if (Thread.currentThread().isInterrupted()) return;
                     if (value==null) {
                         value=render(app,id);
-                        if (value!=null && file!=null && !Thread.currentThread().isInterrupted()) write(file,value);
+                        if (value!=null && value.bitmap!=null && file!=null && !Thread.currentThread().isInterrupted())
+                            write(file,value,generation);
                     }
-                    if (value!=null && cacheable) CACHE.put(key,value);
+                    if (value!=null && value.bitmap!=null && cacheable && generation==epoch) CACHE.put(key,value);
                 } catch (Exception | OutOfMemoryError ignored) { }
                 Preview result=value;
                 MAIN.post(() -> {
@@ -126,7 +143,7 @@ final class PdfCovers {
         }
         void deliver(Preview preview) {
             delivered=true;
-            if (preview!=null) view.setImageBitmap(preview.bitmap);
+            if (preview!=null && preview.bitmap!=null) view.setImageBitmap(preview.bitmap);
             callback.loaded(preview==null ? -1 : preview.pages);
         }
     }
@@ -146,16 +163,27 @@ final class PdfCovers {
         if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) return null;
         return new File(dir,digest(key)+".cover");
     }
-    private static Preview read(File file) {
+    private static Preview read(File file,int w,int h) {
         try (DataInputStream input=new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
             int pages=input.readInt();
-            Bitmap bitmap=BitmapFactory.decodeStream(input);
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            options.inJustDecodeBounds=true;
+            input.mark(512*1024);
+            BitmapFactory.decodeStream(input,null,options);
+            if(options.outWidth<=0 || options.outHeight<=0 || options.outWidth>420 || options.outHeight>520) return null;
+            input.reset();
+            options.inJustDecodeBounds=false;
+            options.inSampleSize=1;
+            while(options.outWidth/(options.inSampleSize*2)>=w && options.outHeight/(options.inSampleSize*2)>=h)
+                options.inSampleSize*=2;
+            Bitmap bitmap=BitmapFactory.decodeStream(input,null,options);
             if (pages<1 || bitmap==null) return null;
             file.setLastModified(System.currentTimeMillis());
             return new Preview(bitmap,pages);
         } catch (IOException e) { return null; }
     }
-    private static synchronized void write(File file, Preview value) {
+    private static synchronized void write(File file, Preview value,int generation) {
+        if(generation!=epoch) return;
         File temp=new File(file.getPath()+".tmp");
         try {
             try (DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(temp)))) {
@@ -185,7 +213,11 @@ final class PdfCovers {
     }
 
     private static Preview render(Context app, String id) {
-        try (ParcelFileDescriptor fd=open(app,id); PdfRenderer renderer=new PdfRenderer(fd)) {
+        try (ParcelFileDescriptor fd=open(app,id)) {
+            PdfRenderer opened;
+            try { opened=new PdfRenderer(fd); }
+            catch(SecurityException restricted) { return new Preview(null,LOCKED); }
+            try(PdfRenderer renderer=opened) {
             if (renderer.getPageCount()==0) return null;
             try (PdfRenderer.Page page=renderer.openPage(0)) {
                 int w=page.getWidth(), h=page.getHeight();
@@ -196,6 +228,7 @@ final class PdfCovers {
                 cover.eraseColor(Color.WHITE);
                 page.render(cover,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                 return new Preview(cover,renderer.getPageCount());
+            }
             }
         } catch (Exception | OutOfMemoryError unavailable) { return null; }
     }

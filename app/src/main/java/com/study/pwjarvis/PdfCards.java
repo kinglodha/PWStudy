@@ -84,6 +84,7 @@ final class PdfCards extends androidx.recyclerview.widget.ListAdapter<Row, PdfCa
         }
         void start() {
             if (!pending || !isAttachedToWindow() || animator!=null) return;
+            if(android.os.Build.VERSION.SDK_INT>=26 && !ValueAnimator.areAnimatorsEnabled()) return;
             shimmer.setVisibility(VISIBLE);
             animator=ValueAnimator.ofFloat(-1f,1f);
             animator.setDuration(1150);
@@ -99,8 +100,8 @@ final class PdfCards extends androidx.recyclerview.widget.ListAdapter<Row, PdfCa
         @Override protected void onDetachedFromWindow() { stop(); super.onDetachedFromWindow(); }
         void showPages(int pages) {
             count.setVisibility(pages==0?GONE:VISIBLE);
-            count.setText(pages<0?"!":pages+"p");
-            count.setContentDescription(pages<0?"Preview unavailable":pages+" pages");
+            count.setText(pages==PdfCovers.LOCKED?"🔒":pages<0?"!":pages+"p");
+            count.setContentDescription(pages==PdfCovers.LOCKED?"Password required or restricted PDF":pages<0?"Preview unavailable":pages+" pages");
         }
         void bind(Item file,boolean directory,int pages,PdfCovers.Result ready) {
             clear();

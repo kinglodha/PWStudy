@@ -333,6 +333,7 @@ public class PdfManagerActivity extends Activity {
                 if(!session.merging) { selection.range(files,remove); updateSelection(); }
             }
             public String bubble(PdfCatalog.Row row) {
+                String order=currentSort();
                 if(order.equals("Name") && !row.file.name.isEmpty())
                     return row.file.name.substring(0,row.file.name.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT);
                 if(order.equals("File size")) return formatSize(row.file.size);
@@ -633,11 +634,13 @@ public class PdfManagerActivity extends Activity {
         });
     }
 
+    private long scanStarted, scanMillis;
     private void scan() {
         if (closed) return;
         if (tree == null) { scanning=false;refresh();return; }
         stopIndex();
         lostGrant=false;
+        scanStarted = SystemClock.elapsedRealtime();
         scanStatus="Scanning folders…";
         priorIds=index!=null&&!scanning?index.items.keySet():null;
         final int generation = ++scanGeneration;
@@ -700,6 +703,7 @@ public class PdfManagerActivity extends Activity {
         if(currentFolder==null || (complete && !result.items.containsKey(currentFolder))) currentFolder=result.root;
         if(complete && folderFilter!=null && !result.items.containsKey(folderFilter)) folderFilter=null;
         if(complete) {
+            scanMillis = SystemClock.elapsedRealtime() - scanStarted;
             lostGrant=result.incomplete && result.fileCount==0;
             if(lostGrant) { PdfCovers.clearMemory(); selection.clear(); }
             if(userScan) {
@@ -774,8 +778,8 @@ public class PdfManagerActivity extends Activity {
             label.setSelected(active);
             label.setCompoundDrawablesRelativeWithIntrinsicBounds(null,u.icon(tabIcons[n],color,21),null,null);
         }
-        String sort=mode.equals("Recent")?safeString("recent_sort","Last opened"):order;
-        boolean up=mode.equals("Recent")?safeBoolean("recent_up",false):ascending;
+        String sort=currentSort();
+        boolean up=currentAscending();
         sortLabel.setText(sort+(up?" ↑":" ↓"));
         boolean folders=mode.equals("Folder"), history=mode.equals("Recent");
         boolean stars=mode.equals("Favorites"), marked=mode.equals("Bookmarks");
@@ -948,7 +952,7 @@ public class PdfManagerActivity extends Activity {
             });
         }
         if(index==null || scanning || closed) return;
-        boolean count=order.equals("Page count") || safeString("recent_sort","").equals("Page count");
+        boolean count=currentSort().equals("Page count") || order.equals("Page count") || safeString("recent_sort","").equals("Page count");
         boolean text=indexText;
         if(!count&&!text) return;
         if(text) prefs().edit().putBoolean("text_cache_used",true).apply();
@@ -1005,7 +1009,12 @@ public class PdfManagerActivity extends Activity {
         String[] labels = automaticStorage
                 ? new String[]{"Open folder", "Select PDFs including subfolders", "Hide from library"}
                 : new String[]{"Open folder", "Select PDFs including subfolders"};
-        new AlertDialog.Builder(this).setTitle(folder.name).setItems(labels, (d, n) -> {
+        long bytes=0;
+        int count=0;
+        for(Item child:index.items.values()) if(!child.directory && index.under(child,key)) {
+            count++; bytes+=Math.max(0,child.size);
+        }
+        new AlertDialog.Builder(this).setTitle(folder.name+" · "+count+" PDFs · "+formatSize(bytes)).setItems(labels, (d, n) -> {
             if (n == 0) open(folder);
             if (n == 1) toggleItem(folder);
             if (n == 2) {
@@ -1203,6 +1212,7 @@ public class PdfManagerActivity extends Activity {
         TextView note=u.label("Indexes selectable text on this device while Documents is open. Turn off to clear the text index.",12,u.muted);
         note.setPadding(dp(12),0,dp(12),dp(4));panel.addView(note);
         sheet.divider();
+        sheet.add("Storage and scan info",INFO,this::storageInfo);
         sheet.add("Open PDF from device",OPEN,this::pickPdf);
         sheet.add("Manage folders",FOLDER,this::manageFolders);
         sheet.add("Offline PDF organizer",TOOLS,this::organizer);
@@ -1221,21 +1231,64 @@ public class PdfManagerActivity extends Activity {
         });
         sheet.show();
     }
+    private void storageInfo() {
+        Context app=getApplicationContext();
+        actionsIo.execute(()->{
+            long bytes=PdfCovers.diskSize(app);
+            runOnUiThread(()->{
+                if(closed || isFinishing()) return;
+                String info=index==null?"No active index":index.fileCount+" PDFs · "+index.folderCount+" folders";
+                info+="\n"+(scanning?"Scanning…":"Last scan  "+scanMillis+" ms");
+                info+=String.format(Locale.getDefault(),"\nThumbnails  %.2f MB (%,d bytes)",bytes/1048576.0,bytes);
+                info+="\n"+PdfDiagnostics.latest(app);
+                new AlertDialog.Builder(this).setTitle("Storage and scan info").setMessage(info)
+                    .setPositiveButton("Close",null).setNeutralButton("Clear thumbnail cache",(d,n)->
+                        actionsIo.execute(()->{
+                            long left=PdfCovers.clean(app);
+                            runOnUiThread(()->{if(!closed) snack(left==0?"Thumbnail cache cleared":"Some thumbnails remain in use");});
+                        })).show();
+            });
+        });
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if(level>=TRIM_MEMORY_RUNNING_LOW) PdfCovers.clearMemory();
+    }
+
     private void transition() {
+        if(Build.VERSION.SDK_INT>=26 && !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
         grid.list.animate().cancel();
         grid.list.setAlpha(.35f);
         grid.list.animate().alpha(1f).setDuration(210).start();
     }
+    private String sortFolder() {
+        return folderFilter != null ? folderFilter : mode.equals("Folder") ? currentFolder : null;
+    }
+
+    private String currentSort() {
+        if (mode.equals("Recent")) return safeString("recent_sort","Last opened");
+        return sortFolder() == null ? order : safeString("sort:"+sortFolder(),order);
+    }
+
+    private boolean currentAscending() {
+        if (mode.equals("Recent")) return safeBoolean("recent_up",false);
+        return sortFolder() == null ? ascending : safeBoolean("up:"+sortFolder(),ascending);
+    }
+
     private void sortDialog() {
         DocumentUi.Sheet sheet=u.new Sheet("Sort and filter");
         boolean history=mode.equals("Recent");
-        String current=history?safeString("recent_sort","Last opened"):order;
-        boolean up=history?safeBoolean("recent_up",false):ascending;
+        String current=currentSort();
+        String folder=history?null:sortFolder();
+        boolean up=currentAscending();
         for(String option:PdfCatalog.ORDERS) {
             boolean selected=current.equals(option);
             sheet.add(option+(selected?(up?"  ↑":"  ↓"):""),selected?SELECT:SORT,selected?u.accent:u.text,()->{
                 boolean next=selected?!up:option.equals("Name");
                 if(history) prefs().edit().putString("recent_sort",option).putBoolean("recent_up",next).apply();
+                else if(folder!=null) prefs().edit().putString("sort:"+folder,option)
+                        .putBoolean("up:"+folder,next).apply();
                 else {
                     order=option; ascending=next;
                     prefs().edit().putString("sort",order).putBoolean("ascending",ascending).apply();
@@ -1244,6 +1297,10 @@ public class PdfManagerActivity extends Activity {
                 grid.list.scrollToPosition(0);
             });
         }
+        if(folder!=null) sheet.add("Use library order",REFRESH,()->{
+            prefs().edit().remove("sort:"+folder).remove("up:"+folder).apply();
+            refresh(); startIndex();
+        });
         TextView note=u.label("Tap the active sort to reverse its direction.",13,u.muted);
         note.setPadding(dp(12),dp(4),dp(12),dp(4));sheet.content.addView(note);
         sheet.divider();
@@ -1281,6 +1338,24 @@ public class PdfManagerActivity extends Activity {
         sheet.show();
     }
     private void share(List<Item> files,boolean external) {
+        List<Item> requested=new ArrayList<>(files);
+        Context app=getApplicationContext();
+        actionsIo.execute(()->{
+            try {
+                for(Item item:requested) {
+                    if(Thread.currentThread().isInterrupted()) return;
+                    try(java.io.InputStream stream=app.getContentResolver().openInputStream(PdfCovers.uri(item.id))) {
+                        if(stream==null || stream.read()<0) throw new java.io.IOException();
+                    }
+                }
+                runOnUiThread(()->{if(!closed && !isFinishing()) sendReadable(requested,external);});
+            } catch(Exception error) {
+                runOnUiThread(()->{if(!closed) message("A selected PDF is missing, empty or inaccessible.");});
+            }
+        });
+    }
+    private void sendReadable(List<Item> files,boolean external) {
+        if(files.isEmpty()) return;
         try {
             ArrayList<Uri> uris=new ArrayList<>();
             for(Item f:files) {
@@ -1331,6 +1406,11 @@ public class PdfManagerActivity extends Activity {
         sheet.content.addView(row);sheet.divider();
         List<Item> one=Collections.singletonList(f);
         sheet.add("Open",FILE,()->open(f));
+        Item indexed=index==null?null:index.items.get(f.id);
+        Item parent=indexed==null?null:index.items.get(indexed.parent);
+        if(parent!=null && parent.directory) sheet.add("Open containing folder",FOLDER,()->{
+            filter="All files"; subject="All"; open(parent); startIndex();
+        });
         sheet.add("Open with another app",OPEN,()->share(one,true));
         sheet.add("Select for merge",MERGE,()->toggleItem(f));
         sheet.add("PDF tools",TOOLS,()->openTools(f));
@@ -1647,6 +1727,26 @@ public class PdfManagerActivity extends Activity {
                 name.setMaxLines(4);
                 name.setEllipsize(TextUtils.TruncateAt.END);
                 row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+                name.setOnLongClickListener(view -> {
+                    View.DragShadowBuilder shadow = new View.DragShadowBuilder(view);
+                    if (Build.VERSION.SDK_INT >= 24) return view.startDragAndDrop(null,shadow,item,0);
+                    return view.startDrag(null,shadow,item,0);
+                });
+                row.setOnDragListener((view,event) -> {
+                    if (!(event.getLocalState() instanceof Item)) return false;
+                    switch (event.getAction()) {
+                        case DragEvent.ACTION_DRAG_ENTERED: view.setBackgroundColor(u.active); break;
+                        case DragEvent.ACTION_DRAG_EXITED:
+                        case DragEvent.ACTION_DRAG_ENDED: view.setBackgroundColor(Color.TRANSPARENT); break;
+                        case DragEvent.ACTION_DROP:
+                            int from = order.indexOf(event.getLocalState()), to = order.indexOf(item);
+                            if (from < 0 || to < 0) return false;
+                            order.add(to,order.remove(from));
+                            notifyDataSetChanged();
+                            break;
+                    }
+                    return true;
+                });
                 for (int direction : new int[]{-1, 1}) {
                     int next = n + direction;
                     TextView move = tool(direction == -1 ? "↑" : "↓",
@@ -1668,7 +1768,7 @@ public class PdfManagerActivity extends Activity {
             }
         };
         list.setAdapter(rows);
-        new AlertDialog.Builder(this).setTitle("Review merge order").setView(list)
+        new AlertDialog.Builder(this).setTitle("Merge order · hold a name to drag").setView(list)
                 .setNegativeButton("Cancel", null).setPositiveButton("Save as…", (dialog, which) -> {
                     selection.replace(order);
                     updateSelection();
