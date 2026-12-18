@@ -144,6 +144,7 @@ public class PdfManagerActivity extends Activity {
         }catch(Exception e){return false;}
     }
     private void goHome(){
+        if(session.busy || session.merging) {message("Finishing file operation…");return;}
         startActivity(new Intent(this,MainActivity.class).putExtra("go_home",true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
     }
@@ -165,7 +166,7 @@ public class PdfManagerActivity extends Activity {
     private String subject="All",scope;
     private String[] tabIcons={LIBRARY,FOLDER,RECENT,HEART,BOOKMARK};
     private boolean ascending, compactHeight, userScan, lostGrant, searchActive, indexText;
-    private int desiredColumns, resultVersion;
+    private int desiredColumns, resultVersion, foundCount;
     private final ExecutorService results=Executors.newSingleThreadExecutor();
     private final ExecutorService indexing=Executors.newSingleThreadExecutor();
     private Future<?> queryWork, indexWork;
@@ -351,7 +352,7 @@ public class PdfManagerActivity extends Activity {
             label.setCompoundDrawablePadding(dp(3));
             label.setTypeface(MEDIUM);
             label.setOnClickListener(v->{
-                if(tab.equals("Folder") && (mode.equals("Folder")||tree==null)) manageFolders();
+                if(tab.equals("Folder") && tree==null) manageFolders();
                 else navigate(tab);
             });
             label.setFocusable(true);
@@ -388,6 +389,7 @@ public class PdfManagerActivity extends Activity {
     private void visibility() {
         if(grid==null) return;
         boolean active=selection.active, up=!grid.collapsed && !searchActive;
+        ((View)status.getParent()).setVisibility((searchActive || (active&&compactHeight))?View.GONE:View.VISIBLE);
         header.setVisibility(!active && up?View.VISIBLE:View.GONE);
         selectionBar.setVisibility(active?View.VISIBLE:View.GONE);
         batchScroll.setVisibility(active && !searchActive?View.VISIBLE:View.GONE);
@@ -402,7 +404,7 @@ public class PdfManagerActivity extends Activity {
         if(!scanning) grid.swipe.setRefreshing(false);
         loading.setVisibility(scanning?View.VISIBLE:View.GONE);
         scanLabel.setVisibility(scanning?View.VISIBLE:View.GONE);
-        if(scanning) scanLabel.setText("Scanning · "+(index==null?0:index.fileCount)+" PDFs found");
+        if(scanning) scanLabel.setText("Scanning · "+foundCount+" PDFs found");
     }
     private void saveQuery() {
         String q=search.getText().toString().trim();
@@ -634,6 +636,7 @@ public class PdfManagerActivity extends Activity {
         if (tree == null) { refresh(); return; }
         stopIndex();
         lostGrant=false;
+        foundCount=0;
         priorIds=index!=null&&!scanning?index.items.keySet():null;
         final int generation = ++scanGeneration;
         scanning = true;
@@ -685,6 +688,7 @@ public class PdfManagerActivity extends Activity {
         scan();
     }
     private void publish(PdfIndex result,boolean complete) {
+        foundCount=result.fileCount;
         if(!complete && priorIds!=null) {
             scanLabel.setText("Scanning · "+result.fileCount+" PDFs found");
             return; // Keep the previous list stable during manual refresh.
@@ -817,7 +821,7 @@ public class PdfManagerActivity extends Activity {
                 boolean changed=false;
                 for(Item f:sources) {
                     if(Thread.currentThread().isInterrupted()) return;
-                    if(f.directory && (f.parent==null||!folders||!snapshot.covers.containsKey(f.id))) continue;
+                    if(f.directory && (f.parent==null||!folders||snapshot==null||!snapshot.covers.containsKey(f.id))) continue;
                     Object stamp=firstSeen.get(f.id);
                     long when=stamp instanceof Long?(Long)stamp:
                             (baseline || f.parent==null ? Math.max(0,Math.min(now,f.modified)):now);
@@ -869,6 +873,17 @@ public class PdfManagerActivity extends Activity {
         if(!filter.equals("All files")) title=filter;
         if(!subject.equals("All")) title=subject;
         status.setText(title+" · "+shown.size()+(index!=null&&index.incomplete?" · Partial scan":""));
+        boolean canManage=mode.equals("Folder");
+        status.setClickable(canManage);
+        status.setFocusable(canManage);
+        status.setTextColor(canManage?u.accent:u.muted);
+        if(canManage) {
+            status.append("  ▾");
+            status.setContentDescription(status.getText()+" · Manage folders");
+            status.setOnClickListener(v->manageFolders());
+            status.setGravity(Gravity.CENTER_VERTICAL);
+            status.setMinHeight(dp(48));
+        } else {status.setOnClickListener(null); status.setClickable(false); status.setContentDescription(null);}
         boolean access=(tree==null||lostGrant) && !mode.equals("Recent");
         boolean restricted=!subject.equals("All")||search.length()>0||hideRead||!filter.equals("All files")||folderFilter!=null;
         String reason=access?"Choose a folder or grant PDF access":restricted?"No PDFs match your filters":
@@ -890,6 +905,7 @@ public class PdfManagerActivity extends Activity {
         Snackbar.make(screen,msg,6500).setAction("Undo",v->restore.run()).show();
     }
     private void toggleFavorite(Item file) {
+        grid.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         if(!favorites.add(file.id)) favorites.remove(file.id);
         save("favorites",favorites); refresh();
     }
@@ -1073,6 +1089,7 @@ public class PdfManagerActivity extends Activity {
     private void toggleShown() {
         if (session.merging || shown.isEmpty()) return;
         if (scanning && !mode.equals("Recent")) { message("Wait for all results or select individual PDFs."); return; }
+        grid.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         List<Item> files = new ArrayList<>();
         for (Item item : shown) {
             if (item.directory && index==null) return;
@@ -1285,6 +1302,7 @@ public class PdfManagerActivity extends Activity {
         } catch(RuntimeException unavailable) { message("Unable to share. Check access or select fewer PDFs."); }
     }
     private void actions(Item f) {
+        if(session.busy || session.merging) {message("Finishing file operation…");return;}
         if(f.directory) { folderOptions(f.id);return; }
         DocumentUi.Sheet sheet=u.new Sheet("PDF actions");
         LinearLayout row=u.row();
@@ -1599,7 +1617,7 @@ public class PdfManagerActivity extends Activity {
     }
 
     private void reviewMerge() {
-        if (session.merging || selection.size() < 2) return;
+        if (session.busy || session.merging || selection.size() < 2) return;
         List<Item> order = selection.files();
         ListView list = new ListView(this);
         BaseAdapter rows = new BaseAdapter() {
@@ -1745,6 +1763,7 @@ public class PdfManagerActivity extends Activity {
     }
 
     private void launch(Item f, int page) {
+        closeInput();
         Intent intent = new Intent(this, PdfActivity.class);
         Uri uri = PdfCovers.uri(f.id);
         if ("file".equals(uri.getScheme())) intent.putExtra("file_path", uri.getPath());
@@ -1781,12 +1800,12 @@ public class PdfManagerActivity extends Activity {
             stopIndex(); PdfCovers.clearMemory();
         } else if(tree!=null&&!automaticStorage&&!scanning) {
             boolean stillGranted=false;
-            for(UriPermission grant:getContentResolver().getPersistedUriPermissions()) {
+            try { for(UriPermission grant:getContentResolver().getPersistedUriPermissions()) {
                 if(grant.isReadPermission() && grant.getUri().getPathSegments().contains("tree")
                         && Objects.equals(grant.getUri().getAuthority(),tree.getUri().getAuthority())
                         && Objects.equals(DocumentsContract.getTreeDocumentId(grant.getUri()),
                                 DocumentsContract.getTreeDocumentId(tree.getUri()))) stillGranted=true;
-            }
+            } } catch(RuntimeException unavailable) { stillGranted=false; }
             if(!stillGranted) {
                 stopIndex(); scanGeneration++; lostGrant=true; selection.clear();index=null; PdfCovers.clearMemory();
             }
@@ -1797,7 +1816,7 @@ public class PdfManagerActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (session.merging) { message("Finishing merge…"); return; }
+        if (session.merging || session.busy) { message("Finishing file operation…"); return; }
         if(search.hasFocus()||search.length()>0) {search.setText("");closeInput();return;}
         if (selection.active) { selection.clear(); updateSelection(); return; }
         if (folderFilter != null) {

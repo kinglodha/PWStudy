@@ -12,7 +12,7 @@ import java.util.*;
 import static com.study.pwjarvis.DocumentUi.*;
 
 /** The adapter keeps one immutable content snapshot per result so partial scans can use DiffUtil. */
-final class PdfCards extends ListAdapter<Row, PdfCards.Holder> {
+final class PdfCards extends androidx.recyclerview.widget.ListAdapter<Row, PdfCards.Holder> {
     interface Events {
         void open(Item file);
         void select(Item file);
@@ -223,7 +223,6 @@ final class PdfCards extends ListAdapter<Row, PdfCards.Holder> {
             favorite.setBackground(u.touch(row.favorite?u.active:0));
             favorite.setContentDescription((row.favorite?"Remove favorite ":"Add favorite ")+f.name);
             favorite.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 v.setScaleX(.72f); v.setScaleY(.72f);
                 v.animate().scaleX(1).scaleY(1).setDuration(260)
                         .setInterpolator(new android.view.animation.OvershootInterpolator()).start();

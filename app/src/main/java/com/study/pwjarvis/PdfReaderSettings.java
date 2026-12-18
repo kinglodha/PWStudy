@@ -245,7 +245,7 @@ public final class PdfReaderSettings {
             // Do not report success when persistent storage rejects the removal.
             // A failed preferences operation must not crash the reader or Settings.
             return preferences.edit().remove(pageKey(document))
-                    .remove(legacyPageKey(document)).commit();
+                    .remove(legacyPageKey(document)).remove("viewport:"+PdfCovers.digest(document)).commit();
         } catch (RuntimeException error) {
             android.util.Log.w("TweakPdfProgress", "Unable to forget saved page", error);
             return false;

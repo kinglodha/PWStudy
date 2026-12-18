@@ -199,6 +199,15 @@ public class PdfActivity extends Activity {
             }
         });
         rebuildToolbars();
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root,(view,insets)->{
+            androidx.core.graphics.Insets safe=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                    |androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+            return insets;
+        });
         setContentView(root);
         applyTheme(false);
         scheduleControlsHide();
@@ -861,7 +870,10 @@ public class PdfActivity extends Activity {
         float centerY = preserveCenter ? (oldHeight / 2f - offsetY) / imageScale : drawableHeight / 2f;
         baseScale = Math.min(viewWidth / (float) drawableWidth, viewHeight / (float) drawableHeight);
         if (fitWidth) zoom = viewWidth / (float) drawableWidth / baseScale;
-        else if (restoreViewport) zoom = Math.max(0.5f, Math.min(4f, restoreZoom));
+        else if (restoreViewport) {
+            float widthZoom=viewWidth/(float)drawableWidth/baseScale;
+            zoom=Math.max(0.5f,Math.min(Math.max(4f,widthZoom),restoreZoom));
+        }
         imageScale = baseScale * zoom;
         if (restoreViewport) {
             offsetX = viewWidth / 2f - restoreCenterX * drawableWidth * imageScale;
