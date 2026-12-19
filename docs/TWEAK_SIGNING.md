@@ -1,5 +1,24 @@
 # TWEAK updates
 
+## Find the APK on GitHub
+
+Open **Actions → Build Android APK**, select the latest successful run for your
+branch and scroll to **Artifacts**. Extract the ZIP before installing.
+
+| Artifact | Contents | When to use it |
+| --- | --- | --- |
+| TWEAK-update-N | TWEAK.apk | Update `com.study.tweek` on main with the original signing certificate. |
+| TWEAK-preview-N | TWEAK-Preview.apk | Install the separate preview package from main. |
+| TWEAK-Dev-APK-N | TWEAK-Dev-N.apk | Test a separate copy, `com.study.tweek.dev`, on a development branch or while main awaits signing. |
+| PDF-emulator-screens | PNG screenshots | Inspect the reader and Documents screen. |
+
+The device job checks the Dev package on Android 15. Only a successful build
+and device check can publish the exact APK installed in the second test phase.
+The job summary links to the ZIP and lists the APK's SHA-256 digest.
+Dev is debuggable and uses a temporary runner key. The upgrade test reuses
+that key within one run. A later run can have a different key. Keep important
+data in the original app and use Dev for testing only.
+
 Keep the original app installed until its data has been checked. Builds 643 and 652 used
 `com.study.pwjarvis` with different Android debug certificates. Android treats
 `com.study.tweek` as a separate app. The first install will need fresh file grants.
@@ -34,8 +53,9 @@ Use `keytool -list -v -keystore <file> -alias <alias>` to obtain it.
 
 ## Verify an update
 
-1. Run **Build Android APK** on main. Without credentials CI checks compilation and
-   manifests only. Partial credentials or a mismatched certificate block publication.
+1. Run **Build Android APK** on main. Complete signing credentials enable the
+   standard update and preview. Partial credentials or a mismatched certificate
+   fail the build and block APK publication.
 2. Use **TWEAK-update** for updates. **TWEAK-preview** has its own package and data.
    Local debug builds use a separate .dev package. Versions use 100000 plus the workflow
    run number. Start a fresh run for every new version and preserve the workflow counter.

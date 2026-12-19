@@ -11,6 +11,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      release_ready: ${{ steps.signing.outputs.ready }}
 
     steps:
       - name: Checkout
@@ -45,6 +47,9 @@ jobs:
 
       - name: Check signing setup protections
         run: python3 -m unittest discover -s tools -p 'test_signing.py' -v
+
+      - name: Check Dev APK verification and packaging
+        run: python3 -m unittest discover -s tools -p 'test_device_apk.py' -v
 
       - name: Run named shade regression tests
         run: python3 -m unittest discover -s tools -p 'test_named_colours.py' -v
@@ -311,11 +316,11 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$KEYSTORE_B64$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD$EXPECTED_CERT" ]]; then
-            echo "::warning::Release signing is not configured. No installable APK was published. See docs/TWEAK_SIGNING.md."
+            echo "::warning::Release signing is not configured. The device job can publish a separate Tweak Dev APK."
             {
-              echo '### No installable APK published'
+              echo '### Standard update pending'
               echo
-              echo 'The PDF-emulator-screens artifact contains PNG screenshots only.'
+              echo 'After the Android 15 tests pass, use the TWEAK-Dev-APK download for a separate test installation.'
               echo "To publish an update, [configure the original signing key]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/TWEAK_SIGNING.md) and start a new run on main."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -376,7 +381,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   device:
-    if: github.ref == 'refs/heads/main'
+    # All branches selected by the workflow get device coverage, even on a failed release check.
+    needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -393,6 +400,32 @@ jobs:
         run: sudo chown "$(id -un)" /dev/kvm
       - name: Exercise version upgrade, reader, FileProvider, and library themes
         run: bash tools/device_check.sh
+      - name: Upload the tested Tweak Dev APK
+        id: dev_apk
+        if: success() && needs.build.result == 'success' && needs.build.outputs.release_ready != 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: TWEAK-Dev-APK-${{ github.run_number }}
+          path: build/device/TWEAK-Dev-${{ github.run_number }}.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Link the tested APK and explain its signing identity
+        if: steps.dev_apk.outcome == 'success'
+        env:
+          DOWNLOAD: ${{ steps.dev_apk.outputs.artifact-url }}
+        run: |
+          apk="build/device/TWEAK-Dev-$GITHUB_RUN_NUMBER.apk"
+          {
+            echo "### [Download TWEAK-Dev-APK-$GITHUB_RUN_NUMBER]($DOWNLOAD)"
+            echo
+            echo "Extract **$(basename "$apk")** ($(du -h --apparent-size "$apk" | cut -f1)) from the ZIP."
+            echo 'Tweak Dev (com.study.tweek.dev) installs separately. Keep your existing app and data.'
+            echo 'This test build uses a temporary signing key. A different run may be unable to update it in place.'
+            echo
+            echo "APK SHA-256 \`$(sha256sum "$apk" | cut -d' ' -f1)\`"
+            echo
+            echo 'PDF-emulator-screens contains only test screenshots.'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Collect diagnostic logs after a failure
         if: failure()
         run: |
