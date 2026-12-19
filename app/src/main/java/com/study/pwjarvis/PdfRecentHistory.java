@@ -149,7 +149,8 @@ public final class PdfRecentHistory {
     public static String name(Context c, String id) {
         if (id == null || id.isEmpty()) return "PDF";
         try {
-            Object value = prefs(c).getString("recent_name:" + id, null);
+            // A legacy non-string title must not hide the document filename.
+            Object value = prefs(c).getAll().get("recent_name:" + id);
             if (value instanceof String && !((String) value).isEmpty()) return (String) value;
             String part = Uri.parse(id).getLastPathSegment();
             if (part == null || part.isEmpty()) return "PDF";
