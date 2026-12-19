@@ -86,6 +86,17 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn("value instanceof String", name_reader)
         self.assertIn("Uri.parse(id).getLastPathSegment()", name_reader)
 
+    def test_corrupt_preferences_do_not_hide_uri_filename(self):
+        name_reader = SOURCE.split("public static String name(Context c, String id)", 1)[1].split(
+            "// Serialize in-process history updates", 1)[0]
+        self.assertIn('prefs(c).getAll().get("recent_name:" + id)', name_reader)
+        self.assertIn('Uri.parse(id).getLastPathSegment()', name_reader)
+        # Filename extraction must run after the preferences exception handler,
+        # not inside a try block whose catch returns a generic "PDF" label.
+        self.assertLess(name_reader.index('catch (RuntimeException error)'),
+                        name_reader.index('Uri.parse(id).getLastPathSegment()'))
+        self.assertIn('Could not read saved PDF display name', name_reader)
+
     def test_history_reads_and_writes_share_validation(self):
         self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)
         self.assertIn("if (!validId(id)) return;", SOURCE)
