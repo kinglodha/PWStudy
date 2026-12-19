@@ -45,7 +45,8 @@ timeout 60 adb shell am start -W -a android.intent.action.MAIN -c android.intent
 install_test() {
     adb install -r "$apk"
     adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-    timeout 150 adb shell am instrument -w -e phase "$1" com.study.tweek.dev.test/com.study.pwjarvis.PdfSmoke | tee "$RUNNER_TEMP/result"
+    timeout 150 adb shell am instrument -w -e phase "$1" -e disposableEmulator true \
+        com.study.tweek.dev.test/com.study.pwjarvis.PdfSmoke | tee "$RUNNER_TEMP/result"
     if ! tr -d '\r' < "$RUNNER_TEMP/result" | grep -Fx "PDF_SMOKE_OK $2" > /dev/null; then
         timeout 8 adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
         echo "::error::The $1 test did not pass for version $2."
@@ -58,6 +59,7 @@ bash tools/build_release.sh assembleDebug assembleDebugAndroidTest
 # Record which APK is installed. Never rebuild it or ship the instrumentation package.
 tested_hash=$(sha256sum "$apk" | cut -d' ' -f1)
 install_test verify "$TWEAK_VERSION_CODE"
+timeout 8 adb logcat -d -s PDF_CHECK:W | tail -10 || true
 for name in dark dark-sheet light light-sheet page; do
     adb exec-out run-as com.study.tweek.dev cat "files/$name.png" > "build/screens/$name.png"
     file "build/screens/$name.png" | grep 'PNG image'
