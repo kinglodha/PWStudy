@@ -125,7 +125,10 @@ final class LauncherIcons {
         ComponentName target = new ComponentName(context, alias);
         try {
             // The target can be disabled by default and absent from launcher queries.
-            pm.getActivityInfo(target, PackageManager.MATCH_DISABLED_COMPONENTS);
+            ActivityInfo targetInfo = pm.getActivityInfo(target, PackageManager.MATCH_DISABLED_COMPONENTS);
+            if (!MainActivity.class.getName().equals(targetInfo.targetActivity)) {
+                throw new IllegalArgumentException("Launcher alias does not target the main activity");
+            }
         } catch (PackageManager.NameNotFoundException error) {
             throw new IllegalArgumentException("Launcher icon alias is not declared", error);
         }
