@@ -52,6 +52,8 @@ final class LauncherIcons {
                 throw new IllegalStateException("Launcher activity list is empty");
             }
             int declaredLaunchers = 0;
+            boolean foundOriginal = false;
+            boolean foundMinimal = false;
             for (ActivityInfo activity : activities) {
                 if (activity == null) continue;
                 String name = activity.name;
@@ -60,11 +62,18 @@ final class LauncherIcons {
                 if (!MainActivity.class.getName().equals(activity.targetActivity)
                         || !(ORIGINAL.equals(name) || MINIMAL.equals(name) || name.startsWith(COLOURED))) continue;
                 declaredLaunchers++;
+                if (ORIGINAL.equals(name)) foundOriginal = true;
+                if (MINIMAL.equals(name)) foundMinimal = true;
                 ComponentName component = new ComponentName(context, name);
                 if (isEnabled(pm, component)) result.add(component);
             }
             if (declaredLaunchers == 0) {
                 throw new IllegalStateException("No launcher aliases in activity list");
+            }
+            // A partial OEM snapshot could leave an old launcher icon enabled.
+            // Require both built-in aliases before making any component changes.
+            if (!foundOriginal || !foundMinimal) {
+                throw new IllegalStateException("Incomplete launcher alias list");
             }
         } catch (PackageManager.NameNotFoundException error) {
             throw new IllegalStateException("Cannot read TWEAK's launcher components", error);
