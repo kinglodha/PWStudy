@@ -79,6 +79,13 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertLess(branch.index('uri.getPath()'), branch.index('Uri.decode(path)'))
         self.assertLess(branch.index('Uri.decode(path)'), branch.index('!path.endsWith("/")'))
 
+    def test_legacy_non_string_title_falls_back_to_filename(self):
+        name_reader = SOURCE.split("public static String name(Context c, String id)", 1)[1].split(
+            "// Serialize in-process history updates", 1)[0]
+        self.assertIn('prefs(c).getAll().get("recent_name:" + id)', name_reader)
+        self.assertIn("value instanceof String", name_reader)
+        self.assertIn("Uri.parse(id).getLastPathSegment()", name_reader)
+
     def test_history_reads_and_writes_share_validation(self):
         self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)
         self.assertIn("if (!validId(id)) return;", SOURCE)
