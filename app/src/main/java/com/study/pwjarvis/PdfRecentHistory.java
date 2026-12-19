@@ -68,7 +68,9 @@ public final class PdfRecentHistory {
                 }
                 return uri.getAuthority() != null && !uri.getAuthority().isEmpty()
                     && path != null && !path.isEmpty() && !"/".equals(path)
-                    && !path.endsWith("/");
+                    // An encoded double slash can masquerade as a provider path
+                    // before decoding, but become an authority-style path later.
+                    && !path.startsWith("//") && !path.endsWith("/");
             }
             if ("file".equalsIgnoreCase(scheme)) {
                 // Local PDF history must never accept remote file authorities or
