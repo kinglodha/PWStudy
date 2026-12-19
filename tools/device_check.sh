@@ -32,15 +32,22 @@ for i in {1..100}; do
     if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then break; fi
     sleep 2
 done
+[[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] || {
+    echo '::error::Android did not finish booting.'
+    exit 1
+}
 adb shell input keyevent 82
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
+# Wait for the first HOME launch before sending package changes to Pixel Launcher.
+timeout 60 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
 install_test() {
     adb install -r "$apk"
     adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
     timeout 150 adb shell am instrument -w -e phase "$1" com.study.tweek.dev.test/com.study.pwjarvis.PdfSmoke | tee "$RUNNER_TEMP/result"
     if ! tr -d '\r' < "$RUNNER_TEMP/result" | grep -Fx "PDF_SMOKE_OK $2" > /dev/null; then
+        timeout 8 adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
         echo "::error::The $1 test did not pass for version $2."
         exit 1
     fi

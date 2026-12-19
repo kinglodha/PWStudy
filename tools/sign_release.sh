@@ -23,7 +23,7 @@ for name in TWEAK TWEAK-Preview; do
         --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
         --out "$apk" "$src/$name.apk"
     "$signer" verify --verbose --print-certs "$apk" > "$stage/cert"
-    actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$stage/cert")
+    actual=$(python3 "$(dirname "$0")/apk_signer_digest.py" < "$stage/cert")
     [[ "$actual" == "$pin" ]] || { echo 'APK signer mismatch' >&2; exit 1; }
     "$aapt" dump badging "$apk" > "$stage/badging"
     grep -F "package: name='$id' versionCode='$TWEAK_VERSION_CODE'" "$stage/badging"

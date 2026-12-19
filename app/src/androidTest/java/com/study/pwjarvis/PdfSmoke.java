@@ -111,8 +111,7 @@ public final class PdfSmoke extends Instrumentation {
                 } catch(IllegalArgumentException expected) { }
                 Activity reader=launch(path);
                 waitForPage(reader,"3/4");
-                for(int n=0;n<100 && !reader.hasWindowFocus();n++) SystemClock.sleep(50);
-                check(reader.hasWindowFocus(),"Reader did not gain window focus");
+                waitForReaderFocus(reader);
                 sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
                 waitForPage(reader,"4/4");
                 screenshot("page",null);
@@ -160,6 +159,38 @@ public final class PdfSmoke extends Instrumentation {
             report.putString("stream",android.util.Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED,report);
         }
+    }
+    private void waitForReaderFocus(Activity reader) {
+        boolean[] focused={false};
+        boolean waited=false;
+        long deadline=SystemClock.elapsedRealtime()+10000;
+        do {
+            runOnMainSync(()->focused[0]=reader.hasWindowFocus());
+            if(focused[0]) return;
+            if(!waited && "ranchu".equals(android.os.Build.HARDWARE)) {
+                waited=waitForPixelLauncher();
+            }
+            SystemClock.sleep(200);
+        } while(SystemClock.elapsedRealtime()<deadline);
+        throw new AssertionError("Reader did not gain window focus");
+    }
+    // On cold boot Android may put a Pixel Launcher dialog over the reader.
+    // Only choose Wait for that system dialog. App ANRs must fail the test.
+    private boolean waitForPixelLauncher() {
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(root==null || !"android".equals(String.valueOf(root.getPackageName()))) return false;
+        for(AccessibilityNodeInfo title:root.findAccessibilityNodeInfosByText("Pixel Launcher")) {
+            String text=String.valueOf(title.getText()).replace('\u2019','\'');
+            if(!"Pixel Launcher isn't responding".equals(text)) continue;
+            for(AccessibilityNodeInfo button:root.findAccessibilityNodeInfosByText("Wait")) {
+                if("Wait".equals(String.valueOf(button.getText())) && button.isEnabled()
+                        && button.isClickable() && button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    android.util.Log.w("PDF_CHECK","Waiting once for the emulator's Pixel Launcher");
+                    return true;
+                }
+            }
+        }
+        return false;
     }
     private void checkLabelFits(Activity library,String text) {
         boolean[] fits={false};

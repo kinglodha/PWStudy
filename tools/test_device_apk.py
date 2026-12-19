@@ -18,7 +18,9 @@ class DeviceApkTest(unittest.TestCase):
             sdk = root / "build-tools" / "35.0.0"
             sdk.mkdir(parents=True)
             signer = sdk / "apksigner"
-            signer.write_text('#!/bin/sh\n[ "$1" = verify ] && [ "$SIGNATURE" = valid ]\n')
+            signer.write_text('#!/bin/sh\n[ "$1" = verify ] && [ "$SIGNATURE" = valid ] || exit 1\n'
+                              'echo "Number of signers: 1"\n'
+                              'echo "V2 Signer: certificate SHA-256 digest: ' + 'a' * 64 + '"\n')
             aapt = sdk / "aapt"
             aapt.write_text('#!/bin/sh\n[ "$1 $2" = "dump badging" ] || exit 1\necho "$BADGING"\n')
             for tool in (signer, aapt):
