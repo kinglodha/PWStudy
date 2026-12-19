@@ -152,11 +152,16 @@ public final class PdfRecentHistory {
             // A legacy non-string title must not hide the document filename.
             Object value = prefs(c).getAll().get("recent_name:" + id);
             if (value instanceof String && !((String) value).isEmpty()) return (String) value;
+        } catch (RuntimeException error) {
+            // Preference corruption must not hide the filename in a valid URI.
+            Log.w("TweakRecentPdf", "Could not read saved PDF display name", error);
+        }
+        try {
             String part = Uri.parse(id).getLastPathSegment();
             if (part == null || part.isEmpty()) return "PDF";
             return part.substring(part.lastIndexOf('/') + 1);
         } catch (RuntimeException error) {
-            Log.w("TweakRecentPdf", "Could not read PDF display name", error);
+            Log.w("TweakRecentPdf", "Could not resolve PDF filename", error);
             return "PDF";
         }
     }
