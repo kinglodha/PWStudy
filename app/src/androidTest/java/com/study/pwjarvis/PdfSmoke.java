@@ -27,10 +27,13 @@ import java.io.FileOutputStream;
 /** Uses only a synthetic PDF on a clean CI emulator with an isolated development package. */
 public final class PdfSmoke extends Instrumentation {
     private boolean seed;
+    private boolean canCloseLauncher;
     private Context app;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         seed="seed".equals(args.getString("phase"));
+        canCloseLauncher="true".equals(args.getString("disposableEmulator"))
+                && "ranchu".equals(android.os.Build.HARDWARE);
         start();
     }
 
@@ -111,7 +114,7 @@ public final class PdfSmoke extends Instrumentation {
                 } catch(IllegalArgumentException expected) { }
                 Activity reader=launch(path);
                 waitForPage(reader,"3/4");
-                waitForReaderFocus(reader);
+                waitForAppWindow(reader);
                 sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
                 waitForPage(reader,"4/4");
                 screenshot("page",null);
@@ -160,32 +163,35 @@ public final class PdfSmoke extends Instrumentation {
             finish(Activity.RESULT_CANCELED,report);
         }
     }
-    private void waitForReaderFocus(Activity reader) {
+    // Require the app's window before sending keys, capturing UI or changing a switch.
+    // A sheet has its own window, so only the reader needs an Activity focus check.
+    private AccessibilityNodeInfo waitForAppWindow(Activity reader) {
         boolean[] focused={false};
-        boolean waited=false;
         long deadline=SystemClock.elapsedRealtime()+10000;
         do {
-            runOnMainSync(()->focused[0]=reader.hasWindowFocus());
-            if(focused[0]) return;
-            if(!waited && "ranchu".equals(android.os.Build.HARDWARE)) {
-                waited=waitForPixelLauncher();
+            AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+            if(root!=null && app.getPackageName().equals(String.valueOf(root.getPackageName()))) {
+                if(reader==null) return root;
+                runOnMainSync(()->focused[0]=reader.hasWindowFocus());
+                if(focused[0]) return root;
+            } else if(canCloseLauncher && closeStalledLauncher(root)) {
+                canCloseLauncher=false;
             }
             SystemClock.sleep(200);
         } while(SystemClock.elapsedRealtime()<deadline);
-        throw new AssertionError("Reader did not gain window focus");
+        throw new AssertionError(reader==null?"App window not active":"Reader did not gain window focus");
     }
-    // On cold boot Android may put a Pixel Launcher dialog over the reader.
-    // Only choose Wait for that system dialog. App ANRs must fail the test.
-    private boolean waitForPixelLauncher() {
-        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+    // Wait reopens the same system prompt over subsequent screens. Only close
+    // the stalled Pixel Launcher on the disposable emulator, never an app ANR.
+    private boolean closeStalledLauncher(AccessibilityNodeInfo root) {
         if(root==null || !"android".equals(String.valueOf(root.getPackageName()))) return false;
         for(AccessibilityNodeInfo title:root.findAccessibilityNodeInfosByText("Pixel Launcher")) {
             String text=String.valueOf(title.getText()).replace('\u2019','\'');
             if(!"Pixel Launcher isn't responding".equals(text)) continue;
-            for(AccessibilityNodeInfo button:root.findAccessibilityNodeInfosByText("Wait")) {
-                if("Wait".equals(String.valueOf(button.getText())) && button.isEnabled()
+            for(AccessibilityNodeInfo button:root.findAccessibilityNodeInfosByText("Close app")) {
+                if("Close app".equals(String.valueOf(button.getText())) && button.isEnabled()
                         && button.isClickable() && button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    android.util.Log.w("PDF_CHECK","Waiting once for the emulator's Pixel Launcher");
+                    android.util.Log.w("PDF_CHECK","Closed stalled Pixel Launcher on the test emulator");
                     return true;
                 }
             }
@@ -207,8 +213,7 @@ public final class PdfSmoke extends Instrumentation {
     }
     // Check the actual bottom sheet, including saved state after switching themes.
     private void togglePreview(SharedPreferences prefs,boolean expected) {
-        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
-        check(root!=null,"No display options window");
+        AccessibilityNodeInfo root=waitForAppWindow(null);
         for(AccessibilityNodeInfo option:root.findAccessibilityNodeInfosByText("Folder preview")) {
             if(!option.isCheckable()) continue;
             check(option.isChecked()==expected,"Folder preview state was not restored");
@@ -362,6 +367,7 @@ public final class PdfSmoke extends Instrumentation {
         android.util.Log.i("PDF_CHECK","Screenshot "+name);
         waitForIdleSync();
         SystemClock.sleep(800);
+        if(!"failure".equals(name)) waitForAppWindow(null);
         Bitmap shot=getUiAutomation().takeScreenshot();
         check(shot!=null,"No screenshot");
         try(FileOutputStream out=app.openFileOutput(name+".png",Context.MODE_PRIVATE)) {
