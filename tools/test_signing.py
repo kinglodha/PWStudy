@@ -6,6 +6,25 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import configure_signing as setup
+from apk_signer_digest import signer_digest
+
+
+class SignerReportTests(unittest.TestCase):
+    def test_legacy_and_versioned_signers(self):
+        for label in ("Signer #1", "V2 Signer:", "V3 Signer:", "V3.1 Signer:"):
+            with self.subTest(label=label):
+                report = (f"Number of signers: 1\n{label} certificate SHA-256 digest: {'A' * 64}\n"
+                          f"{label} public key SHA-256 digest: {'b' * 64}\n")
+                self.assertEqual(signer_digest(report), "a" * 64)
+
+    def test_fail_closed_for_ambiguous_or_missing_identity(self):
+        cert = f"Signer #1 certificate SHA-256 digest: {'a' * 64}\n"
+        header = "Number of signers: 1\n"
+        for report in (header, cert, header + cert[:-2], "Number of signers: 2\n" + cert,
+                       header + cert + f"V3 Signer: certificate SHA-256 digest: {'b' * 64}\n",
+                       header + cert.replace("certificate", "public key")):
+            with self.subTest(report=report), self.assertRaises(ValueError):
+                signer_digest(report)
 
 
 class SigningTests(unittest.TestCase):
