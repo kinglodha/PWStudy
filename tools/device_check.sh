@@ -37,17 +37,22 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 install_test() {
-    adb install -r app/build/outputs/apk/debug/app-debug.apk
+    adb install -r "$apk"
     adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
     timeout 150 adb shell am instrument -w -e phase "$1" com.study.tweek.dev.test/com.study.pwjarvis.PdfSmoke | tee "$RUNNER_TEMP/result"
-    if ! grep -q PDF_SMOKE_OK "$RUNNER_TEMP/result"; then
+    if ! tr -d '\r' < "$RUNNER_TEMP/result" | grep -Fx "PDF_SMOKE_OK $2" > /dev/null; then
+        echo "::error::The $1 test did not pass for version $2."
         exit 1
     fi
 }
-install_test seed
+apk=app/build/outputs/apk/debug/app-debug.apk
+install_test seed "$((TWEAK_VERSION_CODE - 1))"
 bash tools/build_release.sh assembleDebug assembleDebugAndroidTest
-install_test verify
+# Record which APK is installed. Never rebuild it or ship the instrumentation package.
+tested_hash=$(sha256sum "$apk" | cut -d' ' -f1)
+install_test verify "$TWEAK_VERSION_CODE"
 for name in dark dark-sheet light light-sheet page; do
     adb exec-out run-as com.study.tweek.dev cat "files/$name.png" > "build/screens/$name.png"
     file "build/screens/$name.png" | grep 'PNG image'
 done
+bash tools/stage_device_apk.sh "$apk" "$tested_hash"
