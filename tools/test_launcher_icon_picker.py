@@ -135,6 +135,20 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertLess(select.index("List<ComponentName> previous = enabled(context);"),
                         select.index("pm.setComponentEnabledSettings(changes);"))
 
+    def test_partial_oem_launcher_snapshot_cannot_mutate_icons(self):
+        launcher = SOURCE.with_name("LauncherIcons.java").read_text(encoding="utf-8")
+        enumeration = launcher[launcher.index("private static List<ComponentName> enabled(Context context)"):
+                               launcher.index("static String current(Context context)")]
+        self.assertIn("boolean foundOriginal = false;", enumeration)
+        self.assertIn("boolean foundMinimal = false;", enumeration)
+        self.assertIn("if (ORIGINAL.equals(name)) foundOriginal = true;", enumeration)
+        self.assertIn("if (MINIMAL.equals(name)) foundMinimal = true;", enumeration)
+        self.assertIn("if (!foundOriginal || !foundMinimal)", enumeration)
+        self.assertIn('throw new IllegalStateException("Incomplete launcher alias list");', enumeration)
+        select = launcher[launcher.index("static void select(Context context, String alias)"):]
+        self.assertLess(select.index("List<ComponentName> previous = enabled(context);"),
+                        select.index("pm.setComponentEnabledSettings(changes);"))
+
     def test_legacy_round_and_adaptive_icons_share_the_black_hole_artwork(self):
         res = SOURCE.parents[4] / "res"
         android = "{http://schemas.android.com/apk/res/android}"
