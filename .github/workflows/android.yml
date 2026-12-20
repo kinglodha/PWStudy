@@ -73,6 +73,9 @@ jobs:
       - name: Run document fast-scroll snapshot regression tests
         run: python3 -m unittest discover -s tools -p 'test_document_fastscroll_snapshot.py' -v
 
+      - name: Run document range selection snapshot regression tests
+        run: python3 -m unittest discover -s tools -p 'test_document_range_snapshot.py' -v
+
       - name: Run Recent PDF identifier regression tests
         run: python3 -m unittest discover -s tools -p 'test_recent_pdf_*.py' -v
 
