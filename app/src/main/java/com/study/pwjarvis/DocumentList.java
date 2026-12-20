@@ -245,7 +245,12 @@ final class DocumentList extends FrameLayout {
     }
     void empty(boolean show,boolean access,String message,String action,Runnable click) {
         empty.setVisibility(show?VISIBLE:GONE);
-        if(!show) return;
+        if(!show) {
+            // Do not retain a stale recovery callback after the empty state closes.
+            retry.setOnClickListener(null);
+            retry.setVisibility(GONE);
+            return;
+        }
         art.setImageDrawable(u.icon(access?FOLDER:SEARCH,u.accent,42));
         art.setVisibility(getHeight()>u.dp(170)?VISIBLE:GONE);
         hint.setText(message);
