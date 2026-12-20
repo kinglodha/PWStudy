@@ -36,7 +36,7 @@ class UpdatePreflightTests(unittest.TestCase):
                 return f"package: name='{package}' versionCode='{version}'"
             if args[0] == "apksigner":
                 digest = old_cert if args[-1].endswith("installed.apk") else new_cert
-                return "Signer #1 certificate SHA-256 digest: " + digest
+                return "Number of signers: 1\nSigner #1 certificate SHA-256 digest: " + digest
             raise AssertionError(args)
 
         with patch.object(module, "run", side_effect=fake_run), patch.object(
@@ -47,6 +47,17 @@ class UpdatePreflightTests(unittest.TestCase):
             else:
                 self.assertEqual(module.preflight(Path("TWEAK.apk"), "adb", "aapt", "apksigner"),
                                  ("com.study.tweek", old_version, new_version))
+
+    def test_reject_multiple_signers_even_with_matching_digest(self):
+        report = ("Number of signers: 2\\n"
+                  "Signer #1 certificate SHA-256 digest: " + CERT_A + "\\n"
+                  "Signer #2 certificate SHA-256 digest: " + CERT_A)
+        with self.assertRaisesRegex(ValueError, "exactly one APK signer"):
+            module.certificate(report)
+
+    def test_reject_missing_signer_count(self):
+        with self.assertRaisesRegex(ValueError, "exactly one APK signer"):
+            module.certificate("Signer #1 certificate SHA-256 digest: " + CERT_A)
 
     def test_matching_package_certificate_and_higher_version(self):
         self.check_case()
