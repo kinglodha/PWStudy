@@ -48,7 +48,7 @@ jobs:
       - name: Check signing setup protections
         run: python3 -m unittest discover -s tools -p 'test_signing.py' -v
 
-      - name: Check Dev APK verification and packaging
+      - name: Check installed TWEAK update compatibility preflight\n        run: python3 -m unittest discover -s tools -p 'test_installed_tweak_update.py' -v\n\n      - name: Check Dev APK verification and packaging
         run: python3 -m unittest discover -s tools -p 'test_device_apk.py' -v
 
       - name: Run named shade regression tests
