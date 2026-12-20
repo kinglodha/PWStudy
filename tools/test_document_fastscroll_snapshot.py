@@ -40,5 +40,15 @@ class FastScrollSnapshotTests(unittest.TestCase):
         self.assertNotIn("retry.setOnClickListener(v->click.run());", empty)
 
 
+    def test_hiding_empty_state_releases_recovery_callback(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        empty = source.split("void empty(boolean show", 1)[1]
+        hidden = empty.split("if(!show) {", 1)[1].split("return;", 1)[0]
+        self.assertIn("retry.setOnClickListener(null);", hidden)
+        self.assertIn("retry.setVisibility(GONE);", hidden)
+        self.assertLess(hidden.index("retry.setOnClickListener(null);"),
+                        hidden.index("retry.setVisibility(GONE);"))
+
+
 if __name__ == "__main__":
     unittest.main()
