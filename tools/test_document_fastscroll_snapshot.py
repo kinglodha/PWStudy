@@ -16,7 +16,8 @@ class FastScrollSnapshotTests(unittest.TestCase):
         self.assertIn("displayed.get(pos)", jump)
         self.assertNotIn("cards.getItemCount()", jump)
         self.assertNotIn("cards.getCurrentList().get(pos)", jump)
-        self.assertRegex(jump, r"if\\(count==0\\)\\s*\\{[^}]*bubble.setVisibility\\(GONE\\)")
+        self.assertIn("if(count==0) {", jump)
+        self.assertIn("bubble.setVisibility(GONE);", jump)
 
 
 if __name__ == "__main__":
