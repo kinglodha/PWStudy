@@ -7,6 +7,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from apk_signer_digest import signer_digest
+
 
 def run(*args):
     return subprocess.run(args, check=True, text=True, capture_output=True).stdout
@@ -20,10 +22,9 @@ def badging(text):
 
 
 def certificate(text):
-    matches = set(re.findall(r"certificate SHA-256 digest:\s*([0-9a-fA-F]{64})", text))
-    if len(matches) != 1:
-        raise ValueError("Missing or ambiguous APK signing certificate")
-    return next(iter(matches)).lower()
+    # Do not approve ambiguous or multi-signer APKs just because one
+    # certificate digest matches the installed app.
+    return signer_digest(text)
 
 
 def preflight(apk, adb, aapt, apksigner):
