@@ -356,6 +356,12 @@ public class PdfManagerActivity extends Activity {
             public Item cover(Item f) { return f.directory ? index==null?null:index.items.get(index.covers.get(f.id)) : f; }
         });
         grid=new DocumentList(u,cards,new DocumentList.Listener(){
+            public int collapsibleHeight() {
+                int height=0;
+                for(View row:new View[]{header,goalRow,categories,resumeScroll})
+                    if(row.getVisibility()==View.VISIBLE) height+=row.getHeight();
+                return height;
+            }
             public void scroll(boolean collapsed) { visibility(); }
             public void range(List<Item> files,boolean remove) {
                 if(!session.merging) { selection.range(files,remove); updateSelection(); }

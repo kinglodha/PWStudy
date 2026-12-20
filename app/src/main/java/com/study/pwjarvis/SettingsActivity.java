@@ -229,7 +229,7 @@ public class SettingsActivity extends Activity {
         pdfSection.setOrientation(LinearLayout.VERTICAL);
         root.addView(pdfSection);
         addHeading(pdfSection, "PDF VIEWER");
-        addSwitch(pdfSection, "Reading session timer", "Count active reading time in the reader toolbar",
+        addSwitch(pdfSection, "Reading session timer", "Show active reading time when you open Reader actions",
                 safeBoolean("pwstudy_pdf_settings", "session_timer", false),
                 value -> getSharedPreferences("pwstudy_pdf_settings", MODE_PRIVATE).edit().putBoolean("session_timer", value).apply());
         addText(pdfSection, "In an open PDF, tap PDF Tools for offline search, bookmarks, notes, read-aloud, page extraction and merge.", 12, 0xFFADB8C8);

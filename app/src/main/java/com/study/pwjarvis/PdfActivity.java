@@ -58,8 +58,7 @@ public class PdfActivity extends Activity {
     private String[] snippets;
     private int matchIndex;
     private String query;
-    private android.widget.Chronometer timer;
-    private long elapsed;
+    private long elapsed, sessionStart;
     private boolean timing;
     private TextView documentTitle;
     private SeekBar pageSeek;
@@ -109,6 +108,10 @@ public class PdfActivity extends Activity {
         savedFitSetting = PdfReaderSettings.fitWidth(this);
         fitWidth = savedFitSetting;
         themeMode = PdfReaderSettings.theme(this);
+        if (state != null) {
+            fullscreen = state.getBoolean("pdf_fullscreen", false);
+            elapsed = state.getLong("active_reading_ms", 0);
+        }
         if (state != null && state.containsKey("pdf_viewport_zoom")) {
             rotation = state.getInt("pdf_rotation", 0);
             fitWidth = state.getBoolean("pdf_fit_width", fitWidth);
@@ -179,13 +182,6 @@ public class PdfActivity extends Activity {
         fixedHeader.setBackgroundColor(Color.TRANSPARENT);
         TextView back=overlayAction("‹","Back to previous screen",this::finish);
         fixedHeader.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        timer=new android.widget.Chronometer(this);
-        timer.setTextColor(Color.WHITE);
-        timer.setTextSize(14);
-        timer.setVisibility(View.GONE);
-        timer.setContentDescription("Time spent reading this session");
-        if(state!=null) elapsed=state.getLong("active_reading_ms",0);
-        fixedHeader.addView(timer,new LinearLayout.LayoutParams(-2,dp(48)));
         fixedHeader.addView(documentTitle,new LinearLayout.LayoutParams(0,dp(46),1));
         fixedHeader.addView(topScroll,new LinearLayout.LayoutParams(dp(120),dp(48)));
         TextView theme=overlayAction("Theme ▾","Choose reading theme",this::showThemeChoices);
@@ -263,6 +259,7 @@ public class PdfActivity extends Activity {
         // Otherwise the first D-pad press may be consumed by focus traversal.
         image.setFocusableInTouchMode(true);
         setContentView(root);
+        PdfSystemBars.apply(getWindow(), fullscreen);
         image.requestFocus();
         applyTheme(false);
         scheduleControlsHide();
@@ -664,7 +661,9 @@ public class PdfActivity extends Activity {
         int[] order={17,18,19,20,32,31,29,30,27,21,22,23,4,5,6,16,7,8,25,26,11,12,13,14,15,9,24,10,2,3,1,0,28};
         String[] rows=new String[order.length];
         for(int i=0;i<rows.length;i++) rows[i]=actions[order[i]];
-        new AlertDialog.Builder(this).setTitle("Reader actions").setItems(rows,(d,selected)->{
+        String title = timing ? "Reader actions · " +
+                android.text.format.DateUtils.formatElapsedTime(readingMillis()/1000) + " read" : "Reader actions";
+        new AlertDialog.Builder(this).setTitle(title).setItems(rows,(d,selected)->{
             int n=order[selected];
             switch(n){
                 case 0:goHome();break;
@@ -686,7 +685,7 @@ public class PdfActivity extends Activity {
                 case 16:showNamedBookmarks();break;
                 case 17:comfort.show();break;
                 case 18:case 19:case 20:
-                    new PdfBrowse(this,renderer,pageIndex,n-18,rotation,crop,image.getColorFilter(),this::showPage);
+                    new PdfBrowse(this,renderer,pageIndex,n-18,rotation,crop,image.getColorFilter(),fullscreen,this::showPage);
                     break;
                 case 21:history(-1);break;
                 case 22:history(1);break;
@@ -1132,8 +1131,12 @@ public class PdfActivity extends Activity {
 
     private void toggleFullscreen() {
         fullscreen = !fullscreen;
-        if (fullscreen) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        PdfSystemBars.apply(getWindow(), fullscreen);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) PdfSystemBars.apply(getWindow(), fullscreen);
     }
 
     private void showJumpDialog() {
@@ -1209,14 +1212,15 @@ public class PdfActivity extends Activity {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
+    private long readingMillis() {
+        return timing ? elapsed + (android.os.SystemClock.elapsedRealtime() - sessionStart) : elapsed;
+    }
+
     @Override protected void onResume() {
         super.onResume();
-        if(timer!=null) {
-            try { timing=getSharedPreferences("pwstudy_pdf_settings",MODE_PRIVATE).getBoolean("session_timer",false); }
-            catch(ClassCastException invalid) { timing=false; }
-            timer.setVisibility(timing?View.VISIBLE:View.GONE);
-            if(timing) {timer.setBase(android.os.SystemClock.elapsedRealtime()-elapsed);timer.start();}
-        }
+        try { timing=getSharedPreferences("pwstudy_pdf_settings",MODE_PRIVATE).getBoolean("session_timer",false); }
+        catch(ClassCastException invalid) { timing=false; }
+        sessionStart=android.os.SystemClock.elapsedRealtime();
         tapEdges = PdfReaderSettings.tapEdges(this);
         applyComfort();
         controlHandler.removeCallbacks(nightCheck);
@@ -1240,11 +1244,8 @@ public class PdfActivity extends Activity {
     @Override protected void onPause() {
         stopAuto();
         controlHandler.removeCallbacks(nightCheck);
-        if(timing && timer!=null) {
-            timer.stop();
-            elapsed=android.os.SystemClock.elapsedRealtime()-timer.getBase();
-            timing=false;
-        }
+        elapsed=readingMillis();
+        timing=false;
         if(renderer!=null && matrixReady) {
             Bundle position=new Bundle();
             capturePosition(position);
@@ -1436,7 +1437,8 @@ public class PdfActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
-        out.putLong("active_reading_ms",timing?android.os.SystemClock.elapsedRealtime()-timer.getBase():elapsed);
+        out.putLong("active_reading_ms",readingMillis());
+        out.putBoolean("pdf_fullscreen",fullscreen);
         capturePosition(out);
         super.onSaveInstanceState(out);
     }

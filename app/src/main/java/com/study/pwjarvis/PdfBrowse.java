@@ -26,7 +26,7 @@ final class PdfBrowse extends RecyclerView.Adapter<PdfBrowse.Cell> {
     private final TextView position;
 
     PdfBrowse(Activity host, PdfRenderSession session, int start, int mode, int rotation,
-              boolean crop, ColorFilter colors, Jump jump) {
+              boolean crop, ColorFilter colors, boolean fullscreen, Jump jump) {
         this.host=host;
         this.session=session;
         this.mode=mode;
@@ -73,6 +73,7 @@ final class PdfBrowse extends RecyclerView.Adapter<PdfBrowse.Cell> {
         });
         layout.scrollToPositionWithOffset(start,0);
         dialog.show();
+        PdfSystemBars.apply(dialog.getWindow(), fullscreen);
     }
 
     private void updatePosition() {

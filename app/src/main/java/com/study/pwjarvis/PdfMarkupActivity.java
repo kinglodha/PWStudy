@@ -70,6 +70,7 @@ public final class PdfMarkupActivity extends Activity {
             if(r-l!=or-ol || b-t!=ob-ot) { scroll.setTranslationY(0); scroll.setTranslationX(0); }
         });
         setContentView(root);
+        PdfSystemBars.apply(getWindow(), false);
         renderer=new PdfRenderSession(this,id,false);
         renderer.open(error->{
             if(error!=null) { fail(); return; }

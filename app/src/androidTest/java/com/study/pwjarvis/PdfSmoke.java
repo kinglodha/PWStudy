@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -112,9 +113,16 @@ public final class PdfSmoke extends Instrumentation {
                     PdfViewerLauncher.intent(app,"https://example.invalid/document.pdf",0);
                     throw new AssertionError("Remote URI accepted");
                 } catch(IllegalArgumentException expected) { }
+                PdfReaderSettings.setControlsDelay(app,0);
+                app.getSharedPreferences("pwstudy_pdf_settings",0).edit().putBoolean("session_timer",true).commit();
                 Activity reader=launch(path);
                 waitForPage(reader,"3/4");
                 waitForAppWindow(reader);
+                checkReaderChrome(reader,true);
+                tapPage(reader);
+                checkReaderChrome(reader,false);
+                tapPage(reader);
+                checkReaderChrome(reader,true);
                 sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
                 waitForPage(reader,"4/4");
                 screenshot("page",null);
@@ -122,6 +130,7 @@ public final class PdfSmoke extends Instrumentation {
                 Uri uri=FileProvider.getUriForFile(app,app.getPackageName()+".provider",file);
                 Activity granted=launch(PdfViewerLauncher.intent(app,uri.toString(),1));
                 waitForPage(granted,"2/4");
+                checkReaderChrome(granted,true);
                 close(granted);
                 SharedPreferences libraryPrefs=app.getSharedPreferences("pdf_manager",0);
                 boolean preview=libraryPrefs.getBoolean("folder_preview",true);
@@ -141,6 +150,8 @@ public final class PdfSmoke extends Instrumentation {
                     togglePreview(libraryPrefs,preview);
                     preview=!preview;
                     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+                    waitForAppWindow(library);
+                    if(!light) testDocumentDrag(library);
                     close(library);
                 }
                 testRecentHistory(file);
@@ -163,6 +174,78 @@ public final class PdfSmoke extends Instrumentation {
             finish(Activity.RESULT_CANCELED,report);
         }
     }
+    private void tapPage(Activity reader) {
+        runOnMainSync(()->{
+            View page=reader.getWindow().getDecorView();
+            long time=SystemClock.uptimeMillis();
+            touch(page,time,MotionEvent.ACTION_DOWN,page.getHeight()/2f);
+            touch(page,time,MotionEvent.ACTION_UP,page.getHeight()/2f);
+        });
+    }
+    private void checkReaderChrome(Activity reader,boolean controls) {
+        boolean[] ready={false};
+        for(int i=0;i<80;i++) {
+            runOnMainSync(()->{
+                View root=reader.getWindow().getDecorView();
+                View menu=find(root,"Reader options");
+                android.view.WindowInsets bars=root.getRootWindowInsets();
+                ready[0]=menu!=null && menu.isShown()==controls && bars!=null &&
+                        !bars.isVisible(android.view.WindowInsets.Type.statusBars()) &&
+                        find(root,"Time spent reading this session")==null;
+            });
+            if(ready[0]) return;
+            SystemClock.sleep(50);
+        }
+        throw new AssertionError("Reader clock or unexpected toolbar visibility, controls="+controls);
+    }
+    private static void touch(View view,long start,int action,float y) {
+        MotionEvent e=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,view.getWidth()/2f,y,0);
+        try { view.dispatchTouchEvent(e); } finally { e.recycle(); }
+    }
+    // Real three-column library with synthetic rows, without opening any device files.
+    private void testDocumentDrag(Activity library) throws Exception {
+        DocumentList[] result=new DocumentList[1];
+        java.util.List<PdfCatalog.Row> rows=new java.util.ArrayList<>();
+        for(int i=0;i<468;i++) {
+            PdfIndex.Item f=new PdfIndex.Item("test-"+i,"Lesson "+i+".pdf","notes",false,1024,0);
+            rows.add(new PdfCatalog.Row(f,"notes","Physics","",0,0,1,0,0,false,false,false,false,false));
+        }
+        java.util.concurrent.CountDownLatch bound=new java.util.concurrent.CountDownLatch(1);
+        runOnMainSync(()->{
+            View root=library.getWindow().getDecorView();
+            DocumentList grid=(DocumentList)find(root,"Fast scroll through documents").getParent();
+            result[0]=grid;
+            grid.empty.setVisibility(View.GONE);
+            grid.layout.setSpanCount(3);
+            grid.cards.configure("Book Cover",false,false,false,false,120);
+            grid.cards.submitList(rows,bound::countDown);
+        });
+        check(bound.await(5,java.util.concurrent.TimeUnit.SECONDS),"Test documents not bound");
+        waitForIdleSync();
+        DocumentList grid=result[0];
+        dragAndHold(grid,180,false);
+        dragAndHold(grid,-48,true);
+        runOnMainSync(()->grid.list.scrollToPosition(0));
+        waitForIdleSync();
+        check(!grid.collapsed,"Documents header missing at top");
+    }
+    private void dragAndHold(DocumentList grid,int dp,boolean initial) {
+        View list=grid.list;
+        long start=SystemClock.uptimeMillis();
+        float y=list.getHeight()*(dp>0?.85f:.2f);
+        float travel=grid.u.dp(dp);
+        runOnMainSync(()->touch(list,start,MotionEvent.ACTION_DOWN,y));
+        for(int i=1;i<=12;i++) {
+            float finger=y-travel*Math.min(i,8)/8f;
+            runOnMainSync(()->touch(list,start,MotionEvent.ACTION_MOVE,finger));
+            SystemClock.sleep(25);
+            check(grid.collapsed==initial,"Documents header jumped while dragging or holding");
+        }
+        runOnMainSync(()->touch(list,start,MotionEvent.ACTION_UP,y-travel));
+        waitForIdleSync();
+        check(grid.collapsed!=initial,"Header did not settle after scroll "+dp);
+    }
+
     // Require the app's window before sending keys, capturing UI or changing a switch.
     // A sheet has its own window, so only the reader needs an Activity focus check.
     private AccessibilityNodeInfo waitForAppWindow(Activity reader) {

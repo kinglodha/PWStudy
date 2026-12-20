@@ -13,6 +13,7 @@ import static com.study.pwjarvis.DocumentUi.*;
 /** Fast scrolling and checked-range gestures use positions in the displayed diff, never a later scan. */
 final class DocumentList extends FrameLayout {
     interface Listener {
+        int collapsibleHeight();
         void scroll(boolean collapse);
         void range(List<Item> items,boolean remove);
         String bubble(Row row);
@@ -31,7 +32,7 @@ final class DocumentList extends FrameLayout {
     final Button retry;
     int anchor=-1, end=-1;
     boolean remove, jumping, selecting, collapsed;
-    int distance;
+    private int distance, hiddenHeight;
     List<Row> snapshot;
 
     DocumentList(DocumentUi u,PdfCards cards,Listener listener,Runnable refresh) {
@@ -88,16 +89,29 @@ final class DocumentList extends FrameLayout {
         handle.setOnTouchListener(this::jump);
         addView(handle,new LayoutParams(u.dp(48),u.dp(48),Gravity.END));
         list.addOnScrollListener(new RecyclerView.OnScrollListener(){
+            @Override public void onScrollStateChanged(RecyclerView rv,int state) {
+                if(state==RecyclerView.SCROLL_STATE_DRAGGING) distance=0;
+                if(state!=RecyclerView.SCROLL_STATE_IDLE) return;
+                // Resizing the list under a finger changes the next touch's local Y.
+                // Commit at most once, after both dragging and flinging have stopped.
+                int travel=distance;
+                distance=0;
+                if(jumping || anchor>=0 || selecting) return;
+                if(!rv.canScrollVertically(-1)) setCollapsed(false);
+                else if(travel>u.dp(76)) settleHeader(true);
+                else if(travel< -u.dp(28)) settleHeader(false);
+            }
             @Override public void onScrolled(RecyclerView rv,int dx,int dy) {
                 updateHandle();
                 if(jumping || anchor>=0 || selecting) return;
-                if(!rv.canScrollVertically(-1)) setCollapsed(false);
-                else if(rv.getScrollState()!=RecyclerView.SCROLL_STATE_IDLE) {
-                    if((distance>0)!=(dy>0)) distance=0;
-                    distance+=dy;
-                    if(distance>u.dp(76)) setCollapsed(true);
-                    if(distance< -u.dp(28)) setCollapsed(false);
+                if(rv.getScrollState()==RecyclerView.SCROLL_STATE_IDLE) {
+                    // Also restore the header after a tab, filter or fast-scroll jump to the top.
+                    if(!rv.canScrollVertically(-1)) setCollapsed(false);
+                    return;
                 }
+                if(dy==0) return;
+                if((distance>0)!=(dy>0)) distance=0;
+                distance+=dy;
             }
         });
         list.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener(){
@@ -115,9 +129,28 @@ final class DocumentList extends FrameLayout {
         });
     }
 
+    // Keep the same document under the same screen coordinate as the viewport resizes.
+    // At the very beginning there may not be enough content above it to fill the gap.
+    private void settleHeader(boolean collapse) {
+        if(collapsed==collapse) return;
+        int first=layout.findFirstVisibleItemPosition();
+        View row=layout.findViewByPosition(first);
+        if(row==null) return;
+        if(collapse) {
+            hiddenHeight=listener.collapsibleHeight();
+            if(hiddenHeight<=0 || list.computeVerticalScrollOffset()<=hiddenHeight) return;
+        }
+        android.graphics.Rect bounds=new android.graphics.Rect();
+        layout.getDecoratedBoundsWithMargins(row,bounds);
+        int offset=bounds.top-list.getPaddingTop()+(collapse?hiddenHeight:-hiddenHeight);
+        layout.scrollToPositionWithOffset(first,offset);
+        setCollapsed(collapse);
+    }
+
     void setCollapsed(boolean value) {
+        distance=0;
         if (collapsed==value) return;
-        collapsed=value; distance=0;
+        collapsed=value;
         listener.scroll(value);
     }
     void startRange(Item file,boolean remove) {
@@ -168,7 +201,9 @@ final class DocumentList extends FrameLayout {
     void hideHandle() { if(!jumping) handle.setVisibility(GONE); }
     boolean jump(View v,MotionEvent e) {
         if(e.getActionMasked()==MotionEvent.ACTION_UP || e.getActionMasked()==MotionEvent.ACTION_CANCEL) {
-            jumping=false; bubble.setVisibility(GONE); updateHandle(); return true;
+            jumping=false; bubble.setVisibility(GONE); updateHandle();
+            if(!list.canScrollVertically(-1)) setCollapsed(false);
+            return true;
         }
         int count=cards.getItemCount();
         if(count==0) return false;
