@@ -24,7 +24,7 @@ class DocumentRangeSnapshotTests(unittest.TestCase):
         reset = method.index("finishRange();")
         lookup = method.index("List<Row> displayed=cards.getCurrentList();")
         self.assertLess(reset, lookup)
-        self.assertIn("if(file==null || file.directory) return;", method[reset:lookup])
+        self.assertIn("if(file==null || file.directory || file.id==null || file.id.isEmpty()) return;", method[reset:lookup])
         self.assertIn("snapshot=displayed;", method[lookup:])
         self.assertIn("anchor=end=i;", method[lookup:])
 
@@ -36,6 +36,14 @@ class DocumentRangeSnapshotTests(unittest.TestCase):
         self.assertNotIn("snapshot=", method[:loop])
         self.assertIn("snapshot=displayed;", method[loop:])
         self.assertIn("list.requestDisallowInterceptTouchEvent(true);", method[loop:])
+
+    def test_malformed_rows_are_skipped_before_id_comparison(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        method = source.split("void startRange(Item file,boolean remove) {", 1)[1].split(
+            "void moveRange(MotionEvent e)", 1)[0]
+        self.assertIn("Item candidate=displayed.get(i).file;", method)
+        self.assertIn("candidate==null || candidate.directory || !file.id.equals(candidate.id)", method)
+        self.assertLess(method.index("file.id==null"), method.index("file.id.equals(candidate.id)"))
 
     def test_finishing_selection_clears_snapshot(self):
         source = SOURCE.read_text(encoding="utf-8")
