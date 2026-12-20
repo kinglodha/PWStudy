@@ -82,6 +82,9 @@ jobs:
       - name: Run bounded Recent PDF decode regression tests
         run: python3 -m unittest discover -s tools -p 'test_recent_decode_depth_guard.py' -v
 
+      - name: Run PDF immersive system-bar regression tests
+        run: python3 -m unittest discover -s tools -p 'test_pdf_resume_system_bars.py' -v
+
       - name: Run PDF Reader progress regression tests
         run: python3 -m unittest discover -s tools -p 'test_reader_*.py' -v
 
