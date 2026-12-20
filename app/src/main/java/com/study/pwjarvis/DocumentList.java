@@ -249,8 +249,10 @@ final class DocumentList extends FrameLayout {
         art.setImageDrawable(u.icon(access?FOLDER:SEARCH,u.accent,42));
         art.setVisibility(getHeight()>u.dp(170)?VISIBLE:GONE);
         hint.setText(message);
-        retry.setText(action);
-        retry.setVisibility(action.isEmpty()?GONE:VISIBLE);
-        retry.setOnClickListener(v->click.run());
+        // Empty states without a valid recovery action must never expose a dead button.
+        boolean canRetry=action!=null && !action.isEmpty() && click!=null;
+        retry.setText(action==null?"":action);
+        retry.setVisibility(canRetry?VISIBLE:GONE);
+        retry.setOnClickListener(canRetry?v->click.run():null);
     }
 }
