@@ -205,14 +205,21 @@ final class DocumentList extends FrameLayout {
             if(!list.canScrollVertically(-1)) setCollapsed(false);
             return true;
         }
-        int count=cards.getItemCount();
-        if(count==0) return false;
+        // DiffUtil can publish a new list between adapter count and row lookup.
+        // Use one immutable submitted-list snapshot for both position and bubble.
+        List<Row> displayed=cards.getCurrentList();
+        int count=displayed.size();
+        if(count==0) {
+            jumping=false;
+            bubble.setVisibility(GONE);
+            return false;
+        }
         jumping=true;
         float travel=Math.max(1,getHeight()-u.dp(48));
         float y=Math.min(travel,Math.max(0,v.getTranslationY()+e.getY()-u.dp(24)));
         int pos=Math.round((count-1)*y/travel);
         bubble.setVisibility(VISIBLE); bubble.setTranslationY(y);
-        bubble.setText(listener.bubble(cards.getCurrentList().get(pos)));
+        bubble.setText(listener.bubble(displayed.get(pos)));
         v.setTranslationY(y);
         layout.scrollToPositionWithOffset(pos,0);
         return true;
