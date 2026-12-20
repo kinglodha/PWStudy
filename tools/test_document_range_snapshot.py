@@ -12,7 +12,7 @@ class DocumentRangeSnapshotTests(unittest.TestCase):
             "void finishRange()", 1)[0]
         guard = method.index("if(snapshot!=cards.getCurrentList())")
         cancel = method.index("finishRange();", guard)
-        lookup = method.index("snapshot.get(i).file")
+        lookup = method.index("snapshot.get(i)")
         self.assertLess(guard, lookup)
         self.assertLess(cancel, lookup)
         self.assertIn("return;", method[cancel:lookup])
@@ -44,6 +44,15 @@ class DocumentRangeSnapshotTests(unittest.TestCase):
         self.assertIn("Item candidate=displayed.get(i).file;", method)
         self.assertIn("candidate==null || candidate.directory || !file.id.equals(candidate.id)", method)
         self.assertLess(method.index("file.id==null"), method.index("file.id.equals(candidate.id)"))
+
+    def test_move_range_skips_null_and_invalid_items(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        method = source.split("void moveRange(MotionEvent e) {", 1)[1].split(
+            "void finishRange()", 1)[0]
+        self.assertIn("Row row=snapshot.get(i);", method)
+        self.assertIn("Item item=row==null?null:row.file;", method)
+        self.assertIn("item!=null && !item.directory && item.id!=null && !item.id.isEmpty()", method)
+        self.assertLess(method.index("item!=null"), method.index("range.add(item)"))
 
     def test_finishing_selection_clears_snapshot(self):
         source = SOURCE.read_text(encoding="utf-8")
