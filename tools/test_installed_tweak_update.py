@@ -20,20 +20,25 @@ class UpdatePreflightTests(unittest.TestCase):
                          ("com.study.tweek", 102000))
         with self.assertRaises(ValueError):
             module.badging("no package")
+        self.assertEqual(module.minimum_sdk("sdkVersion:'23'\n"), 23)
+        with self.assertRaisesRegex(ValueError, "minimum Android SDK"):
+            module.minimum_sdk("targetSdkVersion:'35'")
         with self.assertRaises(ValueError):
             module.certificate("certificate SHA-256 digest: " + CERT_A + "\n"
                                "certificate SHA-256 digest: " + CERT_B)
 
     def check_case(self, *, new_package="com.study.tweek", new_version=101000,
                    old_version=100999, new_cert=CERT_A, old_cert=CERT_A,
-                   expected_error=None):
+                   expected_error=None, min_sdk=23, device_sdk=35):
         def fake_run(*args):
             if args[0] == "adb":
+                if "getprop" in args:
+                    return str(device_sdk) + "\n"
                 return "package:/data/app/example/base.apk\n"
             if args[0] == "aapt":
                 version = old_version if args[-1].endswith("installed.apk") else new_version
                 package = "com.study.tweek" if args[-1].endswith("installed.apk") else new_package
-                return f"package: name='{package}' versionCode='{version}'"
+                return f"package: name='{package}' versionCode='{version}'\nsdkVersion:'{min_sdk}'"
             if args[0] == "apksigner":
                 digest = old_cert if args[-1].endswith("installed.apk") else new_cert
                 return "Number of signers: 1\nSigner #1 certificate SHA-256 digest: " + digest
@@ -58,6 +63,13 @@ class UpdatePreflightTests(unittest.TestCase):
     def test_reject_missing_signer_count(self):
         with self.assertRaisesRegex(ValueError, "exactly one APK signer"):
             module.certificate("Signer #1 certificate SHA-256 digest: " + CERT_A)
+
+    def test_reject_apk_requiring_newer_android(self):
+        self.check_case(min_sdk=36, device_sdk=35,
+                        expected_error="APK requires Android API 36, device has 35")
+
+    def test_reject_unknown_device_android_sdk(self):
+        self.check_case(device_sdk="unknown", expected_error="Device Android SDK unavailable")
 
     def test_matching_package_certificate_and_higher_version(self):
         self.check_case()
