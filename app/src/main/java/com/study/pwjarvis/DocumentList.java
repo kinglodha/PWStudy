@@ -160,7 +160,8 @@ final class DocumentList extends FrameLayout {
         if(file==null || file.directory || file.id==null || file.id.isEmpty()) return;
         List<Row> displayed=cards.getCurrentList();
         for(int i=0;i<displayed.size();i++) {
-            Item candidate=displayed.get(i).file;
+            Row row=displayed.get(i);
+            Item candidate=row==null?null:row.file;
             if(candidate==null || candidate.directory || !file.id.equals(candidate.id)) continue;
             snapshot=displayed;
             anchor=end=i;
