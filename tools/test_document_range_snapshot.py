@@ -17,6 +17,26 @@ class DocumentRangeSnapshotTests(unittest.TestCase):
         self.assertLess(cancel, lookup)
         self.assertIn("return;", method[cancel:lookup])
 
+    def test_new_range_clears_stale_anchor_before_looking_up_item(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        method = source.split("void startRange(Item file,boolean remove) {", 1)[1].split(
+            "void moveRange(MotionEvent e)", 1)[0]
+        reset = method.index("finishRange();")
+        lookup = method.index("List<Row> displayed=cards.getCurrentList();")
+        self.assertLess(reset, lookup)
+        self.assertIn("if(file==null || file.directory) return;", method[reset:lookup])
+        self.assertIn("snapshot=displayed;", method[lookup:])
+        self.assertIn("anchor=end=i;", method[lookup:])
+
+    def test_missing_item_does_not_capture_snapshot_or_intercept_touch(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        method = source.split("void startRange(Item file,boolean remove) {", 1)[1].split(
+            "void moveRange(MotionEvent e)", 1)[0]
+        loop = method.index("for(int i=0;i<displayed.size();i++)")
+        self.assertNotIn("snapshot=", method[:loop])
+        self.assertIn("snapshot=displayed;", method[loop:])
+        self.assertIn("list.requestDisallowInterceptTouchEvent(true);", method[loop:])
+
     def test_finishing_selection_clears_snapshot(self):
         source = SOURCE.read_text(encoding="utf-8")
         method = source.split("void finishRange() {", 1)[1].split(
