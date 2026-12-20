@@ -232,8 +232,13 @@ final class DocumentList extends FrameLayout {
         float travel=Math.max(1,getHeight()-u.dp(48));
         float y=Math.min(travel,Math.max(0,v.getTranslationY()+e.getY()-u.dp(24)));
         int pos=Math.round((count-1)*y/travel);
-        bubble.setVisibility(VISIBLE); bubble.setTranslationY(y);
-        bubble.setText(listener.bubble(displayed.get(pos)));
+        Row selected=displayed.get(pos);
+        // A malformed catalog row must not crash the fast-scroll gesture.
+        // Keep navigation usable even when its bubble label is unavailable.
+        String label=selected==null?null:listener.bubble(selected);
+        bubble.setVisibility(label==null || label.isEmpty()?GONE:VISIBLE);
+        bubble.setTranslationY(y);
+        if(label!=null) bubble.setText(label);
         v.setTranslationY(y);
         layout.scrollToPositionWithOffset(pos,0);
         return true;
