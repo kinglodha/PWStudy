@@ -1,0 +1,23 @@
+"""Source regression for the DocumentList fast-scroll async-diff safety contract."""
+from pathlib import Path
+import re
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[1] / "app/src/main/java/com/study/pwjarvis/DocumentList.java"
+
+
+class FastScrollSnapshotTests(unittest.TestCase):
+    def test_bubble_position_uses_one_displayed_snapshot(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        jump = source.split("boolean jump(View v,MotionEvent e) {", 1)[1].split(
+            "void empty(boolean show", 1)[0]
+        self.assertIn("List<Row> displayed=cards.getCurrentList();", jump)
+        self.assertIn("int count=displayed.size();", jump)
+        self.assertIn("displayed.get(pos)", jump)
+        self.assertNotIn("cards.getItemCount()", jump)
+        self.assertNotIn("cards.getCurrentList().get(pos)", jump)
+        self.assertRegex(jump, r"if\\(count==0\\)\\s*\\{[^}]*bubble.setVisibility\\(GONE\\)")
+
+
+if __name__ == "__main__":
+    unittest.main()
