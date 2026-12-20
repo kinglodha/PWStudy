@@ -21,6 +21,14 @@ def badging(text):
     return match.group(1), int(match.group(2))
 
 
+def minimum_sdk(text):
+    """Read the APK minimum Android API level; fail closed if unavailable."""
+    match = re.search(r"^sdkVersion:'([0-9]+)'\\s*$", text, re.M)
+    if not match:
+        raise ValueError("APK minimum Android SDK unavailable")
+    return int(match.group(1))
+
+
 def certificate(text):
     # Do not approve ambiguous or multi-signer APKs just because one
     # certificate digest matches the installed app.
@@ -28,7 +36,15 @@ def certificate(text):
 
 
 def preflight(apk, adb, aapt, apksigner):
-    package, new_version = badging(run(aapt, "dump", "badging", str(apk)))
+    apk_badging = run(aapt, "dump", "badging", str(apk))
+    package, new_version = badging(apk_badging)
+    required_sdk = minimum_sdk(apk_badging)
+    device_sdk_text = run(adb, "shell", "getprop", "ro.build.version.sdk").strip()
+    if not device_sdk_text.isdecimal():
+        raise ValueError("Device Android SDK unavailable")
+    device_sdk = int(device_sdk_text)
+    if device_sdk < required_sdk:
+        raise ValueError(f"APK requires Android API {required_sdk}, device has {device_sdk}")
     if package != "com.study.tweek":
         raise ValueError("Not a standard TWEAK update: " + package)
     new_cert = certificate(run(apksigner, "verify", "--print-certs", str(apk)))
