@@ -21,6 +21,8 @@ class UpdatePreflightTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             module.badging("no package")
         self.assertEqual(module.minimum_sdk("sdkVersion:'23'\n"), 23)
+        self.assertEqual(module.minimum_sdk("sdkVersion:'23'\r\n"), 23)
+        self.assertEqual(module.minimum_sdk("sdkVersion:'35'  \n"), 35)
         with self.assertRaisesRegex(ValueError, "minimum Android SDK"):
             module.minimum_sdk("targetSdkVersion:'35'")
         with self.assertRaises(ValueError):
