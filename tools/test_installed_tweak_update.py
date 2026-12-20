@@ -49,8 +49,8 @@ class UpdatePreflightTests(unittest.TestCase):
                                  ("com.study.tweek", old_version, new_version))
 
     def test_reject_multiple_signers_even_with_matching_digest(self):
-        report = ("Number of signers: 2\\n"
-                  "Signer #1 certificate SHA-256 digest: " + CERT_A + "\\n"
+        report = ("Number of signers: 2\n"
+                  "Signer #1 certificate SHA-256 digest: " + CERT_A + "\n"
                   "Signer #2 certificate SHA-256 digest: " + CERT_A)
         with self.assertRaisesRegex(ValueError, "exactly one APK signer"):
             module.certificate(report)
