@@ -184,8 +184,9 @@ final class DocumentList extends FrameLayout {
         List<Item> range=new ArrayList<>();
         int step=position>end?1:-1;
         for(int i=end+step;i!=position+step;i+=step) {
-            Item item=snapshot.get(i).file;
-            if(!item.directory) range.add(item);
+            Row row=snapshot.get(i);
+            Item item=row==null?null:row.file;
+            if(item!=null && !item.directory && item.id!=null && !item.id.isEmpty()) range.add(item);
         }
         end=position;
         if(!range.isEmpty()) listener.range(range,remove);
