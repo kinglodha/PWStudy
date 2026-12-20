@@ -1218,6 +1218,9 @@ public class PdfActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        // Dialogs, external pickers and OEM window transitions may reveal the clock.
+        // Reapply the reader-only system bar policy whenever reading resumes.
+        PdfSystemBars.apply(getWindow(), fullscreen);
         try { timing=getSharedPreferences("pwstudy_pdf_settings",MODE_PRIVATE).getBoolean("session_timer",false); }
         catch(ClassCastException invalid) { timing=false; }
         sessionStart=android.os.SystemClock.elapsedRealtime();
