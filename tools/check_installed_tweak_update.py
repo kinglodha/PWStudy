@@ -23,7 +23,7 @@ def badging(text):
 
 def minimum_sdk(text):
     """Read the APK minimum Android API level; fail closed if unavailable."""
-    match = re.search(r"^sdkVersion:'([0-9]+)'\\s*$", text, re.M)
+    match = re.search(r"^sdkVersion:'([0-9]+)'[ \t]*$", text, re.M)
     if not match:
         raise ValueError("APK minimum Android SDK unavailable")
     return int(match.group(1))
