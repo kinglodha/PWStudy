@@ -165,6 +165,12 @@ final class DocumentList extends FrameLayout {
     }
     void moveRange(MotionEvent e) {
         if(anchor<0) return;
+        // An async filter/sort may replace the displayed list during a gesture.
+        // Cancel rather than selecting unrelated rows at the old positions.
+        if(snapshot!=cards.getCurrentList()) {
+            finishRange();
+            return;
+        }
         View child=list.findChildViewUnder(e.getX(),e.getY());
         if(child==null) return;
         int position=list.getChildAdapterPosition(child);
