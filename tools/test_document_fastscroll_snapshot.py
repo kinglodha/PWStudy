@@ -20,5 +20,15 @@ class FastScrollSnapshotTests(unittest.TestCase):
         self.assertIn("bubble.setVisibility(GONE);", jump)
 
 
+    def test_null_catalog_rows_do_not_reach_bubble_callback(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        jump = source.split("boolean jump(View v,MotionEvent e) {", 1)[1].split(
+            "void empty(boolean show", 1)[0]
+        self.assertIn("Row selected=displayed.get(pos);", jump)
+        self.assertIn("selected==null?null:listener.bubble(selected)", jump)
+        self.assertIn("label==null || label.isEmpty()?GONE:VISIBLE", jump)
+        self.assertNotIn("listener.bubble(displayed.get(pos))", jump)
+
+
 if __name__ == "__main__":
     unittest.main()
