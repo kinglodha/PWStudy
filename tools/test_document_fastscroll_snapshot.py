@@ -30,5 +30,15 @@ class FastScrollSnapshotTests(unittest.TestCase):
         self.assertNotIn("listener.bubble(displayed.get(pos))", jump)
 
 
+    def test_empty_state_requires_a_nonempty_action_and_callback(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        empty = source.split("void empty(boolean show", 1)[1]
+        self.assertIn("action!=null && !action.isEmpty() && click!=null", empty)
+        self.assertIn("retry.setText(action==null?\"\":action);", empty)
+        self.assertIn("retry.setVisibility(canRetry?VISIBLE:GONE);", empty)
+        self.assertIn("retry.setOnClickListener(canRetry?v->click.run():null);", empty)
+        self.assertNotIn("retry.setOnClickListener(v->click.run());", empty)
+
+
 if __name__ == "__main__":
     unittest.main()
