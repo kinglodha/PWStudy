@@ -41,7 +41,9 @@ class DocumentRangeSnapshotTests(unittest.TestCase):
         source = SOURCE.read_text(encoding="utf-8")
         method = source.split("void startRange(Item file,boolean remove) {", 1)[1].split(
             "void moveRange(MotionEvent e)", 1)[0]
-        self.assertIn("Item candidate=displayed.get(i).file;", method)
+        self.assertIn("Row row=displayed.get(i);", method)
+        self.assertIn("Item candidate=row==null?null:row.file;", method)
+        self.assertLess(method.index("row==null"), method.index("file.id.equals(candidate.id)"))
         self.assertIn("candidate==null || candidate.directory || !file.id.equals(candidate.id)", method)
         self.assertLess(method.index("file.id==null"), method.index("file.id.equals(candidate.id)"))
 
