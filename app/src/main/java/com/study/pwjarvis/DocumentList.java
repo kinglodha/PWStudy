@@ -154,9 +154,13 @@ final class DocumentList extends FrameLayout {
         listener.scroll(value);
     }
     void startRange(Item file,boolean remove) {
-        if(file.directory) return;
-        snapshot=cards.getCurrentList();
-        for(int i=0;i<snapshot.size();i++) if(snapshot.get(i).file.id.equals(file.id)) {
+        // A recycled row can request a new gesture after its item was filtered out.
+        // Never keep an earlier anchor or a stale snapshot in that case.
+        finishRange();
+        if(file==null || file.directory) return;
+        List<Row> displayed=cards.getCurrentList();
+        for(int i=0;i<displayed.size();i++) if(displayed.get(i).file.id.equals(file.id)) {
+            snapshot=displayed;
             anchor=end=i;
             this.remove=remove;
             list.requestDisallowInterceptTouchEvent(true);
