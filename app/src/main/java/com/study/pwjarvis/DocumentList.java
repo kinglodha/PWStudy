@@ -157,9 +157,11 @@ final class DocumentList extends FrameLayout {
         // A recycled row can request a new gesture after its item was filtered out.
         // Never keep an earlier anchor or a stale snapshot in that case.
         finishRange();
-        if(file==null || file.directory) return;
+        if(file==null || file.directory || file.id==null || file.id.isEmpty()) return;
         List<Row> displayed=cards.getCurrentList();
-        for(int i=0;i<displayed.size();i++) if(displayed.get(i).file.id.equals(file.id)) {
+        for(int i=0;i<displayed.size();i++) {
+            Item candidate=displayed.get(i).file;
+            if(candidate==null || candidate.directory || !file.id.equals(candidate.id)) continue;
             snapshot=displayed;
             anchor=end=i;
             this.remove=remove;
