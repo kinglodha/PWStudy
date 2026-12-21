@@ -28,5 +28,10 @@ class PdfResumeSystemBarsTests(unittest.TestCase):
         self.assertIn("else bars.show(WindowInsetsCompat.Type.navigationBars());", BARS)
 
 
+    def test_pdf_content_scheme_is_case_insensitive_for_renderer(self):
+        self.assertIn('"content".equalsIgnoreCase(uri.getScheme())?uri.toString():documentId', ACTIVITY)
+        self.assertNotIn('"content".equals(uri.getScheme())?uri.toString():documentId', ACTIVITY)
+
+
 if __name__ == "__main__":
     unittest.main()
