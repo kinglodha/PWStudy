@@ -29,8 +29,8 @@ public final class PdfRecentHistory {
             // a provider decodes the URI before opening a document.
             String decoded = id;
             // Providers may decode percent escapes more than once. Reject nested
-            // encoded controls (for example %2500) before persisting history.
-            // Bound decoding to avoid untrusted, deeply nested identifiers.
+            // encoded controls before persisting history. Bound decoding to avoid
+            // untrusted, deeply nested identifiers.
             for (int depth = 0; depth < 4; depth++) {
                 String next = Uri.decode(decoded);
                 for (int i = 0; i < next.length(); i++) {
@@ -40,36 +40,33 @@ public final class PdfRecentHistory {
                 if (next.equals(decoded)) break;
                 decoded = next;
             }
-            // An encoded leading slash can turn a local path into an
-            // authority-style //path after a provider decodes it. Reject that
-            // ambiguity at every supported decoding depth.
-            // Reject identifiers whose escape layers exceed the inspection limit.
-            // Otherwise a provider that decodes once more could uncover a NUL
-            // or an authority-style path hidden behind deeply nested escapes.
+            // Refuse identifiers that still contain another decoding layer.
             if (!Uri.decode(decoded).equals(decoded)) return false;
             if (decoded.startsWith("//")) return false;
             // Apply decoded-character checks to absolute local paths too.
-            // Previously /folder/%00.pdf bypassed this validation.
-            // Reject directory identifiers even when the final slash is encoded.
             if (id.startsWith("/")) return id.length() > 1 && !decoded.endsWith("/");
             Uri uri = Uri.parse(id);
             String scheme = uri.getScheme();
             if ("content".equalsIgnoreCase(scheme)) {
                 // A bare provider authority is not a PDF document identifier.
-                // Do not persist it as a Recent PDF that cannot be opened.
                 String path = uri.getPath();
-                return uri.getAuthority() != null && !uri.getAuthority().isEmpty()
-                    && path != null && !path.isEmpty() && !"/".equals(path);
+                if (uri.getAuthority() == null || uri.getAuthority().isEmpty()
+                        || path == null || path.isEmpty()) return false;
+                // getPath() decodes one layer and excludes query/fragment text.
+                // Inspect only the path so a query ending in '/' cannot change
+                // document classification, while encoded path separators cannot
+                // disguise a directory as a document.
+                for (int depth = 1; depth < 4 && path.indexOf('%') >= 0; depth++) {
+                    path = Uri.decode(path);
+                }
+                return path.startsWith("/") && path.length() > 1
+                    && !path.startsWith("//") && !path.endsWith("/");
             }
             if ("file".equalsIgnoreCase(scheme)) {
-                // Local PDF history must never accept remote file authorities or
-                // relative paths masquerading as device files.
+                // Local file history must never accept remote or relative paths.
                 String authority = uri.getAuthority();
                 String path = uri.getPath();
                 if ((authority != null && !authority.isEmpty()) || path == null) return false;
-                // getPath() has decoded one layer and excluded any query or fragment.
-                // Apply the same four-layer limit to the path alone. A slash in a
-                // query must neither disguise a directory nor hide a valid file.
                 for (int depth = 1; depth < 4 && path.indexOf('%') >= 0; depth++) {
                     path = Uri.decode(path);
                 }
@@ -91,16 +88,9 @@ public final class PdfRecentHistory {
             Log.w("TweakRecentPdf", "Could not read PDF history", error);
             return new ArrayList<>();
         }
-        // An identifier may appear in both the normal and recovery sets after
-        // a legacy preference repair. Display it once, keeping its timestamp.
         Set<String> uniqueIds = new LinkedHashSet<>();
-        // Keep new opens visible even if an older install stored "recent" with
-        // an incompatible type. The original value is left untouched.
         Object recent = saved.get("recent");
         Object recovered = saved.get("recent_recovery");
-        // A damaged or concurrently modified legacy set can throw while being
-        // traversed. Keep any valid entries already collected rather than crash
-        // the Recent PDFs screen or rewrite the stored preferences.
         for (Object source : new Object[]{recent, recovered}) {
             if (!(source instanceof Set<?>)) continue;
             try {
@@ -114,8 +104,6 @@ public final class PdfRecentHistory {
             }
         }
         List<String> ids = new ArrayList<>(uniqueIds);
-        // Sort from a single preferences snapshot: avoid repeated disk-backed lookups
-        // for each comparator invocation when a large PDF library is opened.
         ids.sort((a, b) -> {
             long ta = timestamp(saved.get("recent:" + a));
             long tb = timestamp(saved.get("recent:" + b));
@@ -149,23 +137,16 @@ public final class PdfRecentHistory {
         }
     }
 
-    // Serialize in-process history updates so concurrent PDF opens and rename callbacks
+    // Serialize in-process history updates so concurrent opens and rename callbacks
     // cannot both read the same old set and overwrite one another's additions.
     public static synchronized void record(Context c, String id, String name) {
         if (!validId(id)) return;
         try {
             SharedPreferences p = prefs(c);
-            // Read the stored set directly. ids(c) intentionally returns an empty
-            // list on read errors; using that fallback here could silently replace
-            // the user's entire Recent PDFs history after a transient failure.
             Map<String, ?> snapshot = p.getAll();
             Object raw = snapshot.get("recent");
-            // An incompatible preference type must not prevent newly opened PDFs
-            // from appearing, or be overwritten while attempting recovery.
             boolean recover = raw != null && !(raw instanceof Set<?>);
             if (raw instanceof Set<?>) {
-                // A legacy mixed-type set cannot safely be rewritten as StringSet.
-                // Preserve it verbatim and record new opens in the recovery set.
                 for (Object entry : (Set<?>) raw) {
                     if (!(entry instanceof String)) {
                         recover = true;
@@ -173,31 +154,21 @@ public final class PdfRecentHistory {
                     }
                 }
             }
-            // Keep updating an identifier in the set that already owns it.
-            // A repaired normal set can coexist with older recovery entries;
-            // writing the same URI to both sets would create stale duplicates
-            // and complicate subsequent rename and deletion callbacks.
             Object recoveryValue = snapshot.get("recent_recovery");
             if (!recover && (raw == null || (raw instanceof Set<?> && !((Set<?>) raw).contains(id)))
                     && recoveryValue instanceof Set<?> && ((Set<?>) recoveryValue).contains(id)) {
                 recover = true;
             }
             String key = recover ? "recent_recovery" : "recent";
-            // The recovery preference can itself have an incompatible legacy
-            // type. Never overwrite either malformed value just to record an open.
             Object storedValue = snapshot.get(key);
             if (storedValue != null && !(storedValue instanceof Set<?>)) {
                 Log.w("TweakRecentPdf", "History set has an incompatible type: " + key);
                 return;
             }
-            // Preserve historical entries verbatim on writes. ids() filters invalid
-            // identifiers for display, but recording a new PDF must not erase
-            // older entries that may be recoverable after a provider change.
             Set<String> ids = new HashSet<>();
             if (storedValue instanceof Set<?>) {
                 for (Object entry : (Set<?>) storedValue) {
                     if (!(entry instanceof String)) {
-                        // Do not silently discard an unrecognized historical entry.
                         Log.w("TweakRecentPdf", "History contains a non-string entry");
                         return;
                     }
@@ -205,8 +176,6 @@ public final class PdfRecentHistory {
                 }
             }
             ids.add(id);
-            // A caller may know the URI before its display name has loaded. Do not
-            // erase an earlier useful title when that asynchronous lookup is empty.
             SharedPreferences.Editor edit = p.edit().putStringSet(key, ids)
                 .putLong("recent:" + id, System.currentTimeMillis());
             if (name != null && !name.trim().isEmpty()) {
@@ -214,8 +183,6 @@ public final class PdfRecentHistory {
             }
             edit.apply();
         } catch (RuntimeException error) {
-            // History is optional: a failed preferences write must not interrupt
-            // opening a PDF or crash the reader on a damaged storage state.
             Log.w("TweakRecentPdf", "Could not record PDF history", error);
         }
     }
@@ -247,127 +214,95 @@ public final class PdfRecentHistory {
         if (!validId(oldId) || !validId(newId)) return;
         try {
             SharedPreferences p = prefs(c);
-        // Read the stored set directly: ids(c) returns an empty list on a
-        // preferences read failure, which must never become a destructive write.
-        Map<String, ?> snapshot = p.getAll();
-        Object raw = snapshot.get("recent");
-        Object recoveryValue = snapshot.get("recent_recovery");
-        // Select the set containing the source before validating its contents.
-        // A damaged or absent normal set must not block renaming an independently
-        // saved recovery entry, and neither set may be silently rewritten.
-        boolean recover = raw != null && !(raw instanceof Set<?>);
-        if (!recover && (raw == null || (raw instanceof Set<?> && !((Set<?>) raw).contains(oldId)))
-                && recoveryValue instanceof Set<?> && ((Set<?>) recoveryValue).contains(oldId)) {
-            recover = true;
-        }
-        String key = recover ? "recent_recovery" : "recent";
-        // Read from the same snapshot used to choose the history key. A
-        // malformed recovery preference must not be replaced by an empty set,
-        // and a mixed-type set must not lose entries during a rename.
-        Object storedValue = snapshot.get(key);
-        if (storedValue != null && !(storedValue instanceof Set<?>)) {
-            Log.w("TweakRecentPdf", "Cannot rename malformed history set: " + key);
-            return;
-        }
-        Set<String> ids = new HashSet<>();
-        if (storedValue instanceof Set<?>) {
-            for (Object entry : (Set<?>) storedValue) {
-                if (!(entry instanceof String)) {
-                    Log.w("TweakRecentPdf", "Cannot rename history with non-string entries");
-                    return;
-                }
-                ids.add((String) entry);
+            Map<String, ?> snapshot = p.getAll();
+            Object raw = snapshot.get("recent");
+            Object recoveryValue = snapshot.get("recent_recovery");
+            boolean recover = raw != null && !(raw instanceof Set<?>);
+            if (!recover && (raw == null || (raw instanceof Set<?> && !((Set<?>) raw).contains(oldId)))
+                    && recoveryValue instanceof Set<?> && ((Set<?>) recoveryValue).contains(oldId)) {
+                recover = true;
             }
-        }
-        // Recovery entries may outlive a repaired normal preference. Rename the
-        // set actually containing the source rather than silently ignoring it.
-        Set<?> recoveryIds = recoveryValue instanceof Set<?> ? (Set<?>) recoveryValue
-            : Collections.emptySet();
-        // A metadata-only rename can keep the same URI. Removing and re-adding
-        // the same preference keys would otherwise erase its existing title.
-        if (oldId.equals(newId)) {
-            // Ignore late metadata callbacks after this PDF was removed from history.
+            String key = recover ? "recent_recovery" : "recent";
+            Object storedValue = snapshot.get(key);
+            if (storedValue != null && !(storedValue instanceof Set<?>)) {
+                Log.w("TweakRecentPdf", "Cannot rename malformed history set: " + key);
+                return;
+            }
+            Set<String> ids = new HashSet<>();
+            if (storedValue instanceof Set<?>) {
+                for (Object entry : (Set<?>) storedValue) {
+                    if (!(entry instanceof String)) {
+                        Log.w("TweakRecentPdf", "Cannot rename history with non-string entries");
+                        return;
+                    }
+                    ids.add((String) entry);
+                }
+            }
+            Set<?> recoveryIds = recoveryValue instanceof Set<?> ? (Set<?>) recoveryValue
+                : Collections.emptySet();
+            if (oldId.equals(newId)) {
+                if (!ids.contains(oldId)) return;
+                if (name != null && !name.trim().isEmpty()) {
+                    p.edit().putString("recent_name:" + oldId, name).apply();
+                }
+                return;
+            }
             if (!ids.contains(oldId)) return;
-            if (name != null && !name.trim().isEmpty()) {
-                p.edit().putString("recent_name:" + oldId, name).apply();
-            }
-            return;
-        }
-        // Ignore stale callbacks for documents that are no longer in history.
-        // In particular, do not overwrite an existing destination entry with
-        // metadata from an unrelated or previously removed source document.
-        if (!ids.contains(oldId)) return;
-        // A stale rename callback must not overwrite an independently tracked
-        // destination PDF or its reading position and display name.
-        // A destination recorded in either history set must not be replaced.
-        Object normalValue = snapshot.get("recent");
-        if (ids.contains(newId)
-            || (normalValue instanceof Set<?> && ((Set<?>) normalValue).contains(newId))
-            || recoveryIds.contains(newId)) return;
-        // The same URI can exist in both history sets after legacy recovery.
-        // Move it out of both sets atomically so a stale duplicate does not
-        // reappear with missing metadata after the rename.
-        Set<String> recoveredAfterRename = null;
-        Set<String> normalAfterRename = null;
-        if (!recover && recoveryIds.contains(oldId)) {
-            recoveredAfterRename = new HashSet<>();
-            for (Object entry : recoveryIds) {
-                if (!(entry instanceof String)) {
-                    Log.w("TweakRecentPdf", "Cannot rename mixed-type recovery history");
-                    return;
+            Object normalValue = snapshot.get("recent");
+            if (ids.contains(newId)
+                || (normalValue instanceof Set<?> && ((Set<?>) normalValue).contains(newId))
+                || recoveryIds.contains(newId)) return;
+            Set<String> recoveredAfterRename = null;
+            Set<String> normalAfterRename = null;
+            if (!recover && recoveryIds.contains(oldId)) {
+                recoveredAfterRename = new HashSet<>();
+                for (Object entry : recoveryIds) {
+                    if (!(entry instanceof String)) {
+                        Log.w("TweakRecentPdf", "Cannot rename mixed-type recovery history");
+                        return;
+                    }
+                    recoveredAfterRename.add((String) entry);
                 }
-                recoveredAfterRename.add((String) entry);
+                recoveredAfterRename.remove(oldId);
             }
-            recoveredAfterRename.remove(oldId);
-        }
-        // If recovery owns the source, an older normal-set duplicate must also
-        // disappear. Validate the entire set before rewriting it, preserving
-        // malformed legacy data rather than dropping unknown entries.
-        if (recover && normalValue instanceof Set<?> && ((Set<?>) normalValue).contains(oldId)) {
-            normalAfterRename = new HashSet<>();
-            for (Object entry : (Set<?>) normalValue) {
-                if (!(entry instanceof String)) {
-                    Log.w("TweakRecentPdf", "Cannot rename mixed-type normal history");
-                    return;
+            if (recover && normalValue instanceof Set<?> && ((Set<?>) normalValue).contains(oldId)) {
+                normalAfterRename = new HashSet<>();
+                for (Object entry : (Set<?>) normalValue) {
+                    if (!(entry instanceof String)) {
+                        Log.w("TweakRecentPdf", "Cannot rename mixed-type normal history");
+                        return;
+                    }
+                    normalAfterRename.add((String) entry);
                 }
-                normalAfterRename.add((String) entry);
+                normalAfterRename.remove(oldId);
             }
-            normalAfterRename.remove(oldId);
-        }
-        ids.remove(oldId);
-        ids.add(newId);
-        // Use the same snapshot that selected the source and checked destination
-        // collisions. A second read can observe a different state between checks,
-        // making a stale rename overwrite newer history metadata.
-        Map<String, ?> metadata = snapshot;
-        long last = Math.max(timestamp(metadata.get("recent:" + oldId)),
-            timestamp(metadata.get("recent:" + newId)));
-        // Preserve a known display name if a file move/rename callback supplies
-        // no title. Never discard the newer URI's existing name unnecessarily.
-        String displayName = name;
-        if (displayName == null || displayName.trim().isEmpty()) {
-            Object current = metadata.get("recent_name:" + newId);
-            if (!(current instanceof String) || ((String) current).isEmpty()) {
-                current = metadata.get("recent_name:" + oldId);
+            ids.remove(oldId);
+            ids.add(newId);
+            Map<String, ?> metadata = snapshot;
+            long last = Math.max(timestamp(metadata.get("recent:" + oldId)),
+                timestamp(metadata.get("recent:" + newId)));
+            String displayName = name;
+            if (displayName == null || displayName.trim().isEmpty()) {
+                Object current = metadata.get("recent_name:" + newId);
+                if (!(current instanceof String) || ((String) current).isEmpty()) {
+                    current = metadata.get("recent_name:" + oldId);
+                }
+                displayName = current instanceof String ? (String) current : null;
             }
-            displayName = current instanceof String ? (String) current : null;
-        }
-        SharedPreferences.Editor edit = p.edit().remove("recent_name:" + oldId)
-            .remove("recent:" + oldId).putStringSet(key, ids)
-            .putLong("recent:" + newId, last);
-        if (displayName != null && !displayName.trim().isEmpty()) {
-            edit.putString("recent_name:" + newId, displayName);
-        }
-        if (recoveredAfterRename != null) {
-            edit.putStringSet("recent_recovery", recoveredAfterRename);
-        }
-        if (normalAfterRename != null) {
-            edit.putStringSet("recent", normalAfterRename);
-        }
-        edit.apply();
+            SharedPreferences.Editor edit = p.edit().remove("recent_name:" + oldId)
+                .remove("recent:" + oldId).putStringSet(key, ids)
+                .putLong("recent:" + newId, last);
+            if (displayName != null && !displayName.trim().isEmpty()) {
+                edit.putString("recent_name:" + newId, displayName);
+            }
+            if (recoveredAfterRename != null) {
+                edit.putStringSet("recent_recovery", recoveredAfterRename);
+            }
+            if (normalAfterRename != null) {
+                edit.putStringSet("recent", normalAfterRename);
+            }
+            edit.apply();
         } catch (RuntimeException error) {
-            // History metadata is optional; a failed rename must not interrupt
-            // the underlying document operation or crash the file manager.
             Log.w("TweakRecentPdf", "Could not rename PDF history", error);
         }
     }
