@@ -63,6 +63,26 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertLess(branch.index('uri.getPath()'), branch.index('Uri.decode(path)'))
         self.assertLess(branch.index('Uri.decode(path)'), branch.index('!path.endsWith("/")'))
 
+    def test_content_uri_decodes_path_only_before_directory_check(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        content = validator.split('if ("content".equalsIgnoreCase(scheme))', 1)[1].split(
+            'if ("file".equalsIgnoreCase(scheme))', 1)[0]
+        self.assertIn("String path = uri.getPath();", content)
+        self.assertIn("path = Uri.decode(path);", content)
+        self.assertIn('!path.endsWith("/")', content)
+        self.assertIn('!path.startsWith("//")', content)
+        self.assertLess(content.index("uri.getPath()"), content.index("Uri.decode(path)"))
+        self.assertLess(content.index("Uri.decode(path)"), content.index('!path.endsWith("/")'))
+
+    def test_content_uri_query_suffix_is_not_used_as_path(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        content = validator.split('if ("content".equalsIgnoreCase(scheme))', 1)[1].split(
+            'if ("file".equalsIgnoreCase(scheme))', 1)[0]
+        self.assertIn("uri.getPath()", content)
+        self.assertNotIn("uri.toString().endsWith", content)
+
     def test_history_reads_and_writes_share_validation(self):
         self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)
         self.assertIn("if (!validId(id)) return;", SOURCE)
