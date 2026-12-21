@@ -54,6 +54,18 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         local = SOURCE.split('if (id.startsWith("/"))', 1)[1].split('Uri uri = Uri.parse(id)', 1)[0]
         self.assertIn('!decoded.endsWith("/")', local)
 
+    def test_content_uri_directory_path_is_rejected_after_decoding(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        branch = validator.split('if ("content".equalsIgnoreCase(scheme))', 1)[1].split(
+            'if ("file".equalsIgnoreCase(scheme))', 1)[0]
+        self.assertIn("String path = uri.getPath();", branch)
+        self.assertIn("Uri.decode(path)", branch)
+        self.assertIn("!path.startsWith(\"//\")", branch)
+        self.assertIn("!path.endsWith(\"/\")", branch)
+        self.assertLess(branch.index("uri.getPath()"), branch.index("Uri.decode(path)"))
+        self.assertLess(branch.index("Uri.decode(path)"), branch.index("!path.endsWith(\"/\")"))
+
     def test_file_uri_directory_path_with_query_is_rejected(self):
         # A query can hide a trailing slash, or end in a slash itself.
         branch = SOURCE.split('if ("file".equalsIgnoreCase(scheme))', 1)[1].split(
