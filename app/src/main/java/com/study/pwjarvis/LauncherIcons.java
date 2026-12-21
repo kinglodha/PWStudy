@@ -65,7 +65,9 @@ final class LauncherIcons {
                 if (ORIGINAL.equals(name)) foundOriginal = true;
                 if (MINIMAL.equals(name)) foundMinimal = true;
                 ComponentName component = new ComponentName(context, name);
-                if (isEnabled(pm, component)) result.add(component);
+                // OEM package snapshots can repeat the same alias. A duplicate must not
+                // produce duplicate component updates in the Android 13+ batch.
+                if (isEnabled(pm, component) && !result.contains(component)) result.add(component);
             }
             if (declaredLaunchers == 0) {
                 throw new IllegalStateException("No launcher aliases in activity list");
