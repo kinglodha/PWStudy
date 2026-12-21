@@ -149,6 +149,17 @@ class LauncherIconPickerRegression(unittest.TestCase):
         self.assertLess(select.index("List<ComponentName> previous = enabled(context);"),
                         select.index("pm.setComponentEnabledSettings(changes);"))
 
+    def test_duplicate_oem_alias_records_do_not_duplicate_component_updates(self):
+        launcher = SOURCE.with_name("LauncherIcons.java").read_text(encoding="utf-8")
+        enumeration = launcher[launcher.index("private static List<ComponentName> enabled(Context context)"):
+                               launcher.index("static String current(Context context)")]
+        self.assertIn("!result.contains(component)", enumeration)
+        self.assertIn("result.add(component)", enumeration)
+        self.assertLess(enumeration.index("!result.contains(component)"),
+                        enumeration.index("result.add(component)"))
+        select = launcher[launcher.index("static void select(Context context, String alias)"):]
+        self.assertIn("pm.setComponentEnabledSettings(changes);", select)
+
     def test_launcher_alias_target_is_verified_before_component_mutation(self):
         launcher = SOURCE.with_name("LauncherIcons.java").read_text(encoding="utf-8")
         select = launcher[launcher.index("static void select(Context context, String alias)"):]
