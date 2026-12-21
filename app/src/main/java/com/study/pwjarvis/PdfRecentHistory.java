@@ -58,8 +58,16 @@ public final class PdfRecentHistory {
                 // A bare provider authority is not a PDF document identifier.
                 // Do not persist it as a Recent PDF that cannot be opened.
                 String path = uri.getPath();
+                // Providers may encode directory suffixes in the document path.
+                // Decode the path separately so query/fragment text cannot hide it.
+                if (path != null) {
+                    for (int depth = 1; depth < 4 && path.indexOf('%') >= 0; depth++) {
+                        path = Uri.decode(path);
+                    }
+                }
                 return uri.getAuthority() != null && !uri.getAuthority().isEmpty()
-                    && path != null && !path.isEmpty() && !"/".equals(path);
+                    && path != null && !path.isEmpty() && !"/".equals(path)
+                    && !path.startsWith("//") && !path.endsWith("/");
             }
             if ("file".equalsIgnoreCase(scheme)) {
                 // Local PDF history must never accept remote file authorities or
