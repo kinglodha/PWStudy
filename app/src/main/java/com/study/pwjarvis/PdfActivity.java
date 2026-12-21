@@ -420,7 +420,7 @@ public class PdfActivity extends Activity {
             }
             comfort=new PdfReadingOptions(this,documentId,this::applyComfort);
             renderer=new PdfRenderSession(this,documentId,true,
-                    uri!=null && "content".equals(uri.getScheme())?uri.toString():documentId);
+                    uri!=null && "content".equalsIgnoreCase(uri.getScheme())?uri.toString():documentId);
             pageLabel.setText("Opening…");
             renderer.open(error->{
                 if(isFinishing() || isDestroyed()) return;
