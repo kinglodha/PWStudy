@@ -24,9 +24,11 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn('"Settings"', SMOKE)
         self.assertIn('"Settings Back navigation did not restore dashboard"', SMOKE)
         self.assertIn("detail::recreate", SMOKE)
-        self.assertIn("waitForMonitorWithTimeout(monitor,5000)", SMOKE)
-        self.assertIn('"Settings recreation reopened the stale PDF detail section"', SMOKE)
-        self.assertIn('getIntent().hasExtra("section")', SMOKE)
+        self.assertIn("detail.isDestroyed()", SMOKE)
+        self.assertIn("getUiAutomation().getRootInActiveWindow()", SMOKE)
+        self.assertIn('"Search TWEAK settings"', SMOKE)
+        self.assertIn('"Settings recreation did not restore the dashboard without a stale detail section"', SMOKE)
+        self.assertNotIn("waitForMonitorWithTimeout", SMOKE)
 
     def test_android_device_check_executes_settings_recovery_smoke(self):
         self.assertIn("testSettingsRecovery();", SMOKE)
