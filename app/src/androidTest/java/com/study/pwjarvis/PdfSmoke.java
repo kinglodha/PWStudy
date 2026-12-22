@@ -147,6 +147,7 @@ public final class PdfSmoke extends Instrumentation {
                 testCopies(directory,file);
                 testRecovery(directory,file);
                 testContents(directory,file);
+                testSettingsRecovery();
                 PdfDailyGoal.set(app,10);
                 PdfDailyGoal.opened(app,file.getPath(),0);
                 PdfDailyGoal.opened(app,file.getPath(),0);
@@ -302,6 +303,30 @@ public final class PdfSmoke extends Instrumentation {
         check(contents.size()==1 && contents.get(0).index==1 && contents.get(0).children.get(0).index==3,
                 "Nested table of contents");
     }
+    private void testSettingsRecovery() {
+        // A malformed section extra from a restored or external intent must
+        // recover to the Settings dashboard instead of crashing the Activity.
+        Activity malformed=launch(new Intent(app,SettingsActivity.class).putExtra("section",7));
+        waitForPage(malformed,"Search TWEAK settings");
+        check(find(malformed.getWindow().getDecorView(),"Settings")!=null,
+                "Malformed Settings intent did not recover to dashboard");
+        close(malformed);
+
+        Activity detail=launch(new Intent(app,SettingsActivity.class).putExtra("section","pdf"));
+        waitForPage(detail,"PDF VIEWER");
+        check(find(detail.getWindow().getDecorView(),"Remember last page")!=null,
+                "PDF Settings detail did not render");
+        runOnMainSync(()->{
+            View back=find(detail.getWindow().getDecorView(),"Go back");
+            check(back!=null,"Settings detail Back control missing");
+            back.performClick();
+        });
+        waitForPage(detail,"Search TWEAK settings");
+        check(find(detail.getWindow().getDecorView(),"PDF VIEWER")==null,
+                "Settings detail Back did not return to dashboard");
+        close(detail);
+    }
+
     private void testRecovery(File folder,File original) throws Exception {
         // A FileProvider grants read access but is not a deletable DocumentsProvider.
         // An unsuccessful delete must preserve BOTH the original and the recovery copy.
