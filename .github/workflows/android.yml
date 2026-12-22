@@ -388,6 +388,33 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Load the persistent Tweak Dev signing key
+        env:
+          DEV_KEYSTORE_B64: ${{ secrets.TWEAK_DEV_KEYSTORE_BASE64 }}
+          DEV_KEYSTORE_PASSWORD: ${{ secrets.TWEAK_DEV_KEYSTORE_PASSWORD }}
+          DEV_KEY_ALIAS: ${{ secrets.TWEAK_DEV_KEY_ALIAS }}
+          DEV_KEY_PASSWORD: ${{ secrets.TWEAK_DEV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in DEV_KEYSTORE_B64 DEV_KEYSTORE_PASSWORD DEV_KEY_ALIAS DEV_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing persistent Dev signing secret: $name"
+              echo "See docs/TWEAK_DEV_SIGNING.md. No APK will be published with a disposable key."
+              exit 1
+            fi
+          done
+          umask 077
+          keyfile="$RUNNER_TEMP/tweak-dev-signing.jks"
+          printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$keyfile"
+          test -s "$keyfile"
+          chmod 600 "$keyfile"
+          {
+            echo "TWEAK_DEV_KEYSTORE_PATH=$keyfile"
+            echo "TWEAK_DEV_KEYSTORE_PASSWORD=$DEV_KEYSTORE_PASSWORD"
+            echo "TWEAK_DEV_KEY_ALIAS=$DEV_KEY_ALIAS"
+            echo "TWEAK_DEV_KEY_PASSWORD=$DEV_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          unset DEV_KEYSTORE_B64 DEV_KEYSTORE_PASSWORD DEV_KEY_ALIAS DEV_KEY_PASSWORD
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -420,7 +447,7 @@ jobs:
             echo
             echo "Extract **$(basename "$apk")** ($(du -h --apparent-size "$apk" | cut -f1)) from the ZIP."
             echo 'Tweak Dev (com.study.tweek.dev) installs separately. Keep your existing app and data.'
-            echo 'This test build uses a temporary signing key. A different run may be unable to update it in place.'
+            echo 'All Tweak Dev builds use the same protected Dev signing key and can update in place.'
             echo
             echo "APK SHA-256 \`$(sha256sum "$apk" | cut -d' ' -f1)\`"
             echo

@@ -6,15 +6,34 @@ plugins {
 // Production APKs are signed only after verification by the protected signing step.
 def ciVersion = System.getenv('TWEAK_VERSION_CODE')
 def isPreview = project.hasProperty('pwstudyPreview')
+def devStorePath = System.getenv('TWEAK_DEV_KEYSTORE_PATH')
+def devStorePassword = System.getenv('TWEAK_DEV_KEYSTORE_PASSWORD')
+def devKeyAlias = System.getenv('TWEAK_DEV_KEY_ALIAS')
+def devKeyPassword = System.getenv('TWEAK_DEV_KEY_PASSWORD')
+def hasPersistentDevSigning = [devStorePath, devStorePassword, devKeyAlias, devKeyPassword].every { it }
 if (System.getenv('CI') == 'true' && !ciVersion) {
     throw new GradleException('CI requires an explicit TWEAK version code')
 }
 android {
+    signingConfigs {
+        tweakDev {
+            if (hasPersistentDevSigning) {
+                storeFile file(devStorePath)
+                storePassword devStorePassword
+                keyAlias devKeyAlias
+                keyPassword devKeyPassword
+            }
+        }
+    }
     buildTypes {
         debug {
             // Never let a disposable SDK key occupy either permanent package.
             applicationIdSuffix '.dev'
             manifestPlaceholders = [appLabel: 'Tweak Dev']
+            // CI supplies a dedicated, persistent DEV key. Local builds retain the local debug key.
+            if (hasPersistentDevSigning) {
+                signingConfig signingConfigs.tweakDev
+            }
         }
         release {
             debuggable false

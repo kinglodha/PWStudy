@@ -567,6 +567,15 @@ public class SettingsActivity extends Activity {
     }
     private interface OnChoice { void choose(int position); }
     private void addPicker(LinearLayout parent, String heading, String[] choices, int selected, OnChoice action) {
+        // An empty or unavailable option source must not index choices[0] while
+        // Settings is being assembled. Keep the rest of the screen usable.
+        if (parent == null) return;
+        if (choices == null || choices.length == 0 || action == null) {
+            android.util.Log.w("TweakSettings", "Picker unavailable: " + heading);
+            addText(parent, (heading == null || heading.isEmpty() ? "Setting" : heading)
+                    + " is unavailable.", 13, MUTED);
+            return;
+        }
         LinearLayout r = row(parent);
         r.setTag(heading + " " + android.text.TextUtils.join(" ", choices)
             + ("Reading theme".equals(heading) ? " dark mode night eye comfort" : " toolbar timeout hide"));
