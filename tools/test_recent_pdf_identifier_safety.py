@@ -83,6 +83,14 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn("if (!validId(id)) return;", SOURCE)
         self.assertIn("if (!validId(oldId) || !validId(newId)) return;", SOURCE)
 
+    def test_android_instrumentation_covers_content_directory_paths(self):
+        smoke = (Path(__file__).resolve().parents[1] /
+                 "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text()
+        self.assertIn('contentRoot+"/document/folder%2F?view=1"', smoke)
+        self.assertIn('contentRoot+"/document/folder%252F?view=1"', smoke)
+        self.assertIn('contentRoot+"/document/folder%25252F#section"', smoke)
+        self.assertIn('provider+"?return=/"', smoke)
+
 
 if __name__ == "__main__":
     unittest.main()
