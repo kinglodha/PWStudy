@@ -51,6 +51,9 @@ jobs:
       - name: Check Dev APK verification and packaging
         run: python3 -m unittest discover -s tools -p 'test_device_apk.py' -v
 
+      - name: Check emulator signing fallback is isolated
+        run: python3 -m unittest discover -s tools -p 'test_device_ci_signing_fallback.py' -v
+
       - name: Run named shade regression tests
         run: python3 -m unittest discover -s tools -p 'test_named_colours.py' -v
       - name: Run colour preference recovery regression tests
@@ -388,7 +391,8 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Load the persistent Tweak Dev signing key
+      - name: Load or create an isolated Tweak Dev test signing key
+        id: dev_signing
         env:
           DEV_KEYSTORE_B64: ${{ secrets.TWEAK_DEV_KEYSTORE_BASE64 }}
           DEV_KEYSTORE_PASSWORD: ${{ secrets.TWEAK_DEV_KEYSTORE_PASSWORD }}
@@ -396,24 +400,42 @@ jobs:
           DEV_KEY_PASSWORD: ${{ secrets.TWEAK_DEV_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in DEV_KEYSTORE_B64 DEV_KEYSTORE_PASSWORD DEV_KEY_ALIAS DEV_KEY_PASSWORD; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing persistent Dev signing secret: $name"
-              echo "See docs/TWEAK_DEV_SIGNING.md. No APK will be published with a disposable key."
-              exit 1
-            fi
+          names=(DEV_KEYSTORE_B64 DEV_KEYSTORE_PASSWORD DEV_KEY_ALIAS DEV_KEY_PASSWORD)
+          present=0
+          missing=0
+          for name in "${names[@]}"; do
+            if [[ -n "${!name}" ]]; then present=$((present + 1)); else missing=$((missing + 1)); fi
           done
           umask 077
-          keyfile="$RUNNER_TEMP/tweak-dev-signing.jks"
-          printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$keyfile"
-          test -s "$keyfile"
-          chmod 600 "$keyfile"
-          {
-            echo "TWEAK_DEV_KEYSTORE_PATH=$keyfile"
-            echo "TWEAK_DEV_KEYSTORE_PASSWORD=$DEV_KEYSTORE_PASSWORD"
-            echo "TWEAK_DEV_KEY_ALIAS=$DEV_KEY_ALIAS"
-            echo "TWEAK_DEV_KEY_PASSWORD=$DEV_KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
+          keyfile="$RUNNER_TEMP/tweak-dev-signing.p12"
+          if [[ "$present" == 0 ]]; then
+            echo "::notice::Persistent Dev signing is not configured; using a one-run key for emulator tests only."
+            password="$(openssl rand -hex 24)"
+            keytool -genkeypair -noprompt -keystore "$keyfile" -storetype PKCS12 \
+              -storepass "$password" -keypass "$password" -alias tweak-dev-ci \
+              -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Tweak Dev CI"
+            {
+              echo "TWEAK_DEV_KEYSTORE_PATH=$keyfile"
+              echo "TWEAK_DEV_KEYSTORE_PASSWORD=$password"
+              echo "TWEAK_DEV_KEY_ALIAS=tweak-dev-ci"
+              echo "TWEAK_DEV_KEY_PASSWORD=$password"
+            } >> "$GITHUB_ENV"
+            echo "persistent=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$missing" != 0 ]]; then
+            echo "::error::Persistent Dev signing is only partially configured. Complete the existing setup; no secrets were changed."
+            exit 1
+          else
+            printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$keyfile"
+            test -s "$keyfile"
+            chmod 600 "$keyfile"
+            {
+              echo "TWEAK_DEV_KEYSTORE_PATH=$keyfile"
+              echo "TWEAK_DEV_KEYSTORE_PASSWORD=$DEV_KEYSTORE_PASSWORD"
+              echo "TWEAK_DEV_KEY_ALIAS=$DEV_KEY_ALIAS"
+              echo "TWEAK_DEV_KEY_PASSWORD=$DEV_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "persistent=true" >> "$GITHUB_OUTPUT"
+          fi
           unset DEV_KEYSTORE_B64 DEV_KEYSTORE_PASSWORD DEV_KEY_ALIAS DEV_KEY_PASSWORD
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
@@ -429,13 +451,23 @@ jobs:
         run: bash tools/device_check.sh
       - name: Upload the tested Tweak Dev APK
         id: dev_apk
-        if: success() && needs.build.result == 'success' && needs.build.outputs.release_ready != 'true'
+        if: success() && needs.build.result == 'success' && needs.build.outputs.release_ready != 'true' && steps.dev_signing.outputs.persistent == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: TWEAK-Dev-APK-${{ github.run_number }}
           path: build/device/TWEAK-Dev-${{ github.run_number }}.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Report emulator-only signing fallback
+        if: success() && steps.dev_signing.outputs.persistent != 'true'
+        run: |
+          {
+            echo '### Emulator tests completed with a one-run signing key'
+            echo
+            echo 'The APK was exercised only on the disposable emulator and was not published as an installable artifact.'
+            echo 'Configure a persistent Dev key separately if cross-run in-place Dev APK updates are required.'
+            echo 'No repository secrets or variables were changed by this workflow.'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Link the tested APK and explain its signing identity
         if: steps.dev_apk.outcome == 'success'
         env:
