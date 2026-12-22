@@ -44,6 +44,16 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
         )[0]
         self.assertIn("steps.dev_signing.outputs.persistent == 'true'", upload)
 
+    def test_credentials_are_masked_before_export_to_later_steps(self):
+        step = WORKFLOW.split(
+            "- name: Load or create an isolated Tweak Dev test signing key", 1
+        )[1].split("- uses: actions/setup-java", 1)[0]
+        for variable in ("DEV_KEYSTORE_B64", "DEV_KEYSTORE_PASSWORD", "DEV_KEY_PASSWORD"):
+            self.assertIn(f'echo "::add-mask::${{!name}}"', step)
+        mask = step.index('echo "::add-mask::$password"')
+        export = step.index('echo "TWEAK_DEV_KEYSTORE_PASSWORD=$password"')
+        self.assertLess(mask, export)
+
     def test_fallback_does_not_write_repository_secrets(self):
         step = WORKFLOW.split(
             "- name: Load or create an isolated Tweak Dev test signing key", 1
