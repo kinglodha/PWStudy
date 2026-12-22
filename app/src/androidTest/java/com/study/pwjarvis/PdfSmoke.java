@@ -266,6 +266,29 @@ public final class PdfSmoke extends Instrumentation {
         check(valid.equals(new java.util.HashSet<>(PdfRecentHistory.ids(isolated))),"Recent history filter");
         check(legacy.equals(history.getStringSet("recent_recovery",null)),"Recovery history rewritten");
         check(original.isFile(),"History changed the PDF");
+
+        // A malformed legacy normal preference must not be replaced with an
+        // empty set. New opens and renames are recorded in the recovery set.
+        history.edit().putString("recent","legacy-damaged").remove("recent_recovery").apply();
+        PdfRecentHistory.record(isolated,path,"Recovered Notes");
+        check("legacy-damaged".equals(history.getString("recent",null)),
+                "Recording replaced malformed normal history");
+        java.util.Set<String> recovered=history.getStringSet("recent_recovery",null);
+        check(recovered!=null && recovered.contains(path),
+                "New PDF was not preserved in recovery history");
+        check(PdfRecentHistory.ids(isolated).contains(path),
+                "Recovered PDF was not visible in Recent PDFs");
+
+        String recoveredUri="content://"+app.getPackageName()+".provider/document/recovered%253Anotes.pdf";
+        PdfRecentHistory.rename(isolated,path,recoveredUri,"Recovered notes");
+        check("legacy-damaged".equals(history.getString("recent",null)),
+                "Renaming replaced malformed normal history");
+        recovered=history.getStringSet("recent_recovery",null);
+        check(recovered!=null && !recovered.contains(path) && recovered.contains(recoveredUri),
+                "Rename did not preserve the recovery entry");
+        check(PdfRecentHistory.ids(isolated).contains(recoveredUri),
+                "Renamed recovery PDF was not visible");
+        check(original.isFile(),"History recovery changed the source PDF");
     }
 
     private void testSettingsRecovery() {
