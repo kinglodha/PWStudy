@@ -50,7 +50,7 @@ class LauncherIconPickerRegression(unittest.TestCase):
                 shortcut = source[start:end]
                 self.assertEqual(shortcut.count("requestPinShortcut("), 1)
                 icon_start = source.index("private void chooseAppIcon()")
-                icon_end = source.index("private void changeLauncher(", icon_start)
+                icon_end = source.index("private void chooseGalleryShortcut()", icon_start)
                 self.assertNotIn("requestPinShortcut(", source[icon_start:icon_end])
                 source = source[:start] + source[end:]
             self.assertNotIn("requestPinShortcut(", source, path.name)
