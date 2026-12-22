@@ -783,8 +783,17 @@ public class SettingsActivity extends Activity {
             notifyUser("This launcher does not support pinned home-screen shortcuts.");
             return;
         }
+        final android.graphics.Bitmap bitmap;
         try {
-            android.graphics.Bitmap bitmap = readShortcutBitmap(uri);
+            bitmap = readShortcutBitmap(uri);
+        } catch (OutOfMemoryError exhausted) {
+            // A provider can change the image between bounds and pixel decoding,
+            // or an OEM decoder can exceed its estimate. Never crash Settings.
+            android.util.Log.e("TweakSettings", "Gallery shortcut image exceeded available memory", exhausted);
+            notifyUser("This image is too large to use as a shortcut. Choose a smaller image.");
+            return;
+        }
+        try {
             androidx.core.content.pm.ShortcutInfoCompat shortcut =
                 new androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "tweak-gallery-home-shortcut")
                     .setShortLabel("TWEAK")
