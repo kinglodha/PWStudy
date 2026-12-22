@@ -73,6 +73,9 @@ def check_build_identity():
     require("applicationIdSuffix '.dev'" in gradle and "debuggable false" in gradle
             and "signingConfigs.debug" not in gradle,
             "Debug signing must be isolated from both release packages")
+    require("hasPersistentDevSigning" in gradle
+            and "signingConfig signingConfigs.tweakDev" in gradle,
+            "Tweak Dev must use its dedicated persistent signing identity in CI")
     require("project.hasProperty('pwstudyPreview')" in gradle,
             "Preview package property removed")
     require("com.google.android.gms:play-services-ads" not in gradle,
