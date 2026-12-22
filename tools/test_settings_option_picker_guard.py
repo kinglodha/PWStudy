@@ -18,6 +18,25 @@ class SettingsOptionPickerGuardRegression(unittest.TestCase):
         self.assertLess(guard, method.index("choices[position]"))
         self.assertIn("This option is unavailable. Please choose another.", method)
 
+    def test_missing_or_empty_picker_inputs_are_rejected_before_indexing(self):
+        method = self.method
+        parent_guard = method.index("if (parent == null)")
+        options_guard = method.index("if (choices == null || choices.length == 0)")
+        action_guard = method.index("if (action == null)")
+        first_ui = method.index("LinearLayout r = row(parent)")
+        index_math = method.index("choices.length - 1")
+        self.assertLess(parent_guard, first_ui)
+        self.assertLess(options_guard, index_math)
+        self.assertLess(action_guard, first_ui)
+        self.assertIn("No options are available for this setting.", method)
+        self.assertIn("This setting is temporarily unavailable.", method)
+
+    def test_null_or_blank_option_labels_are_rejected(self):
+        method = self.method
+        self.assertIn("for (String choice : choices)", method)
+        self.assertIn("choice == null || choice.trim().isEmpty()", method)
+        self.assertIn("This setting contains an unavailable option.", method)
+
     def test_dialog_creation_and_preference_write_have_recovery(self):
         method = self.method
         self.assertIn('Unable to open picker: ', method)
