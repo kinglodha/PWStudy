@@ -33,7 +33,9 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
             "/** Ignore malformed historical entries", 1)[0]
         self.assertIn("String path = uri.getPath();", validator)
-        self.assertIn('path != null && !path.isEmpty() && !"/".equals(path)', validator)
+        self.assertIn("String path = uri.getPath();", validator)
+        self.assertIn("path.startsWith(\"/\") && path.length() > 1", validator)
+        self.assertIn("!path.endsWith(\"/\")", validator)
         self.assertLess(validator.index('if ("content".equalsIgnoreCase(scheme))'),
                         validator.index('if ("file".equalsIgnoreCase(scheme))'))
 
