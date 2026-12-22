@@ -401,6 +401,10 @@ jobs:
         run: |
           set -euo pipefail
           names=(DEV_KEYSTORE_B64 DEV_KEYSTORE_PASSWORD DEV_KEY_ALIAS DEV_KEY_PASSWORD)
+          # Mask credentials before later steps inherit them through GITHUB_ENV.
+          for name in DEV_KEYSTORE_B64 DEV_KEYSTORE_PASSWORD DEV_KEY_PASSWORD; do
+            if [[ -n "${!name}" ]]; then echo "::add-mask::${!name}"; fi
+          done
           present=0
           missing=0
           for name in "${names[@]}"; do
@@ -411,6 +415,7 @@ jobs:
           if [[ "$present" == 0 ]]; then
             echo "::notice::Persistent Dev signing is not configured; using a one-run key for emulator tests only."
             password="$(openssl rand -hex 24)"
+            echo "::add-mask::$password"
             keytool -genkeypair -noprompt -keystore "$keyfile" -storetype PKCS12 \
               -storepass "$password" -keypass "$password" -alias tweak-dev-ci \
               -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Tweak Dev CI"
