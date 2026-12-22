@@ -63,6 +63,14 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertLess(branch.index('uri.getPath()'), branch.index('Uri.decode(path)'))
         self.assertLess(branch.index('Uri.decode(path)'), branch.index('!path.endsWith("/")'))
 
+    def test_content_uri_rejects_encoded_directory_path(self):
+        branch = SOURCE.split('if ("content".equalsIgnoreCase(scheme))', 1)[1].split(
+            'if ("file".equalsIgnoreCase(scheme))', 1)[0]
+        self.assertIn('uri.getAuthority() == null', branch)
+        self.assertIn('Uri.decode(path)', branch)
+        self.assertIn('!path.startsWith("//")', branch)
+        self.assertIn('!path.endsWith("/")', branch)
+
     def test_history_reads_and_writes_share_validation(self):
         self.assertIn("if (validId(id)) uniqueIds.add(id)", SOURCE)
         self.assertIn("if (!validId(id)) return;", SOURCE)
