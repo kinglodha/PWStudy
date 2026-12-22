@@ -144,6 +144,7 @@ public final class PdfSmoke extends Instrumentation {
                     close(library);
                 }
                 testRecentHistory(file);
+                testSettingsRecovery();
                 testCopies(directory,file);
                 testRecovery(directory,file);
                 testContents(directory,file);
@@ -265,6 +266,26 @@ public final class PdfSmoke extends Instrumentation {
         check(valid.equals(new java.util.HashSet<>(PdfRecentHistory.ids(isolated))),"Recent history filter");
         check(legacy.equals(history.getStringSet("recent_recovery",null)),"Recovery history rewritten");
         check(original.isFile(),"History changed the PDF");
+    }
+
+    private void testSettingsRecovery() {
+        // A wrong-typed Intent extra must fall back to the dashboard instead of
+        // crashing SettingsActivity. This runs only in the isolated CI package.
+        Activity malformed=launch(new Intent(app,SettingsActivity.class).putExtra("section",7));
+        waitForPage(malformed,"Settings");
+        check(find(malformed.getWindow().getDecorView(),"Search TWEAK settings")!=null,
+                "Malformed Settings intent did not recover to dashboard");
+        close(malformed);
+
+        // System Back from a valid detail section must return to the dashboard,
+        // not finish SettingsActivity or reopen the stale section after recreation.
+        Activity detail=launch(new Intent(app,SettingsActivity.class).putExtra("section","pdf"));
+        waitForPage(detail,"PDF viewer");
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        waitForPage(detail,"Settings");
+        check(find(detail.getWindow().getDecorView(),"Search TWEAK settings")!=null,
+                "Settings Back navigation did not restore dashboard");
+        close(detail);
     }
 
     private void testCopies(File folder,File original) throws Exception {
