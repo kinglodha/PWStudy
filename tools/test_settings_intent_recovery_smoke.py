@@ -1,0 +1,47 @@
+"""Guard the Android Settings recovery smoke test and its lifecycle assertions."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SMOKE = (ROOT / "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text(
+    encoding="utf-8"
+)
+SETTINGS = (ROOT / "app/src/main/java/com/study/pwjarvis/SettingsActivity.java").read_text(
+    encoding="utf-8"
+)
+WORKFLOW = (ROOT / ".github/workflows/android.yml").read_text(encoding="utf-8")
+
+
+class SettingsIntentRecoverySmokeTests(unittest.TestCase):
+    def test_wrong_typed_section_extra_is_exercised_on_android(self):
+        self.assertIn('putExtra("section",7)', SMOKE)
+        self.assertIn('waitForPage(malformed,"Settings")', SMOKE)
+        self.assertIn('"Search TWEAK settings"', SMOKE)
+
+    def test_system_back_from_pdf_settings_returns_to_dashboard(self):
+        self.assertIn('putExtra("section","pdf")', SMOKE)
+        self.assertIn("sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)", SMOKE)
+        self.assertIn('"Settings"', SMOKE)
+        self.assertIn('"Settings Back navigation did not restore dashboard"', SMOKE)
+
+    def test_android_device_check_executes_settings_recovery_smoke(self):
+        self.assertIn("testSettingsRecovery();", SMOKE)
+        self.assertIn("Exercise version upgrade, reader, FileProvider, and library themes", WORKFLOW)
+        self.assertIn("bash tools/device_check.sh", WORKFLOW)
+
+    def test_settings_activity_handles_malformed_and_unknown_sections(self):
+        self.assertIn('getIntent().getStringExtra("section")', SETTINGS)
+        self.assertIn("catch (RuntimeException error)", SETTINGS)
+        self.assertIn("showDashboardSafely();", SETTINGS)
+        self.assertIn("!isKnownSection(section)", SETTINGS)
+
+    def test_settings_detail_back_clears_stale_section_extra(self):
+        back = SETTINGS.split("private void returnToDashboard()", 1)[1].split(
+            "private void buildDetail()", 1
+        )[0]
+        self.assertIn('getIntent().removeExtra("section")', back)
+        self.assertIn("showDashboardSafely();", back)
+
+
+if __name__ == "__main__":
+    unittest.main()
