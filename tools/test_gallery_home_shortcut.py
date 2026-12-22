@@ -27,6 +27,8 @@ class GalleryHomeShortcutRegression(unittest.TestCase):
         method = SOURCE.split("private android.graphics.Bitmap readShortcutBitmap", 1)[1].split(
             "private void createGalleryShortcut", 1)[0]
         self.assertIn("pixels > 100000000L", method)
+        self.assertIn("bounds.outWidth > 32768", method)
+        self.assertIn("bounds.outHeight > 32768", method)
         self.assertIn("while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512)", method)
         self.assertIn("BitmapFactory.decodeStream", method)
 
