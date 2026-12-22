@@ -83,6 +83,16 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn("if (!validId(id)) return;", SOURCE)
         self.assertIn("if (!validId(oldId) || !validId(newId)) return;", SOURCE)
 
+    def test_malformed_normal_history_is_preserved_in_recovery_set(self):
+        record = SOURCE.split("public static synchronized void record", 1)[1].split(
+            "/** Remove only this document", 1)[0]
+        self.assertIn('boolean recover = raw != null && !(raw instanceof Set<?>);', record)
+        self.assertIn('String key = recover ? "recent_recovery" : "recent";', record)
+        self.assertIn('if (storedValue != null && !(storedValue instanceof Set<?>))', record)
+        self.assertIn('history.edit().putString("recent","legacy-damaged")', SMOKE)
+        self.assertIn('Recording replaced malformed normal history', SMOKE)
+        self.assertIn('Rename did not preserve the recovery entry', SMOKE)
+
 
 if __name__ == "__main__":
     unittest.main()
