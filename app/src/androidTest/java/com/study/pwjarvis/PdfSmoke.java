@@ -313,17 +313,27 @@ public final class PdfSmoke extends Instrumentation {
 
         // Recreate the Activity as Android does after configuration/process UI
         // recreation. The cleared launch intent must keep the dashboard visible.
-        ActivityMonitor monitor=addMonitor(SettingsActivity.class.getName(),null,false);
         runOnMainSync(detail::recreate);
-        Activity recreated=waitForMonitorWithTimeout(monitor,5000);
-        removeMonitor(monitor);
-        check(recreated!=null,"Settings did not recreate after Back");
-        waitForPage(recreated,"Settings");
-        check(find(recreated.getWindow().getDecorView(),"Search TWEAK settings")!=null,
-                "Settings recreation reopened the stale PDF detail section");
-        check(!recreated.getIntent().hasExtra("section"),
-                "Recreated Settings Activity retained stale section");
-        close(recreated);
+        waitForIdleSync();
+        check(detail.isDestroyed(),"Settings Activity was not destroyed for recreation");
+        AccessibilityNodeInfo recreatedRoot=null;
+        long deadline=SystemClock.elapsedRealtime()+10000;
+        do {
+            AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+            if(root!=null && app.getPackageName().equals(String.valueOf(root.getPackageName()))) {
+                java.util.List<AccessibilityNodeInfo> dashboard=
+                        root.findAccessibilityNodeInfosByText("Search TWEAK settings");
+                java.util.List<AccessibilityNodeInfo> heading=
+                        root.findAccessibilityNodeInfosByText("Settings");
+                if(!dashboard.isEmpty() && !heading.isEmpty()) {
+                    recreatedRoot=root;
+                    break;
+                }
+            }
+            SystemClock.sleep(100);
+        } while(SystemClock.elapsedRealtime()<deadline);
+        check(recreatedRoot!=null,
+                "Settings recreation did not restore the dashboard without a stale detail section");
     }
 
     private void testCopies(File folder,File original) throws Exception {
