@@ -243,7 +243,8 @@ public final class PdfSmoke extends Instrumentation {
         String encodedDirectory=uri+"%252F?view=1";
         String[] invalid={"/",folder+"/",folder+"%252F","file:///",uri+"/?view=1",
                 uri+"%2f#section",encodedDirectory,uri+"%2525252F#section",
-                "file://remote/notes.pdf",folder+"/%2500.pdf"};
+                "file://remote/notes.pdf",folder+"/%2500.pdf",
+                "content://"+app.getPackageName()+".provider/tree/folder%252F?view=1"};
         String path=original.getPath();
         String queried=Uri.fromFile(original)+"?return=/";
         String provider=FileProvider.getUriForFile(app,app.getPackageName()+".provider",original).toString();
