@@ -30,6 +30,14 @@ class GalleryHomeShortcutRegression(unittest.TestCase):
         self.assertIn("while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512)", method)
         self.assertIn("BitmapFactory.decodeStream", method)
 
+    def test_decode_memory_exhaustion_is_recovered_without_crashing_settings(self):
+        method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
+            "private void changeLauncher", 1)[0]
+        self.assertIn("catch (OutOfMemoryError exhausted)", method)
+        self.assertIn("This image is too large to use as a shortcut.", method)
+        self.assertLess(method.index("catch (OutOfMemoryError exhausted)"),
+                        method.index("new androidx.core.content.pm.ShortcutInfoCompat.Builder"))
+
     def test_shortcut_uses_compat_api_and_existing_main_activity(self):
         method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
             "private void changeLauncher", 1)[0]
