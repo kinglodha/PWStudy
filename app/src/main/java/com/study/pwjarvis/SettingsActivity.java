@@ -567,6 +567,29 @@ public class SettingsActivity extends Activity {
     }
     private interface OnChoice { void choose(int position); }
     private void addPicker(LinearLayout parent, String heading, String[] choices, int selected, OnChoice action) {
+        // Invalid picker inputs can arrive from future settings migrations or OEM-specific
+        // configuration. Reject them before computing an index or attaching partial UI.
+        if (parent == null) {
+            android.util.Log.w("TweakSettings", "Picker parent unavailable: " + heading);
+            return;
+        }
+        if (choices == null || choices.length == 0) {
+            android.util.Log.w("TweakSettings", "Picker has no options: " + heading);
+            notifyUser("No options are available for this setting.");
+            return;
+        }
+        if (action == null) {
+            android.util.Log.w("TweakSettings", "Picker action unavailable: " + heading);
+            notifyUser("This setting is temporarily unavailable.");
+            return;
+        }
+        for (String choice : choices) {
+            if (choice == null || choice.trim().isEmpty()) {
+                android.util.Log.w("TweakSettings", "Picker contains an empty option: " + heading);
+                notifyUser("This setting contains an unavailable option.");
+                return;
+            }
+        }
         LinearLayout r = row(parent);
         r.setTag(heading + " " + android.text.TextUtils.join(" ", choices)
             + ("Reading theme".equals(heading) ? " dark mode night eye comfort" : " toolbar timeout hide"));
