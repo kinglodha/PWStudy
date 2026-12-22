@@ -734,7 +734,9 @@ public class SettingsActivity extends Activity {
             android.graphics.BitmapFactory.decodeStream(input, null, bounds);
         }
         long pixels = (long) bounds.outWidth * (long) bounds.outHeight;
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || pixels > 100000000L) {
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0
+                || bounds.outWidth > 32768 || bounds.outHeight > 32768
+                || pixels > 100000000L) {
             throw new java.io.IOException("Unsupported or oversized image");
         }
         int sample = 1;
