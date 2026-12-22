@@ -241,13 +241,19 @@ public final class PdfSmoke extends Instrumentation {
         String folder=original.getParent();
         String uri=Uri.fromFile(original.getParentFile()).toString();
         String encodedDirectory=uri+"%252F?view=1";
+        String contentRoot="content://"+app.getPackageName()+".provider";
         String[] invalid={"/",folder+"/",folder+"%252F","file:///",uri+"/?view=1",
                 uri+"%2f#section",encodedDirectory,uri+"%2525252F#section",
-                "file://remote/notes.pdf",folder+"/%2500.pdf"};
+                "file://remote/notes.pdf",folder+"/%2500.pdf",
+                contentRoot+"/document/folder%2F?view=1",
+                contentRoot+"/document/folder%252F?view=1",
+                contentRoot+"/document/folder%25252F#section",
+                contentRoot+"/document/"};
         String path=original.getPath();
         String queried=Uri.fromFile(original)+"?return=/";
         String provider=FileProvider.getUriForFile(app,app.getPackageName()+".provider",original).toString();
-        java.util.Set<String> valid=new java.util.HashSet<>(java.util.Arrays.asList(path,queried,provider));
+        java.util.Set<String> valid=new java.util.HashSet<>(java.util.Arrays.asList(
+                path,queried,provider,provider+"?return=/"));
         history.edit().clear().apply();
         for(String id:valid) PdfRecentHistory.record(isolated,id,"Notes");
         for(String id:invalid) PdfRecentHistory.record(isolated,id,"Bad entry");
