@@ -33,9 +33,20 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
             "/** Ignore malformed historical entries", 1)[0]
         self.assertIn("String path = uri.getPath();", validator)
-        self.assertIn('path != null && !path.isEmpty() && !"/".equals(path)', validator)
+        self.assertIn("for (int depth = 1; depth < 4 && path.indexOf('%') >= 0; depth++)", validator)
+        self.assertIn("path = Uri.decode(path);", validator)
+        self.assertIn("!path.endsWith(\"/\")", validator)
+        self.assertIn("!path.startsWith(\"//\")", validator)
         self.assertLess(validator.index('if ("content".equalsIgnoreCase(scheme))'),
                         validator.index('if ("file".equalsIgnoreCase(scheme))'))
+
+    def test_content_uri_query_does_not_change_document_path_validation(self):
+        validator = SOURCE.split('if ("content".equalsIgnoreCase(scheme))', 1)[1].split(
+            'if ("file".equalsIgnoreCase(scheme))', 1)[0]
+        self.assertLess(validator.index("uri.getPath()"), validator.index("Uri.decode(path)"))
+        self.assertNotIn("uri.getQuery()", validator)
+        self.assertNotIn("uri.getFragment()", validator)
+        self.assertIn("Uri.decode(path).equals(path)", validator)
 
     def test_encoded_controls_are_checked_for_absolute_local_paths(self):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
