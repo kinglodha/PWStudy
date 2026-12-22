@@ -37,6 +37,24 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertLess(validator.index('if ("content".equalsIgnoreCase(scheme))'),
                         validator.index('if ("file".equalsIgnoreCase(scheme))'))
 
+    def test_encoded_content_directory_suffix_is_rejected(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        content = validator.split('if ("content".equalsIgnoreCase(scheme))', 1)[1].split(
+            'if ("file".equalsIgnoreCase(scheme))', 1)[0]
+        self.assertIn("Uri.decode(path)", content)
+        self.assertIn('!path.endsWith("/")', content)
+        self.assertIn('!path.startsWith("//")', content)
+        self.assertLess(content.index("Uri.decode(path)"), content.index('!path.endsWith("/")'))
+
+    def test_content_query_slash_does_not_change_document_path_validation(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Ignore malformed historical entries", 1)[0]
+        content = validator.split('if ("content".equalsIgnoreCase(scheme))', 1)[1].split(
+            'if ("file".equalsIgnoreCase(scheme))', 1)[0]
+        self.assertIn("String path = uri.getPath();", content)
+        self.assertNotIn("uri.toString().endsWith", content)
+
     def test_encoded_controls_are_checked_for_absolute_local_paths(self):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
             "/** Ignore malformed historical entries", 1)[0]
