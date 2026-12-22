@@ -69,5 +69,21 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn("if (!validId(oldId) || !validId(newId)) return;", SOURCE)
 
 
+    def test_content_uri_rejects_decoded_directory_paths(self):
+        validator = SOURCE.split("if (\"content\".equalsIgnoreCase(scheme))", 1)[1].split(
+            'if ("file".equalsIgnoreCase(scheme))', 1)[0]
+        self.assertIn("uri.getAuthority() == null || uri.getAuthority().isEmpty()", validator)
+        self.assertIn("for (int depth = 1; depth < 4", validator)
+        self.assertIn("path = Uri.decode(path)", validator)
+        self.assertIn('!path.startsWith("//") && !path.endsWith("/")', validator)
+
+    def test_content_uri_path_validation_excludes_query_and_fragment(self):
+        validator = SOURCE.split("if (\"content\".equalsIgnoreCase(scheme))", 1)[1].split(
+            'if ("file".equalsIgnoreCase(scheme))', 1)[0]
+        self.assertIn("String path = uri.getPath();", validator)
+        self.assertIn("Uri.getPath() decodes one layer", validator)
+        self.assertNotIn("uri.toString()", validator)
+
+
 if __name__ == "__main__":
     unittest.main()
