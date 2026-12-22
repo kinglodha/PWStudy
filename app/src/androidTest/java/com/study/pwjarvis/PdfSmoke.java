@@ -285,7 +285,22 @@ public final class PdfSmoke extends Instrumentation {
         waitForPage(detail,"Settings");
         check(find(detail.getWindow().getDecorView(),"Search TWEAK settings")!=null,
                 "Settings Back navigation did not restore dashboard");
-        close(detail);
+        check(!detail.getIntent().hasExtra("section"),
+                "Settings detail intent retained stale section after Back");
+
+        // Recreate the Activity as Android does after configuration/process UI
+        // recreation. The cleared launch intent must keep the dashboard visible.
+        ActivityMonitor monitor=addMonitor(SettingsActivity.class.getName(),null,false);
+        runOnMainSync(detail::recreate);
+        Activity recreated=waitForMonitorWithTimeout(monitor,5000);
+        removeMonitor(monitor);
+        check(recreated!=null,"Settings did not recreate after Back");
+        waitForPage(recreated,"Settings");
+        check(find(recreated.getWindow().getDecorView(),"Search TWEAK settings")!=null,
+                "Settings recreation reopened the stale PDF detail section");
+        check(!recreated.getIntent().hasExtra("section"),
+                "Recreated Settings Activity retained stale section");
+        close(recreated);
     }
 
     private void testCopies(File folder,File original) throws Exception {
