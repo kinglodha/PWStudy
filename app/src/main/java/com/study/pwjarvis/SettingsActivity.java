@@ -767,8 +767,14 @@ public class SettingsActivity extends Activity {
             notifyUser("Choose one image from a local gallery or document provider.");
             return;
         }
-        if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
-            notifyUser("This launcher does not support pinned home-screen shortcuts.");
+        try {
+            if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+                notifyUser("This launcher does not support pinned home-screen shortcuts.");
+                return;
+            }
+        } catch (RuntimeException launcherError) {
+            android.util.Log.w("TweakSettings", "Unable to query launcher shortcut support", launcherError);
+            notifyUser("Could not check home-screen shortcut support. Your app icon and files were not changed.");
             return;
         }
         final android.graphics.Bitmap bitmap;
