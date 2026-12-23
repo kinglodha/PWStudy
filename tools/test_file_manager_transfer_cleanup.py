@@ -85,5 +85,19 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertLess(cleanup.index("cleanupSourceKey!=null"), cleanup.index("created.delete()"))
 
 
+    def test_provider_cannot_alias_a_preexisting_child_after_name_preflight(self):
+        snapshot = TRANSFER.index("for (DocumentFile child : folder.listFiles())")
+        create = TRANSFER.index("folder.createFile")
+        identity = TRANSFER.index("existingChildren.contains(key)")
+        proven = TRANSFER.index("destinationProvenDistinct=true")
+        cleanup = TRANSFER.index("if(destinationProvenDistinct)")
+        self.assertLess(snapshot, create)
+        self.assertLess(create, identity)
+        self.assertLess(identity, proven)
+        self.assertLess(proven, cleanup)
+        self.assertIn("Provider returned an existing destination", TRANSFER)
+        self.assertNotIn("created.delete()", TRANSFER[identity:proven])
+
+
 if __name__ == "__main__":
     unittest.main()
