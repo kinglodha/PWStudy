@@ -1,11 +1,14 @@
-"""Regression checks for incomplete PDF copy/move destination cleanup."""
+"""Regression checks for incomplete PDF copy/move destination cleanup and identity safety."""
 from pathlib import Path
 import unittest
 
-SOURCE = (Path(__file__).resolve().parents[1] /
-          "app/src/main/java/com/study/pwjarvis/PdfFileOps.java").read_text()
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfFileOps.java").read_text()
+MERGE_SOURCE = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfMerge.java").read_text()
 TRANSFER = SOURCE.split("String transfer(Item file,DocumentFile folder,boolean move)", 1)[1].split(
     "List<List<Item>> duplicates", 1)[0]
+IDENTITY = MERGE_SOURCE.split("static String identity(Uri uri)", 1)[1].split(
+    "static void write(", 1)[0]
 
 
 class PdfTransferCleanup(unittest.TestCase):
@@ -43,7 +46,6 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertIn("created.delete()", TRANSFER[cleanup:])
         self.assertLess(cleanup, TRANSFER.index("if(move)"))
 
-
     def test_cleanup_rechecks_source_and_destination_identity_before_delete(self):
         cleanup = TRANSFER.split("} catch(Exception failure) {", 1)[1].split(
             "throw failure;", 1)[0]
@@ -55,7 +57,6 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertIn("!cleanupKey.equals(cleanupSourceKey)", cleanup)
         self.assertIn("cleanup skipped to protect source", cleanup)
 
-
     def test_provider_alias_never_deletes_the_source_as_cleanup(self):
         identity_guard = TRANSFER.index('if(key.equals(sourceKey))')
         proven = TRANSFER.index('destinationProvenDistinct=true')
@@ -65,7 +66,6 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertIn('if(key==null || sourceKey==null)', TRANSFER)
         self.assertIn('cleanup skipped to protect source', TRANSFER)
         self.assertNotIn('created.delete()', TRANSFER[identity_guard:proven])
-
 
     def test_unknown_cleanup_identity_never_reaches_delete(self):
         cleanup = TRANSFER.split("} catch(Exception failure) {", 1)[1].split(
@@ -84,7 +84,6 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertNotIn("delete(file)", cleanup)
         self.assertLess(cleanup.index("cleanupSourceKey!=null"), cleanup.index("created.delete()"))
 
-
     def test_provider_cannot_alias_a_preexisting_child_after_name_preflight(self):
         snapshot = TRANSFER.index("buildChildDocumentsUriUsingTree")
         query = TRANSFER.index("getContentResolver().query(childrenUri")
@@ -100,6 +99,18 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertLess(proven, cleanup)
         self.assertIn("Provider returned an existing destination", TRANSFER)
         self.assertNotIn("created.delete()", TRANSFER[identity:proven])
+
+    def test_primary_document_and_file_uri_share_canonical_identity(self):
+        self.assertIn("new File(Environment.getExternalStorageDirectory(), id.substring(8))", IDENTITY)
+        self.assertIn("new File(path).getCanonicalPath()", IDENTITY)
+        self.assertIn("getCanonicalPath()", IDENTITY)
+        self.assertIn("if (uri == null) return null", MERGE_SOURCE)
+        self.assertIn("if (outputId == null)", MERGE_SOURCE)
+
+    def test_unresolvable_identity_fails_closed(self):
+        self.assertIn("catch (IOException | RuntimeException unavailable)", IDENTITY)
+        self.assertIn("return null;", IDENTITY)
+        self.assertIn("Cannot verify output document identity", MERGE_SOURCE)
 
 
 if __name__ == "__main__":
