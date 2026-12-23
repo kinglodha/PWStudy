@@ -29,8 +29,11 @@ final class PdfMerge {
                 }
                 return uri.getAuthority() + "/" + id;
             } catch (IOException | RuntimeException unavailable) {
-                // An identity that cannot be resolved is unsafe for destructive operations.
-                return null;
+                // Keep opaque providers (including FileProvider) usable as stable URI identities.
+                // The primary external-storage provider is special: if its path cannot be
+                // canonicalized, do not substitute a URI string for a filesystem identity.
+                return "com.android.externalstorage.documents".equals(uri.getAuthority())
+                        ? null : uri.toString();
             }
         }
         if ("file".equals(uri.getScheme())) {
