@@ -66,6 +66,9 @@ jobs:
       - name: Run PDF transfer destination cleanup regression tests
         run: python3 -m unittest discover -s tools -p 'test_file_manager_transfer_cleanup.py' -v
 
+      - name: Run PDF rename metadata recovery regression tests
+        run: python3 -m unittest discover -s tools -p 'test_pdf_rename_metadata_recovery.py' -v
+
       - name: Run Settings regression tests
         run: python3 -m unittest discover -s tools -p 'test_settings_*.py' -v
 
