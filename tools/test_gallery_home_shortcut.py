@@ -40,6 +40,15 @@ class GalleryHomeShortcutRegression(unittest.TestCase):
         self.assertLess(method.index("catch (OutOfMemoryError exhausted)"),
                         method.index("new androidx.core.content.pm.ShortcutInfoCompat.Builder"))
 
+    def test_checked_provider_io_failure_is_recovered_before_shortcut_creation(self):
+        method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
+            "private void changeLauncher", 1)[0]
+        self.assertIn("catch (java.io.IOException | SecurityException unreadable)", method)
+        self.assertIn("Could not read selected gallery image", method)
+        self.assertIn("Choose another image and try again.", method)
+        self.assertLess(method.index("catch (java.io.IOException | SecurityException unreadable)"),
+                        method.index("new androidx.core.content.pm.ShortcutInfoCompat.Builder"))
+
     def test_shortcut_uses_compat_api_and_existing_main_activity(self):
         method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
             "private void changeLauncher", 1)[0]
