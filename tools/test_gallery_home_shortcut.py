@@ -32,6 +32,14 @@ class GalleryHomeShortcutRegression(unittest.TestCase):
         self.assertIn("while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512)", method)
         self.assertIn("BitmapFactory.decodeStream", method)
 
+    def test_io_failure_is_recovered_without_crashing_settings(self):
+        method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
+            "private void changeLauncher", 1)[0]
+        self.assertIn("catch (java.io.IOException unreadable)", method)
+        self.assertIn("The selected image could not be read.", method)
+        self.assertLess(method.index("catch (java.io.IOException unreadable)"),
+                        method.index("new androidx.core.content.pm.ShortcutInfoCompat.Builder"))
+
     def test_decode_memory_exhaustion_is_recovered_without_crashing_settings(self):
         method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
             "private void changeLauncher", 1)[0]
