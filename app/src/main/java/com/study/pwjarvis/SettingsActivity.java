@@ -698,18 +698,36 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private void chooseGalleryShortcut() {
+    private void launchDocumentGalleryPicker() {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.addCategory(Intent.CATEGORY_OPENABLE);
         picker.setType("image/*");
-        // Read the selected item only for this operation; do not request broad media access.
+        // SAF is the compatibility fallback and grants access only to this selection.
         picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivityForResult(picker, PICK_GALLERY_SHORTCUT);
         } catch (RuntimeException error) {
-            android.util.Log.w("TweakSettings", "Gallery image picker unavailable", error);
+            android.util.Log.w("TweakSettings", "Gallery document picker unavailable", error);
             notifyUser("Could not open the image picker. Please try again.");
         }
+    }
+
+    private void chooseGalleryShortcut() {
+        // Prefer Android's system Photo Picker on Android 13+; it exposes only
+        // the image selected by the user and does not require media permissions.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            Intent photoPicker = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+            photoPicker.setType("image/*");
+            photoPicker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {
+                startActivityForResult(photoPicker, PICK_GALLERY_SHORTCUT);
+                return;
+            } catch (RuntimeException unavailable) {
+                // Some OEM builds omit or break the system picker. Fall back to SAF.
+                android.util.Log.w("TweakSettings", "System Photo Picker unavailable; using SAF", unavailable);
+            }
+        }
+        launchDocumentGalleryPicker();
     }
 
     private android.graphics.Bitmap readShortcutBitmap(android.net.Uri uri) throws java.io.IOException {
