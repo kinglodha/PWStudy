@@ -325,6 +325,17 @@ public final class PdfSmoke extends Instrumentation {
         check(!history.contains("recent:"+path) && !history.contains("recent_name:"+path),
                 "Forget retained stale PDF metadata");
         check(original.isFile(),"Forget deleted the user's PDF file");
+
+        // A delayed rename callback from the reader must not resurrect an item
+        // after the user has explicitly forgotten it.
+        String lateUri="content://"+app.getPackageName()+".provider/document/late-rename.pdf";
+        PdfRecentHistory.rename(isolated,path,lateUri,"Late callback");
+        check(!PdfRecentHistory.ids(isolated).contains(path)
+                        && !PdfRecentHistory.ids(isolated).contains(lateUri),
+                "Late rename callback resurrected a forgotten PDF");
+        check(!history.contains("recent:"+lateUri) && !history.contains("recent_name:"+lateUri),
+                "Late rename callback recreated forgotten metadata");
+        check(original.isFile(),"Late rename callback changed the source PDF");
     }
 
     private void testSettingsRecovery() {
