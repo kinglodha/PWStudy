@@ -699,13 +699,31 @@ public class SettingsActivity extends Activity {
     }
 
     private void chooseGalleryShortcut() {
-        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        picker.addCategory(Intent.CATEGORY_OPENABLE);
-        picker.setType("image/*");
-        // Read the selected item only for this operation; do not request broad media access.
-        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        // Prefer Android's system Photo Picker on Android 13+; it grants access
+        // only to the selected image and does not require broad media permissions.
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            Intent photoPicker = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+            photoPicker.setType("image/*");
+            photoPicker.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 1);
+            photoPicker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {
+                startActivityForResult(photoPicker, PICK_GALLERY_SHORTCUT);
+                return;
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                android.util.Log.i("TweakSettings", "System Photo Picker unavailable; using document picker");
+            } catch (RuntimeException error) {
+                android.util.Log.w("TweakSettings", "System Photo Picker failed; trying document picker", error);
+            }
+        }
+
+        // SAF remains the compatibility path for older Android versions and
+        // devices where the platform Photo Picker cannot be launched.
+        Intent documentPicker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        documentPicker.addCategory(Intent.CATEGORY_OPENABLE);
+        documentPicker.setType("image/*");
+        documentPicker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
-            startActivityForResult(picker, PICK_GALLERY_SHORTCUT);
+            startActivityForResult(documentPicker, PICK_GALLERY_SHORTCUT);
         } catch (RuntimeException error) {
             android.util.Log.w("TweakSettings", "Gallery image picker unavailable", error);
             notifyUser("Could not open the image picker. Please try again.");
