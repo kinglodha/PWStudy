@@ -5,7 +5,9 @@ import unittest
 SOURCE = (Path(__file__).resolve().parents[1] /
           "app/src/main/java/com/study/pwjarvis/PdfRecentHistory.java").read_text()
 
-SMOKE = (Path(__file__).resolve().parents[1] /\n         "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text()\n
+SMOKE = (Path(__file__).resolve().parents[1] /
+         "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text()
+
 
 class RecentPdfIdentifierSafety(unittest.TestCase):
     def test_rejects_control_characters_before_local_path_acceptance(self):
