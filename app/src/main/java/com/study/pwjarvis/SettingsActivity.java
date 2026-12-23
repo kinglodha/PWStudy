@@ -39,7 +39,7 @@ public class SettingsActivity extends Activity {
     private android.widget.ImageView iconPreview;
     private final ArrayList<TextView> headings = new ArrayList<>();
     private final ArrayList<View> searchRows = new ArrayList<>();
-    private static final int EXPORT_READER = 401, IMPORT_READER = 402;
+    private static final int EXPORT_READER = 401, IMPORT_READER = 402, PICK_GALLERY_SHORTCUT = 403;
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + .5f); }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -185,7 +185,8 @@ public class SettingsActivity extends Activity {
             iconPreview = new android.widget.ImageView(this);
             iconSummary = addIconChoice(root, "Change app icon", "app drawer launcher black hole minimal infinity",
                     iconPreview, this::chooseAppIcon);
-            addText(root, "Android uses icons packaged with TWEAK. A different gallery photo needs to be included in an app update.", 13, MUTED);
+            addText(root, "App drawer icons use packaged artwork. You can also create a separate home-screen shortcut using a photo.", 13, MUTED);
+            addAction(root, "Create home shortcut from photo", "Choose one image without granting broad storage access", this::chooseGalleryShortcut);
         }
         if ("appearance".equals(section)) {
         addHeading(root, "THEMES & INTERFACE");
@@ -697,6 +698,109 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    private void chooseGalleryShortcut() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("image/*");
+        // Read the selected item only for this operation; do not request broad media access.
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(picker, PICK_GALLERY_SHORTCUT);
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakSettings", "Gallery image picker unavailable", error);
+            notifyUser("Could not open the image picker. Please try again.");
+        }
+    }
+
+    private android.graphics.Bitmap readShortcutBitmap(android.net.Uri uri) throws java.io.IOException {
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new java.io.IOException("Image provider returned no stream");
+            android.graphics.BitmapFactory.decodeStream(input, null, bounds);
+        }
+        long pixels = (long) bounds.outWidth * (long) bounds.outHeight;
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0
+                || bounds.outWidth > 32768 || bounds.outHeight > 32768
+                || pixels > 100000000L) {
+            throw new java.io.IOException("Unsupported or oversized image");
+        }
+        int sample = 1;
+        while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) {
+            sample *= 2;
+        }
+        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+        options.inSampleSize = sample;
+        options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+        try (InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new java.io.IOException("Image provider returned no stream");
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(input, null, options);
+            if (bitmap == null) throw new java.io.IOException("Unsupported image format");
+            return bitmap;
+        }
+    }
+
+    private void createGalleryShortcut(Intent data) {
+        final android.net.Uri uri;
+        try {
+            android.net.Uri selected = data.getData();
+            android.content.ClipData clips = data.getClipData();
+            if (clips != null && clips.getItemCount() > 1) {
+                notifyUser("Select only one image.");
+                return;
+            }
+            if (selected != null && clips != null && clips.getItemCount() == 1
+                    && clips.getItemAt(0) != null && clips.getItemAt(0).getUri() != null
+                    && !selected.equals(clips.getItemAt(0).getUri())) {
+                notifyUser("The image picker returned conflicting selections.");
+                return;
+            }
+            if (selected == null && clips != null && clips.getItemCount() == 1
+                    && clips.getItemAt(0) != null) selected = clips.getItemAt(0).getUri();
+            uri = selected;
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakSettings", "Invalid gallery image result", error);
+            notifyUser("The selected image could not be read.");
+            return;
+        }
+        if (uri == null || !"content".equalsIgnoreCase(uri.getScheme()) || !isLocalPickerUri(uri)) {
+            notifyUser("Choose one image from a local gallery or document provider.");
+            return;
+        }
+        if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+            notifyUser("This launcher does not support pinned home-screen shortcuts.");
+            return;
+        }
+        final android.graphics.Bitmap bitmap;
+        try {
+            bitmap = readShortcutBitmap(uri);
+        } catch (OutOfMemoryError exhausted) {
+            // A provider can change the image between bounds and pixel decoding,
+            // or an OEM decoder can exceed its estimate. Never crash Settings.
+            android.util.Log.e("TweakSettings", "Gallery shortcut image exceeded available memory", exhausted);
+            notifyUser("This image is too large to use as a shortcut. Choose a smaller image.");
+            return;
+        }
+        try {
+            androidx.core.content.pm.ShortcutInfoCompat shortcut =
+                new androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "tweak-gallery-home-shortcut")
+                    .setShortLabel("TWEAK")
+                    .setLongLabel("Open TWEAK")
+                    .setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(bitmap))
+                    .setIntent(new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                    .build();
+            if (androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)) {
+                notifyUser("Shortcut request sent. Confirm it on your launcher if prompted.");
+            } else {
+                notifyUser("The launcher did not accept the shortcut request.");
+            }
+        } catch (Exception error) {
+            android.util.Log.e("TweakSettings", "Could not create gallery shortcut", error);
+            notifyUser("Could not create this shortcut. Your app icon and files were not changed.");
+        }
+    }
+
     private void changeLauncher(String alias) {
         try {
             LauncherIcons.select(this, alias);
@@ -837,6 +941,7 @@ public class SettingsActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null) return;
         if(request==TweakUpdate.PICK) { TweakUpdate.inspect(this,data); return; }
+        if (request == PICK_GALLERY_SHORTCUT) { createGalleryShortcut(data); return; }
         // Backup providers can return malformed parcelables on some Android builds.
         // Resolve the URI once and keep the Settings screen alive on failure.
         if (request != EXPORT_READER && request != IMPORT_READER) return;
