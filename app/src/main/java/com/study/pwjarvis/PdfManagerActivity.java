@@ -1721,20 +1721,28 @@ public class PdfManagerActivity extends Activity {
             });
         });
     }
-    private void moveMetadata(Item file,String newId,String name) {
-        PdfReadingOptions.moved(this,file.id,newId);
-        PdfInk.move(this,file.id,newId);
-        PdfRecentHistory.rename(this,file.id,newId,name);
-        PdfReadingProgress.move(this,file.id,newId);
-        PdfReaderSettings.movePage(this,file.id,newId);
-        PdfViewport.move(this,file.id,newId);
-        PdfStudyStorage.move(this,file.id,newId);
+    private List<String> moveMetadata(Item file,String newId,String name) {
+        List<String> failures=new ArrayList<>();
+        // The document rename has already succeeded. A corrupt preference store
+        // must not make the UI report that the file rename failed or skip refresh.
+        try { PdfReadingOptions.moved(this,file.id,newId); }
+        catch(RuntimeException unavailable) { failures.add("reading options"); }
+        try { PdfInk.move(this,file.id,newId); }
+        catch(RuntimeException unavailable) { failures.add("markup"); }
+        try { PdfRecentHistory.rename(this,file.id,newId,name); }
+        catch(RuntimeException unavailable) { failures.add("recent history"); }
+        try { PdfReadingProgress.move(this,file.id,newId); }
+        catch(RuntimeException unavailable) { failures.add("reading progress"); }
+        try { PdfReaderSettings.movePage(this,file.id,newId); }
+        catch(RuntimeException unavailable) { failures.add("reader position"); }
+        try { PdfViewport.move(this,file.id,newId); }
+        catch(RuntimeException unavailable) { failures.add("viewport"); }
+        try { PdfStudyStorage.move(this,file.id,newId); }
+        catch(RuntimeException unavailable) { failures.add("study data"); }
         try {
-            if(!PdfBookmarks.move(this,file.id,newId))
-                runOnUiThread(()->{if(!closed) message("Named bookmarks stayed at their original location.");});
-        } catch(RuntimeException unavailable) {
-            runOnUiThread(()->{if(!closed) message("Could not transfer named bookmarks.");});
-        }
+            if(!PdfBookmarks.move(this,file.id,newId)) failures.add("named bookmarks");
+        } catch(RuntimeException unavailable) { failures.add("named bookmarks"); }
+        return failures;
     }
     private void updateIds(String oldId,String newId) {
         if(oldId.equals(newId)) return;
@@ -1958,12 +1966,14 @@ public class PdfManagerActivity extends Activity {
                                 if (renamed == null) throw new java.io.IOException();
                                 newId = renamed.toString();
                             }
-                            moveMetadata(file,newId,newName);
+                            List<String> metadataFailures=moveMetadata(file,newId,newName);
                             runOnUiThread(() -> {
                                 if (closed) return;
-                                updateIds(file.id,newId);
+                                try { updateIds(file.id,newId); }
+                                catch(RuntimeException unavailable) { metadataFailures.add("library labels"); }
                                 readRecents(); resumeCards(); refresh();
-                                message("Renamed");
+                                message(metadataFailures.isEmpty() ? "Renamed"
+                                        : "Renamed; some reading data could not be transferred");
                                 scan();
                             });
                         } catch (Exception failed) {
