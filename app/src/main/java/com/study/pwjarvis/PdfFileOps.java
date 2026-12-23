@@ -91,11 +91,28 @@ final class PdfFileOps {
             if(check==null || check.read()!=-1) throw new IOException("Destination already contains data");
         }
         byte[] copied;
-        try(OutputStream output=app.getContentResolver().openOutputStream(out,"w")) {
-            if(output==null) throw new IOException("Folder is read-only");
-            copied=stream(source,file.size,output);
+        try {
+            try(OutputStream output=app.getContentResolver().openOutputStream(out,"w")) {
+                if(output==null) throw new IOException("Folder is read-only");
+                copied=stream(source,file.size,output);
+            }
+            if(!MessageDigest.isEqual(copied,stream(out,file.size,null)))
+                throw new IOException("Readback failed");
+        } catch(Exception failure) {
+            // This destination was created by this operation and was confirmed
+            // empty above. Remove an incomplete copy so retries do not collide
+            // with a misleading partial PDF. Never touch the source document.
+            try {
+                if(created.exists() && !created.delete())
+                    failure.addSuppressed(new IOException("Could not remove incomplete destination"));
+            } catch(Exception cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
-        if(!MessageDigest.isEqual(copied,stream(out,file.size,null))) throw new IOException("Readback failed");
+        // Once a complete, verified copy exists, keep it if source verification
+        // or deletion fails. That is safer than risking loss on an ambiguous
+        // provider delete result during a move.
         if(move) {
             if(!MessageDigest.isEqual(copied,stream(source,file.size,null))) throw new IOException("File changed");
             delete(file);
