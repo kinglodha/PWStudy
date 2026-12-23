@@ -774,6 +774,12 @@ public class SettingsActivity extends Activity {
         final android.graphics.Bitmap bitmap;
         try {
             bitmap = readShortcutBitmap(uri);
+        } catch (java.io.IOException unreadable) {
+            // Providers can revoke access or fail while opening/decoding a selected URI.
+            // Treat that as a recoverable picker error, not an Activity crash.
+            android.util.Log.w("TweakSettings", "Gallery shortcut image could not be read", unreadable);
+            notifyUser("The selected image could not be read. Choose another image.");
+            return;
         } catch (OutOfMemoryError exhausted) {
             // A provider can change the image between bounds and pixel decoding,
             // or an OEM decoder can exceed its estimate. Never crash Settings.
