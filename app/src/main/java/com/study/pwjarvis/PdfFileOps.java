@@ -114,8 +114,18 @@ final class PdfFileOps {
             // The source is never touched by this cleanup path.
             try {
                 if(destinationProvenDistinct) {
-                    if(created.exists() && !created.delete())
-                        failure.addSuppressed(new IOException("Could not remove incomplete destination"));
+                    // Re-resolve both identities immediately before deletion. A
+                    // provider may change the document behind a returned URI.
+                    String cleanupKey=PdfMerge.identity(created.getUri());
+                    String cleanupSourceKey=PdfMerge.identity(source);
+                    if(cleanupKey!=null && cleanupSourceKey!=null
+                            && !cleanupKey.equals(cleanupSourceKey)) {
+                        if(created.exists() && !created.delete())
+                            failure.addSuppressed(new IOException("Could not remove incomplete destination"));
+                    } else {
+                        failure.addSuppressed(new IOException(
+                                "Destination identity changed or became unknown; cleanup skipped to protect source"));
+                    }
                 } else {
                     // The provider identity is unknown or aliases the source.
                     // Leave it untouched rather than risk deleting the user's PDF.
