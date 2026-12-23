@@ -87,11 +87,18 @@ final class PdfFileOps {
         Uri out;
         String key;
         byte[] copied;
+        // A provider must not be allowed to hand back the source as its
+        // "new" destination. Only delete a failed destination after proving
+        // that its identity is distinct from the source identity.
+        boolean destinationProvenDistinct=false;
         try {
             if(!created.isFile()) throw new IOException("Cannot create file");
             out=created.getUri();
             key=PdfMerge.identity(out);
-            if(key==null || key.equals(PdfMerge.identity(source))) throw new IOException("Same file");
+            String sourceKey=PdfMerge.identity(source);
+            if(key==null || sourceKey==null) throw new IOException("Cannot verify destination identity");
+            if(key.equals(sourceKey)) throw new IOException("Same file");
+            destinationProvenDistinct=true;
             try(InputStream check=app.getContentResolver().openInputStream(out)) {
                 if(check==null || check.read()!=-1) throw new IOException("Destination already contains data");
             }
@@ -106,8 +113,15 @@ final class PdfFileOps {
             // non-empty, aliased or unreadable destination must not be left behind.
             // The source is never touched by this cleanup path.
             try {
-                if(created.exists() && !created.delete())
-                    failure.addSuppressed(new IOException("Could not remove incomplete destination"));
+                if(destinationProvenDistinct) {
+                    if(created.exists() && !created.delete())
+                        failure.addSuppressed(new IOException("Could not remove incomplete destination"));
+                } else {
+                    // The provider identity is unknown or aliases the source.
+                    // Leave it untouched rather than risk deleting the user's PDF.
+                    failure.addSuppressed(new IOException(
+                            "Destination identity was not proven distinct; cleanup skipped to protect source"));
+                }
             } catch(Exception cleanup) {
                 failure.addSuppressed(cleanup);
             }
