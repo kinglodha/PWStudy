@@ -30,6 +30,19 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertIn("delete(file)", move_phase)
         self.assertNotIn("delete(file)", copy_guard)
 
+    def test_all_destination_setup_checks_are_inside_cleanup_guard(self):
+        create = TRANSFER.index('DocumentFile created=folder.createFile')
+        guard = TRANSFER.index("try {", create)
+        cleanup = TRANSFER.index("} catch(Exception failure) {", guard)
+        protected = TRANSFER[guard:cleanup]
+        self.assertLess(create, guard)
+        self.assertIn("created.isFile()", protected)
+        self.assertIn("PdfMerge.identity(out)", protected)
+        self.assertIn("openInputStream(out)", protected)
+        self.assertIn("openOutputStream(out", protected)
+        self.assertIn("created.delete()", TRANSFER[cleanup:])
+        self.assertLess(cleanup, TRANSFER.index("if(move)"))
+
 
 if __name__ == "__main__":
     unittest.main()
