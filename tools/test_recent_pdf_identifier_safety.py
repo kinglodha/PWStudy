@@ -103,5 +103,31 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn('Rename did not preserve the recovery entry', SMOKE)
 
 
+    def test_recent_ids_merges_normal_and_recovery_sets_without_duplicates(self):
+        ids = SOURCE.split("public static List<String> ids(Context c)", 1)[1].split(
+            "private static long timestamp", 1)[0]
+        self.assertIn('Object recent = saved.get("recent");', ids)
+        self.assertIn('Object recovered = saved.get("recent_recovery");', ids)
+        self.assertIn("new Object[]{recent, recovered}", ids)
+        self.assertIn("if (validId(id)) uniqueIds.add(id)", ids)
+        self.assertIn("new ArrayList<>(uniqueIds)", ids)
+
+    def test_recent_ids_sort_uses_one_snapshot_and_stable_tie_break(self):
+        ids = SOURCE.split("public static List<String> ids(Context c)", 1)[1].split(
+            "private static long timestamp", 1)[0]
+        self.assertIn('saved.get("recent:" + a)', ids)
+        self.assertIn('saved.get("recent:" + b)', ids)
+        self.assertIn("Long.compare(tb, ta)", ids)
+        self.assertIn("a.compareTo(b)", ids)
+        self.assertNotIn("prefs(c).getLong", ids)
+
+    def test_recent_ids_read_failure_is_non_destructive(self):
+        ids = SOURCE.split("public static List<String> ids(Context c)", 1)[1].split(
+            "private static long timestamp", 1)[0]
+        self.assertIn("catch (RuntimeException error)", ids)
+        self.assertIn("return new ArrayList<>();", ids)
+        self.assertNotIn(".edit()", ids)
+
+
 if __name__ == "__main__":
     unittest.main()
