@@ -44,6 +44,18 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertLess(cleanup, TRANSFER.index("if(move)"))
 
 
+    def test_cleanup_rechecks_source_and_destination_identity_before_delete(self):
+        cleanup = TRANSFER.split("} catch(Exception failure) {", 1)[1].split(
+            "throw failure;", 1)[0]
+        recheck = cleanup.index("PdfMerge.identity(created.getUri())")
+        source_check = cleanup.index("PdfMerge.identity(source)", recheck)
+        delete = cleanup.index("created.delete()", source_check)
+        self.assertLess(recheck, source_check)
+        self.assertLess(source_check, delete)
+        self.assertIn("!cleanupKey.equals(cleanupSourceKey)", cleanup)
+        self.assertIn("cleanup skipped to protect source", cleanup)
+
+
     def test_provider_alias_never_deletes_the_source_as_cleanup(self):
         identity_guard = TRANSFER.index('if(key.equals(sourceKey))')
         proven = TRANSFER.index('destinationProvenDistinct=true')
