@@ -780,6 +780,12 @@ public class SettingsActivity extends Activity {
             android.util.Log.e("TweakSettings", "Gallery shortcut image exceeded available memory", exhausted);
             notifyUser("This image is too large to use as a shortcut. Choose a smaller image.");
             return;
+        } catch (java.io.IOException | SecurityException unreadable) {
+            // Document providers may revoke access or fail while opening either
+            // decode stream. Keep Settings usable and do not request broader access.
+            android.util.Log.w("TweakSettings", "Could not read selected gallery image", unreadable);
+            notifyUser("Could not read this image. Choose another image and try again.");
+            return;
         }
         try {
             androidx.core.content.pm.ShortcutInfoCompat shortcut =
