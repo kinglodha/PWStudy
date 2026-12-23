@@ -48,6 +48,13 @@ class GalleryHomeShortcutRegression(unittest.TestCase):
         self.assertLess(method.index("catch (OutOfMemoryError exhausted)"),
                         method.index("new androidx.core.content.pm.ShortcutInfoCompat.Builder"))
 
+    def test_launcher_support_query_failure_is_recovered(self):
+        method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
+            "private void changeLauncher", 1)[0]
+        self.assertIn("catch (RuntimeException launcherError)", method)
+        self.assertIn("Unable to query launcher shortcut support", method)
+        self.assertLess(method.index("catch (RuntimeException launcherError)"),
+                        method.index("readShortcutBitmap(uri)"))
     def test_shortcut_uses_compat_api_and_existing_main_activity(self):
         method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
             "private void changeLauncher", 1)[0]
