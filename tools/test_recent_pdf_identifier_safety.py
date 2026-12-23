@@ -138,6 +138,12 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn('!history.contains("recent:"+path) && !history.contains("recent_name:"+path)', method)
         self.assertIn('check(original.isFile(),"Forget deleted the user\'s PDF file");', method)
 
+        self.assertIn('PdfRecentHistory.rename(isolated,path,lateUri,"Late callback");', method)
+        self.assertIn("Late rename callback resurrected a forgotten PDF", method)
+        flow = SMOKE.split("public void onStart()", 1)[1].split("private AccessibilityNodeInfo waitForAppWindow", 1)[0]
+        self.assertIn("testRecentHistory(file);", flow)
+
+
 
 if __name__ == "__main__":
     unittest.main()
