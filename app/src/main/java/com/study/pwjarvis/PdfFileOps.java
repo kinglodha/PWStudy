@@ -82,13 +82,31 @@ final class PdfFileOps {
         if (file.size > 0 && "file".equals(folder.getUri().getScheme())
                 && new File(folder.getUri().getPath()).getUsableSpace() < file.size)
             throw new IOException("Free more storage in the destination folder");
-        // Snapshot child identities before creation. A provider may race the
-        // name preflight and return an existing document from createFile().
+        // Snapshot child identities before creation. Do not use DocumentFile.listFiles()
+        // here: its SAF implementation can turn a failed provider query into an empty array.
         Set<String> existingChildren=new HashSet<>();
-        for (DocumentFile child : folder.listFiles()) {
-            String childKey=PdfMerge.identity(child.getUri());
-            if(childKey==null) throw new IOException("Cannot verify existing destination identities");
-            existingChildren.add(childKey);
+        Uri folderUri=folder.getUri();
+        if("file".equals(folderUri.getScheme())) {
+            File[] children=new File(folderUri.getPath()).listFiles();
+            if(children==null) throw new IOException("Cannot inspect destination folder");
+            for(File child:children) existingChildren.add(child.getCanonicalPath());
+        } else if("content".equals(folderUri.getScheme())) {
+            String parentId=DocumentsContract.getDocumentId(folderUri);
+            Uri childrenUri=DocumentsContract.buildChildDocumentsUriUsingTree(folderUri,parentId);
+            try(Cursor children=app.getContentResolver().query(childrenUri,
+                    new String[]{Document.COLUMN_DOCUMENT_ID},null,null,null)) {
+                if(children==null) throw new IOException("Cannot inspect destination folder");
+                while(children.moveToNext()) {
+                    String childId=children.getString(0);
+                    if(childId==null) throw new IOException("Cannot verify existing destination identities");
+                    Uri childUri=DocumentsContract.buildDocumentUriUsingTree(folderUri,childId);
+                    String childKey=PdfMerge.identity(childUri);
+                    if(childKey==null) throw new IOException("Cannot verify existing destination identities");
+                    existingChildren.add(childKey);
+                }
+            }
+        } else {
+            throw new IOException("Unsupported destination folder");
         }
         DocumentFile created=folder.createFile("application/pdf",file.name);
         if(created==null) throw new IOException("Cannot create file");
