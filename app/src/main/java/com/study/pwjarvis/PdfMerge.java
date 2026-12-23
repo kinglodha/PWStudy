@@ -13,16 +13,32 @@ import java.util.*;
 /** Build and validate a private result before writing to a new, empty user-picked document. */
 final class PdfMerge {
     static String identity(Uri uri) {
+        if (uri == null) throw new IllegalArgumentException("Document URI is required");
         if ("content".equals(uri.getScheme())) {
             try {
                 String id = DocumentsContract.getDocumentId(uri);
                 if ("com.android.externalstorage.documents".equals(uri.getAuthority())
-                        && id.startsWith("primary:"))
-                    return new File(android.os.Environment.getExternalStorageDirectory(), id.substring(8)).getPath();
+                        && id != null && id.startsWith("primary:"))
+                    return fileIdentity(new File(android.os.Environment.getExternalStorageDirectory(),
+                            id.substring(8)));
                 return uri.getAuthority() + "/" + id;
             } catch (RuntimeException ignored) { }
         }
-        return "file".equals(uri.getScheme()) ? uri.getPath() : uri.toString();
+        if ("file".equals(uri.getScheme())) {
+            String path = uri.getPath();
+            return path == null ? uri.toString() : fileIdentity(new File(path));
+        }
+        return uri.toString();
+    }
+
+    /** Resolve filesystem aliases so file:// and primary-storage document URIs compare equally. */
+    private static String fileIdentity(File file) {
+        try {
+            return "file:" + file.getCanonicalPath();
+        } catch (IOException unavailable) {
+            // Keep a deterministic lexical identity when the provider denies canonical resolution.
+            return "file:" + file.getAbsolutePath();
+        }
     }
 
     static void write(Context app, List<PdfIndex.Item> files, Uri destination) throws IOException {
