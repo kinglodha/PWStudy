@@ -311,6 +311,20 @@ public final class PdfSmoke extends Instrumentation {
                         && afterMalformedRecovery.contains(secondUri),
                 "Rename lost valid normal history beside malformed recovery data");
         check(original.isFile(),"Malformed recovery handling changed the source PDF");
+
+        // Forget removes history metadata only. Even when the URI is present in
+        // both legacy sets, the underlying PDF must remain untouched.
+        java.util.Set<String> duplicate= new java.util.HashSet<>(java.util.Collections.singleton(path));
+        history.edit().putStringSet("recent",duplicate).putStringSet("recent_recovery",duplicate)
+                .putLong("recent:"+path,123L).putString("recent_name:"+path,"Original notes").commit();
+        PdfRecentHistory.forget(isolated,path);
+        check(!history.getStringSet("recent",java.util.Collections.emptySet()).contains(path),
+                "Forget retained the normal history entry");
+        check(!history.getStringSet("recent_recovery",java.util.Collections.emptySet()).contains(path),
+                "Forget retained the recovery history entry");
+        check(!history.contains("recent:"+path) && !history.contains("recent_name:"+path),
+                "Forget retained stale PDF metadata");
+        check(original.isFile(),"Forget deleted the user's PDF file");
     }
 
     private void testSettingsRecovery() {
