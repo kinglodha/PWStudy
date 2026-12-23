@@ -60,6 +60,8 @@ jobs:
 
       - name: Run File Manager copy safety regression tests
         run: python3 -m unittest discover -s tools -p 'test_copy_*.py' -v
+      - name: Run PDF URI null-safety regression tests
+        run: python3 -m unittest discover -s tools -p 'test_pdf_uri_null_guard.py' -v
 
       - name: Run Settings regression tests
         run: python3 -m unittest discover -s tools -p 'test_settings_*.py' -v
