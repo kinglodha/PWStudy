@@ -129,5 +129,15 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertNotIn(".edit()", ids)
 
 
+    def test_forget_removes_history_metadata_without_deleting_pdf(self):
+        method = SMOKE.split("private void testRecentHistory(File original)", 1)[1].split(
+            "private void testSettingsRecovery()", 1)[0]
+        self.assertIn("PdfRecentHistory.forget(isolated,path);", method)
+        self.assertIn('!history.getStringSet("recent",java.util.Collections.emptySet()).contains(path)', method)
+        self.assertIn('!history.getStringSet("recent_recovery",java.util.Collections.emptySet()).contains(path)', method)
+        self.assertIn('!history.contains("recent:"+path) && !history.contains("recent_name:"+path)', method)
+        self.assertIn('check(original.isFile(),"Forget deleted the user\'s PDF file");', method)
+
+
 if __name__ == "__main__":
     unittest.main()
