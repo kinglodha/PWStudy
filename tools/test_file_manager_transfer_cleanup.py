@@ -44,5 +44,16 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertLess(cleanup, TRANSFER.index("if(move)"))
 
 
+    def test_provider_alias_never_deletes_the_source_as_cleanup(self):
+        identity_guard = TRANSFER.index('if(key.equals(sourceKey))')
+        proven = TRANSFER.index('destinationProvenDistinct=true')
+        cleanup = TRANSFER.index('if(destinationProvenDistinct)')
+        self.assertLess(identity_guard, proven)
+        self.assertLess(proven, cleanup)
+        self.assertIn('if(key==null || sourceKey==null)', TRANSFER)
+        self.assertIn('cleanup skipped to protect source', TRANSFER)
+        self.assertNotIn('created.delete()', TRANSFER[identity_guard:proven])
+
+
 if __name__ == "__main__":
     unittest.main()
