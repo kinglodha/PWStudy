@@ -86,6 +86,12 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn("if (!validId(id)) return;", SOURCE)
         self.assertIn("if (!validId(oldId) || !validId(newId)) return;", SOURCE)
 
+    def test_malformed_recovery_history_is_preserved_during_normal_record_and_rename(self):
+        self.assertIn('String malformedRecovery="legacy-recovery-damaged";', SMOKE)
+        self.assertIn('Recording replaced malformed recovery history', SMOKE)
+        self.assertIn('Renaming replaced malformed recovery history', SMOKE)
+        self.assertIn('Rename lost valid normal history beside malformed recovery data', SMOKE)
+
     def test_malformed_normal_history_is_preserved_in_recovery_set(self):
         record = SOURCE.split("public static synchronized void record", 1)[1].split(
             "/** Remove only this document", 1)[0]
