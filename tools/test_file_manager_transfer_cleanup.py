@@ -86,12 +86,15 @@ class PdfTransferCleanup(unittest.TestCase):
 
 
     def test_provider_cannot_alias_a_preexisting_child_after_name_preflight(self):
-        snapshot = TRANSFER.index("for (DocumentFile child : folder.listFiles())")
+        snapshot = TRANSFER.index("buildChildDocumentsUriUsingTree")
+        query = TRANSFER.index("getContentResolver().query(childrenUri")
         create = TRANSFER.index("folder.createFile")
         identity = TRANSFER.index("existingChildren.contains(key)")
         proven = TRANSFER.index("destinationProvenDistinct=true")
         cleanup = TRANSFER.index("if(destinationProvenDistinct)")
-        self.assertLess(snapshot, create)
+        self.assertLess(snapshot, query)
+        self.assertLess(query, create)
+        self.assertNotIn("folder.listFiles()", TRANSFER)
         self.assertLess(create, identity)
         self.assertLess(identity, proven)
         self.assertLess(proven, cleanup)
