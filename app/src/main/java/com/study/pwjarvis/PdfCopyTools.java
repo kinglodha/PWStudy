@@ -21,7 +21,7 @@ final class PdfCopyTools {
     private static final int[] QUALITY={52,75,90};
 
     private static void checkDestination(String source,Uri dest) throws IOException {
-        if(!"content".equals(dest.getScheme()) || Objects.equals(PdfMerge.identity(PdfCovers.uri(source)),PdfMerge.identity(dest)))
+        if(dest==null || !"content".equals(dest.getScheme()) || Objects.equals(PdfMerge.identity(PdfCovers.uri(source)),PdfMerge.identity(dest)))
             throw new IOException("Choose a new PDF");
     }
 
@@ -43,7 +43,7 @@ final class PdfCopyTools {
     }
 
     static void protect(Context c,String id,Uri destination,String password,boolean unlock) throws IOException {
-        if(password.isEmpty() || password.getBytes("UTF-8").length>127) throw new IOException("Invalid password length");
+        if(password==null || password.isEmpty() || password.getBytes("UTF-8").length>127) throw new IOException("Invalid password length");
         checkDestination(id,destination);
         PdfMerge.checkSpace(c,PdfMerge.size(c,id,0));
         PDFBoxResourceLoader.init(c);
