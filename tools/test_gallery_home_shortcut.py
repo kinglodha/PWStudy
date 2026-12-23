@@ -7,14 +7,19 @@ SOURCE = (Path(__file__).resolve().parents[1] /
 
 
 class GalleryHomeShortcutRegression(unittest.TestCase):
-    def test_picker_uses_single_open_document_image(self):
+    def test_android_photo_picker_is_preferred_with_saf_fallback(self):
         method = SOURCE.split("private void chooseGalleryShortcut()", 1)[1].split(
             "private android.graphics.Bitmap readShortcutBitmap", 1)[0]
-        self.assertIn("Intent.ACTION_OPEN_DOCUMENT", method)
-        self.assertIn('picker.setType("image/*")', method)
-        self.assertIn("Intent.CATEGORY_OPENABLE", method)
+        self.assertIn("Build.VERSION_CODES.TIRAMISU", method)
+        self.assertIn("MediaStore.ACTION_PICK_IMAGES", method)
+        self.assertIn("launchDocumentGalleryPicker()", method)
         self.assertIn("Intent.FLAG_GRANT_READ_URI_PERMISSION", method)
-        self.assertNotIn("MANAGE_EXTERNAL_STORAGE", method)
+        fallback = SOURCE.split("private void launchDocumentGalleryPicker()", 1)[1].split(
+            "private void chooseGalleryShortcut()", 1)[0]
+        self.assertIn("Intent.ACTION_OPEN_DOCUMENT", fallback)
+        self.assertIn("Intent.CATEGORY_OPENABLE", fallback)
+        self.assertIn('picker.setType("image/*")', fallback)
+        self.assertNotIn("MANAGE_EXTERNAL_STORAGE", method + fallback)
 
     def test_result_requires_one_local_content_uri(self):
         method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
