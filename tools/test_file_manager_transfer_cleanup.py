@@ -106,6 +106,8 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertIn("getCanonicalPath()", IDENTITY)
         self.assertIn("if (uri == null) return null", MERGE_SOURCE)
         self.assertIn("if (outputId == null)", MERGE_SOURCE)
+        self.assertIn("? null : uri.toString()", IDENTITY)
+        self.assertIn("opaque providers (including FileProvider)", IDENTITY)
 
     def test_unresolvable_identity_fails_closed(self):
         self.assertIn("catch (IOException | RuntimeException unavailable)", IDENTITY)
