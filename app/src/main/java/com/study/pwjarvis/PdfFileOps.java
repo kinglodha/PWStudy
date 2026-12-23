@@ -82,6 +82,14 @@ final class PdfFileOps {
         if (file.size > 0 && "file".equals(folder.getUri().getScheme())
                 && new File(folder.getUri().getPath()).getUsableSpace() < file.size)
             throw new IOException("Free more storage in the destination folder");
+        // Snapshot child identities before creation. A provider may race the
+        // name preflight and return an existing document from createFile().
+        Set<String> existingChildren=new HashSet<>();
+        for (DocumentFile child : folder.listFiles()) {
+            String childKey=PdfMerge.identity(child.getUri());
+            if(childKey==null) throw new IOException("Cannot verify existing destination identities");
+            existingChildren.add(childKey);
+        }
         DocumentFile created=folder.createFile("application/pdf",file.name);
         if(created==null) throw new IOException("Cannot create file");
         Uri out;
@@ -98,6 +106,8 @@ final class PdfFileOps {
             String sourceKey=PdfMerge.identity(source);
             if(key==null || sourceKey==null) throw new IOException("Cannot verify destination identity");
             if(key.equals(sourceKey)) throw new IOException("Same file");
+            if(existingChildren.contains(key))
+                throw new IOException("Provider returned an existing destination");
             destinationProvenDistinct=true;
             try(InputStream check=app.getContentResolver().openInputStream(out)) {
                 if(check==null || check.read()!=-1) throw new IOException("Destination already contains data");
