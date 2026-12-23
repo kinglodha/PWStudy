@@ -67,5 +67,23 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertNotIn('created.delete()', TRANSFER[identity_guard:proven])
 
 
+    def test_unknown_cleanup_identity_never_reaches_delete(self):
+        cleanup = TRANSFER.split("} catch(Exception failure) {", 1)[1].split(
+            "throw failure;", 1)[0]
+        condition = cleanup.split("if(cleanupKey!=null", 1)[1].split("{", 1)[0]
+        self.assertIn("cleanupSourceKey!=null", condition)
+        self.assertIn("!cleanupKey.equals(cleanupSourceKey)", condition)
+        self.assertIn("else {", cleanup)
+        self.assertIn("Destination identity changed or became unknown", cleanup)
+
+    def test_identity_revalidation_failure_is_reported_without_source_delete(self):
+        cleanup = TRANSFER.split("} catch(Exception failure) {", 1)[1].split(
+            "throw failure;", 1)[0]
+        self.assertIn('failure.addSuppressed(new IOException(', cleanup)
+        self.assertIn("cleanup skipped to protect source", cleanup)
+        self.assertNotIn("delete(file)", cleanup)
+        self.assertLess(cleanup.index("cleanupSourceKey!=null"), cleanup.index("created.delete()"))
+
+
 if __name__ == "__main__":
     unittest.main()
