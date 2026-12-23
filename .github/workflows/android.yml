@@ -70,6 +70,9 @@ jobs:
       - name: Run launcher icon picker and backup URI regression tests
         run: python3 -m unittest discover -s tools -p 'test_launcher_icon_picker.py' -v
 
+      - name: Run gallery home shortcut regression tests
+        run: python3 -m unittest discover -s tools -p 'test_gallery_home_shortcut.py' -v
+
       - name: Run Recent PDF identifier regression tests
         run: python3 -m unittest discover -s tools -p 'test_recent_pdf_*.py' -v
 
