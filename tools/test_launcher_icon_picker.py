@@ -14,7 +14,8 @@ class LauncherIconPickerRegression(unittest.TestCase):
     def test_app_icon_offers_packaged_artwork_only(self):
         settings = SOURCE.read_text(encoding="utf-8")
         start = settings.index("private void chooseAppIcon()")
-        picker = settings[start:settings.index("private void changeLauncher(", start)]
+        end = settings.index("private void chooseGalleryShortcut()", start)
+        picker = settings[start:end]
         self.assertIn('new String[]{"Black hole", "Minimal infinity"}', picker)
         for symbol in ("NamedPalette", "ColourWheel", "FullSpectrumPicker", "ACTION_PICK_IMAGES"):
             self.assertNotIn(symbol, picker)
