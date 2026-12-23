@@ -2,6 +2,7 @@ package com.study.pwjarvis;
 
 import android.content.Context;
 import android.net.Uri;
+import android.os.Environment;
 import android.provider.DocumentsContract;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.io.MemoryUsageSetting;
@@ -13,22 +14,41 @@ import java.util.*;
 /** Build and validate a private result before writing to a new, empty user-picked document. */
 final class PdfMerge {
     static String identity(Uri uri) {
+        if (uri == null) return null;
         if ("content".equals(uri.getScheme())) {
             try {
                 String id = DocumentsContract.getDocumentId(uri);
+                if (id == null || id.isEmpty() || uri.getAuthority() == null) return null;
                 if ("com.android.externalstorage.documents".equals(uri.getAuthority())
-                        && id.startsWith("primary:"))
-                    return new File(android.os.Environment.getExternalStorageDirectory(), id.substring(8)).getPath();
+                        && id.startsWith("primary:")) {
+                    // Normalize provider IDs to the same canonical identity used by file://
+                    // references. A raw path containing dot segments must not bypass
+                    // source/destination alias checks.
+                    return new File(Environment.getExternalStorageDirectory(), id.substring(8))
+                            .getCanonicalPath();
+                }
                 return uri.getAuthority() + "/" + id;
-            } catch (RuntimeException ignored) { }
+            } catch (IOException | RuntimeException unavailable) {
+                // An identity that cannot be resolved is unsafe for destructive operations.
+                return null;
+            }
         }
-        return "file".equals(uri.getScheme()) ? uri.getPath() : uri.toString();
+        if ("file".equals(uri.getScheme())) {
+            try {
+                String path = uri.getPath();
+                return path == null || path.isEmpty() ? null : new File(path).getCanonicalPath();
+            } catch (IOException | RuntimeException unavailable) {
+                return null;
+            }
+        }
+        return uri.toString();
     }
 
     static void write(Context app, List<PdfIndex.Item> files, Uri destination) throws IOException {
         if (!"content".equals(destination.getScheme())) throw new IOException("Choose a new PDF file");
         Set<String> ids = new HashSet<>();
         String outputId = identity(destination);
+        if (outputId == null) throw new IOException("Cannot verify output document identity");
         for (PdfIndex.Item item : files) {
             String key = identity(PdfCovers.uri(item.id));
             if (item.directory || key == null || key.equals(outputId))
