@@ -13,6 +13,7 @@ import java.util.*;
 /** Build and validate a private result before writing to a new, empty user-picked document. */
 final class PdfMerge {
     static String identity(Uri uri) {
+        if (uri == null) return "";
         if ("content".equals(uri.getScheme())) {
             try {
                 String id = DocumentsContract.getDocumentId(uri);
@@ -26,12 +27,15 @@ final class PdfMerge {
     }
 
     static void write(Context app, List<PdfIndex.Item> files, Uri destination) throws IOException {
-        if (!"content".equals(destination.getScheme())) throw new IOException("Choose a new PDF file");
+        if (destination == null || !"content".equals(destination.getScheme()))
+            throw new IOException("Choose a new PDF file");
+        if (files == null || files.size() < 2) throw new IOException("Select at least two PDFs");
         Set<String> ids = new HashSet<>();
         String outputId = identity(destination);
         for (PdfIndex.Item item : files) {
+            if (item == null) throw new IOException("Invalid PDF selection");
             String key = identity(PdfCovers.uri(item.id));
-            if (item.directory || key == null || key.equals(outputId))
+            if (item.directory || key == null || key.isEmpty() || key.equals(outputId))
                 throw new IOException("Choose a different output file");
             if (!ids.add(key)) throw new IOException("Duplicate source: " + item.name);
         }
@@ -88,7 +92,8 @@ final class PdfMerge {
     }
 
     static void publish(Context app, File result, Uri destination) throws IOException {
-        if (!"content".equals(destination.getScheme()) || result.length() == 0)
+        if (destination == null || !"content".equals(destination.getScheme())
+                || result == null || result.length() == 0)
             throw new IOException("Choose a new document");
         try (InputStream existing = app.getContentResolver().openInputStream(destination)) {
             if (existing == null || existing.read() != -1) throw new IOException("Select a new empty file");
