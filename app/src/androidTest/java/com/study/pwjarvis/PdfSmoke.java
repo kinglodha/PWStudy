@@ -289,6 +289,28 @@ public final class PdfSmoke extends Instrumentation {
         check(PdfRecentHistory.ids(isolated).contains(recoveredUri),
                 "Renamed recovery PDF was not visible");
         check(original.isFile(),"History recovery changed the source PDF");
+
+        // A malformed recovery preference must remain untouched while a valid
+        // normal history set continues to accept opens and rename callbacks.
+        String malformedRecovery="legacy-recovery-damaged";
+        history.edit().putStringSet("recent",new java.util.HashSet<>(java.util.Collections.singleton(path)))
+                .putString("recent_recovery",malformedRecovery).commit();
+        String secondUri="content://"+app.getPackageName()+".provider/document/second-notes.pdf";
+        PdfRecentHistory.record(isolated,secondUri,"Second notes");
+        check(malformedRecovery.equals(history.getString("recent_recovery",null)),
+                "Recording replaced malformed recovery history");
+        check(history.getStringSet("recent",null).contains(secondUri),
+                "Valid normal history rejected a new PDF beside malformed recovery data");
+        String renamedUri="content://"+app.getPackageName()+".provider/document/renamed-original.pdf";
+        PdfRecentHistory.rename(isolated,path,renamedUri,"Renamed original");
+        check(malformedRecovery.equals(history.getString("recent_recovery",null)),
+                "Renaming replaced malformed recovery history");
+        java.util.Set<String> afterMalformedRecovery=history.getStringSet("recent",null);
+        check(afterMalformedRecovery!=null && !afterMalformedRecovery.contains(path)
+                        && afterMalformedRecovery.contains(renamedUri)
+                        && afterMalformedRecovery.contains(secondUri),
+                "Rename lost valid normal history beside malformed recovery data");
+        check(original.isFile(),"Malformed recovery handling changed the source PDF");
     }
 
     private void testSettingsRecovery() {
