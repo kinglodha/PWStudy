@@ -83,15 +83,18 @@ final class PdfFileOps {
                 && new File(folder.getUri().getPath()).getUsableSpace() < file.size)
             throw new IOException("Free more storage in the destination folder");
         DocumentFile created=folder.createFile("application/pdf",file.name);
-        if(created==null || !created.isFile()) throw new IOException("Cannot create file");
-        Uri out=created.getUri();
-        String key=PdfMerge.identity(out);
-        if(key==null || key.equals(PdfMerge.identity(source))) throw new IOException("Same file");
-        try(InputStream check=app.getContentResolver().openInputStream(out)) {
-            if(check==null || check.read()!=-1) throw new IOException("Destination already contains data");
-        }
+        if(created==null) throw new IOException("Cannot create file");
+        Uri out;
+        String key;
         byte[] copied;
         try {
+            if(!created.isFile()) throw new IOException("Cannot create file");
+            out=created.getUri();
+            key=PdfMerge.identity(out);
+            if(key==null || key.equals(PdfMerge.identity(source))) throw new IOException("Same file");
+            try(InputStream check=app.getContentResolver().openInputStream(out)) {
+                if(check==null || check.read()!=-1) throw new IOException("Destination already contains data");
+            }
             try(OutputStream output=app.getContentResolver().openOutputStream(out,"w")) {
                 if(output==null) throw new IOException("Folder is read-only");
                 copied=stream(source,file.size,output);
@@ -99,9 +102,9 @@ final class PdfFileOps {
             if(!MessageDigest.isEqual(copied,stream(out,file.size,null)))
                 throw new IOException("Readback failed");
         } catch(Exception failure) {
-            // This destination was created by this operation and was confirmed
-            // empty above. Remove an incomplete copy so retries do not collide
-            // with a misleading partial PDF. Never touch the source document.
+            // Every post-create check belongs to this guard: even an unusable,
+            // non-empty, aliased or unreadable destination must not be left behind.
+            // The source is never touched by this cleanup path.
             try {
                 if(created.exists() && !created.delete())
                     failure.addSuppressed(new IOException("Could not remove incomplete destination"));
