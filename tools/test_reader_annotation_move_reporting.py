@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Regression contract for PDF annotation directory migration reporting."""
+from pathlib import Path
+import unittest
+
+SOURCE = (Path(__file__).resolve().parents[1] /
+          "app/src/main/java/com/study/pwjarvis/PdfInk.java")
+
+
+class AnnotationMoveReportingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        text = SOURCE.read_text(encoding="utf-8")
+        cls.move = text.split(
+            "static synchronized boolean move(Context app,String from,String to) {",
+            1,
+        )[1].split("    static boolean annotated", 1)[0]
+
+    def test_missing_source_is_a_safe_noop(self):
+        self.assertIn("if(!folder.exists()) return true;", self.move)
+
+    def test_non_directory_source_is_reported(self):
+        self.assertIn("if(!folder.isDirectory())", self.move)
+        self.assertIn("Source annotation path is not a directory", self.move)
+
+    def test_existing_destination_is_not_overwritten(self):
+        collision = self.move.index("if(destination.exists())")
+        rename = self.move.index("folder.renameTo(destination)")
+        self.assertLess(collision, rename)
+        self.assertIn("Destination annotations already exist", self.move)
+
+    def test_success_is_explicit(self):
+        self.assertIn("if(folder.renameTo(destination)) return true;", self.move)
+
+    def test_failed_rename_is_reported_to_caller_and_diagnostics(self):
+        self.assertIn("return false;", self.move)
+        self.assertIn("Could not move annotation directory", self.move)
+        self.assertIn("PdfDiagnostics.failure", self.move)
+
+
+if __name__ == "__main__":
+    unittest.main()
