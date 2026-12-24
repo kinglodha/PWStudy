@@ -1446,6 +1446,7 @@ public class PdfManagerActivity extends Activity {
             ArrayList<Uri> uris=new ArrayList<>();
             for(Item f:files) {
                 Uri uri=PdfCovers.uri(f.id);
+                if(uri==null) throw new SecurityException();
                 if("file".equals(uri.getScheme())) {
                     File file=new File(uri.getPath());
                     if(!permittedLocal(DocumentFile.fromFile(file))) throw new SecurityException();
@@ -1945,6 +1946,7 @@ public class PdfManagerActivity extends Activity {
                     actionsIo.execute(() -> {
                         try {
                             Uri uri = PdfCovers.uri(file.id);
+                            if (uri == null) throw new java.io.IOException("Missing document");
                             String newId;
                             if ("file".equals(uri.getScheme())) {
                                 File source = new File(uri.getPath());
