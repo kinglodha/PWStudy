@@ -1683,6 +1683,7 @@ public class PdfManagerActivity extends Activity {
         PdfFileOps ops=new PdfFileOps(this);
         actionsIo.execute(()->{
             Map<Item,String> success=new LinkedHashMap<>();
+            int metadataFailures=0;
             Map<String,DocumentFile> folders=new HashMap<>();
             for(Item file:files) {
                 try {
@@ -1705,7 +1706,7 @@ public class PdfManagerActivity extends Activity {
                     }
                     String newId=ops.transfer(file,to,move);
                     success.put(file,newId);
-                    if(move) moveMetadata(file,newId,file.name);
+                    if(move && !moveMetadata(file,newId,file.name)) metadataFailures++;
                 } catch(Exception denied) { /* Keep remaining originals and count each failure. */ }
             }
             PdfCovers.clearMemory();
@@ -1713,7 +1714,9 @@ public class PdfManagerActivity extends Activity {
                 job.busy=false;
                 PdfManagerActivity owner=job.owner.get();
                 int skipped=files.size()-success.size();
-                String report=success.size()+" "+action+(skipped>0?" · "+skipped+" skipped or failed. Check access and destination.":"");
+                String report=success.size()+" "+action
+                        +(skipped>0?" · "+skipped+" skipped or failed. Check access and destination.":"")
+                        +(metadataFailures>0?" · "+metadataFailures+" moved file(s) have incomplete reading-data migration.":"");
                 if(owner==null || owner.closed) {Toast.makeText(getApplicationContext(),report,Toast.LENGTH_LONG).show();return;}
                 if(target==null || move) for(Map.Entry<Item,String> entry:success.entrySet())
                     owner.updateIds(entry.getKey().id,entry.getValue());
