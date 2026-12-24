@@ -317,3 +317,19 @@ class PdfMoveMetadataReporting(unittest.TestCase):
         self.assertLess(capture, callback)
         self.assertIn("metadataFailureCount>0", transfer[callback:])
         self.assertNotIn("metadataFailures>0", transfer[callback:])
+
+
+    def test_optional_destination_size_metadata_does_not_fail_completed_copy(self):
+        copy = ACTIVITY_SOURCE.split("private void copyToDestination(", 1)[1].split(
+            "private void editName(", 1
+        )[0]
+        size_check = copy.split("// Some SAF providers acknowledge writes", 1)[1].split(
+            "                } catch (IOException | RuntimeException error)", 1
+        )[0]
+        self.assertIn('throw new IOException("Destination size differs after copy")', size_check)
+        self.assertIn(
+            "catch (SecurityException | UnsupportedOperationException unavailable)",
+            size_check,
+        )
+        self.assertIn("Destination size metadata unavailable", size_check)
+        self.assertNotIn("catch (IOException", size_check)
