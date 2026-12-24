@@ -180,7 +180,8 @@ final class PdfFileOps {
     List<List<Item>> duplicates(PdfIndex source) throws Exception {
         Map<Long,List<Item>> sizes=new LinkedHashMap<>();
         for(Item item:source.items.values()) {
-            if(item==null || item.directory || item.size<=0 || item.id==null || item.id.isEmpty()) continue;
+            if(item==null || item.directory || item.size<=0 || item.id==null || item.id.isEmpty()
+                    || item.name==null || item.name.length()<4 || !PdfIndex.pdf(item.name)) continue;
             if(!sizes.containsKey(item.size)) sizes.put(item.size,new ArrayList<>());
             sizes.get(item.size).add(item);
         }
