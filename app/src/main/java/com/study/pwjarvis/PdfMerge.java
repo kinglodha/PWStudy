@@ -48,7 +48,9 @@ final class PdfMerge {
     }
 
     static void write(Context app, List<PdfIndex.Item> files, Uri destination) throws IOException {
-        if (!"content".equals(destination.getScheme())) throw new IOException("Choose a new PDF file");
+        if (destination == null || !"content".equals(destination.getScheme()))
+            throw new IOException("Choose a new PDF file");
+        if (files == null || files.size() < 2) throw new IOException("Select at least two PDFs");
         Set<String> ids = new HashSet<>();
         String outputId = identity(destination);
         if (outputId == null) throw new IOException("Cannot verify output document identity");
