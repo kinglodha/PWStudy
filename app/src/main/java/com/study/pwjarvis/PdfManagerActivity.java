@@ -1722,20 +1722,38 @@ public class PdfManagerActivity extends Activity {
             });
         });
     }
-    private void moveMetadata(Item file,String newId,String name) {
-        PdfReadingOptions.moved(this,file.id,newId);
-        PdfInk.move(this,file.id,newId);
-        PdfRecentHistory.rename(this,file.id,newId,name);
-        PdfReadingProgress.move(this,file.id,newId);
-        PdfReaderSettings.movePage(this,file.id,newId);
-        PdfViewport.move(this,file.id,newId);
-        PdfStudyStorage.move(this,file.id,newId);
+    private boolean migrateMetadataStep(String label, Runnable migration) {
         try {
-            if(!PdfBookmarks.move(this,file.id,newId))
-                runOnUiThread(()->{if(!closed) message("Named bookmarks stayed at their original location.");});
-        } catch(RuntimeException unavailable) {
-            runOnUiThread(()->{if(!closed) message("Could not transfer named bookmarks.");});
+            migration.run();
+            return true;
+        } catch (RuntimeException unavailable) {
+            android.util.Log.w("PdfManager", "Could not migrate " + label, unavailable);
+            return false;
         }
+    }
+
+    private boolean moveMetadata(Item file,String newId,String name) {
+        boolean complete = true;
+        complete &= migrateMetadataStep("reading options",
+                () -> PdfReadingOptions.moved(this,file.id,newId));
+        complete &= migrateMetadataStep("annotations",
+                () -> PdfInk.move(this,file.id,newId));
+        complete &= migrateMetadataStep("recent history",
+                () -> PdfRecentHistory.rename(this,file.id,newId,name));
+        complete &= migrateMetadataStep("reading progress",
+                () -> PdfReadingProgress.move(this,file.id,newId));
+        complete &= migrateMetadataStep("reader page settings",
+                () -> PdfReaderSettings.movePage(this,file.id,newId));
+        complete &= migrateMetadataStep("viewport",
+                () -> PdfViewport.move(this,file.id,newId));
+        complete &= migrateMetadataStep("study data",
+                () -> PdfStudyStorage.move(this,file.id,newId));
+        complete &= migrateMetadataStep("bookmarks", () -> {
+            if (!PdfBookmarks.move(this,file.id,newId)) {
+                throw new IllegalStateException("Bookmark migration was incomplete");
+            }
+        });
+        return complete;
     }
     private void updateIds(String oldId,String newId) {
         if(oldId.equals(newId)) return;
@@ -1968,12 +1986,13 @@ public class PdfManagerActivity extends Activity {
                             } else {
                                 throw new java.io.IOException("Unsupported document URI");
                             }
-                            moveMetadata(file,newId,newName);
+                            boolean metadataComplete = moveMetadata(file,newId,newName);
                             runOnUiThread(() -> {
                                 if (closed) return;
                                 updateIds(file.id,newId);
                                 readRecents(); resumeCards(); refresh();
-                                message("Renamed");
+                                message(metadataComplete ? "Renamed" :
+                                        "Renamed; some reading data could not be moved");
                                 scan();
                             });
                         } catch (Exception failed) {
