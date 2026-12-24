@@ -115,5 +115,30 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertIn("Cannot verify output document identity", MERGE_SOURCE)
 
 
+    def test_null_or_malformed_item_is_rejected_before_field_access(self):
+        validate = SOURCE.split("private void validate(Item item)", 1)[1].split(
+            "private byte[] stream", 1
+        )[0]
+        guard = validate.index("if(item==null || item.name==null || item.name.length()<4")
+        self.assertLess(guard, validate.index("item.directory"))
+        self.assertLess(guard, validate.index("PdfIndex.pdf(item.name)"))
+        self.assertIn('throw new IOException("Expected one PDF")', validate)
+
+    def test_null_uri_is_rejected_before_scheme_access(self):
+        validate = SOURCE.split("private void validate(Item item)", 1)[1].split(
+            "private byte[] stream", 1
+        )[0]
+        guard = validate.index("if(uri==null)")
+        self.assertLess(guard, validate.index('uri.getScheme()'))
+        self.assertIn('throw new IOException("Invalid PDF identifier")', validate)
+
+    def test_delete_and_transfer_validate_before_mutation(self):
+        delete = SOURCE.split("void delete(Item file)", 1)[1].split(
+            "String transfer(", 1
+        )[0]
+        self.assertLess(delete.index("validate(file)"), delete.index(".delete()"))
+        self.assertLess(TRANSFER.index("validate(file)"), TRANSFER.index("folder.createFile"))
+
+
 if __name__ == "__main__":
     unittest.main()
