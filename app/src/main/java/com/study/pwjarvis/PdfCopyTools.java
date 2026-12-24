@@ -21,8 +21,12 @@ final class PdfCopyTools {
     private static final int[] QUALITY={52,75,90};
 
     private static void checkDestination(String source,Uri dest) throws IOException {
-        if(!"content".equals(dest.getScheme()) || Objects.equals(PdfMerge.identity(PdfCovers.uri(source)),PdfMerge.identity(dest)))
+        if(source==null || source.isEmpty() || dest==null || !"content".equals(dest.getScheme()))
             throw new IOException("Choose a new PDF");
+        String sourceIdentity=PdfMerge.identity(PdfCovers.uri(source));
+        String destinationIdentity=PdfMerge.identity(dest);
+        if(sourceIdentity==null || destinationIdentity==null || sourceIdentity.equals(destinationIdentity))
+            throw new IOException("Cannot verify a different output PDF");
     }
 
     private static void append(PDDocument output,Bitmap bitmap,float width,float height,int quality) throws IOException {
