@@ -194,7 +194,7 @@ final class PdfFileOps {
                     String hash=android.util.Base64.encodeToString(stream(PdfCovers.uri(item.id),item.size,null),android.util.Base64.NO_WRAP);
                     if(!matches.containsKey(hash)) matches.put(hash,new ArrayList<>());
                     matches.get(hash).add(item);
-                } catch(IOException | SecurityException | RuntimeException unavailable) { /* An unreadable or failing provider is never a match. */ }
+                } catch(IOException | RuntimeException unavailable) { /* An unreadable or failing provider is never a match. */ }
             }
             for(List<Item> group:matches.values()) if(group.size()>1) groups.add(group);
         }
