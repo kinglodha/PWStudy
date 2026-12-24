@@ -804,6 +804,13 @@ public class SettingsActivity extends Activity {
             android.util.Log.w("TweakSettings", "Gallery shortcut image could not be read", unreadable);
             notifyUser("The selected image could not be read. Choose another image.");
             return;
+        } catch (RuntimeException providerFailure) {
+            // OEM and document providers may throw SecurityException,
+            // IllegalArgumentException or an unchecked failure while opening a URI.
+            // A selected-image failure must never take down Settings.
+            android.util.Log.w("TweakSettings", "Gallery shortcut provider failed", providerFailure);
+            notifyUser("The image provider could not read this image. Choose another image.");
+            return;
         } catch (OutOfMemoryError exhausted) {
             // A provider can change the image between bounds and pixel decoding,
             // or an OEM decoder can exceed its estimate. Never crash Settings.
