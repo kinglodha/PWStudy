@@ -1933,6 +1933,11 @@ public class PdfManagerActivity extends Activity {
     }
 
     private void rename(Item file) {
+        if (file == null || file.id == null || file.id.isEmpty()
+                || file.name == null || !PdfIndex.pdf(file.name)) {
+            message("Select a valid PDF");
+            return;
+        }
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setText(PdfIndex.pdf(file.name) ? file.name.substring(0, file.name.length() - 4) : file.name);
@@ -1955,10 +1960,13 @@ public class PdfManagerActivity extends Activity {
                                         || !permittedLocal(DocumentFile.fromFile(source)) || target.exists()
                                         || !source.renameTo(target)) throw new java.io.IOException();
                                 newId = target.getAbsolutePath();
-                            } else {
+                            } else if ("content".equals(uri.getScheme())
+                                    && DocumentsContract.isDocumentUri(this, uri)) {
                                 Uri renamed = DocumentsContract.renameDocument(getContentResolver(), uri, newName);
                                 if (renamed == null) throw new java.io.IOException();
                                 newId = renamed.toString();
+                            } else {
+                                throw new java.io.IOException("Unsupported document URI");
                             }
                             moveMetadata(file,newId,newName);
                             runOnUiThread(() -> {
