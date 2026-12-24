@@ -153,6 +153,15 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertIn("if(item==null || item.directory || item.size<=0 || item.id==null || item.id.isEmpty()) continue;", duplicates)
         self.assertLess(duplicates.index("if(item==null"), duplicates.index("item.directory"))
 
+    def test_duplicate_scan_ignores_non_pdf_and_malformed_names(self):
+        duplicates = SOURCE.split("List<List<Item>> duplicates(PdfIndex source)", 1)[1]
+        guard = duplicates.index("item.name==null")
+        continue_at = duplicates.index("continue;", guard)
+        hash_at = duplicates.index("String hash=", continue_at)
+        self.assertLess(guard, continue_at)
+        self.assertLess(continue_at, hash_at)
+        self.assertIn("item.name.length()<4 || !PdfIndex.pdf(item.name)", duplicates)
+
     def test_duplicate_scan_recovers_from_unchecked_provider_failures(self):
         duplicates = SOURCE.split("List<List<Item>> duplicates(PdfIndex source)", 1)[1]
         self.assertIn("catch(IOException | RuntimeException unavailable)", duplicates)
