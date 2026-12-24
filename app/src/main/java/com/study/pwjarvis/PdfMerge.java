@@ -55,6 +55,7 @@ final class PdfMerge {
         String outputId = identity(destination);
         if (outputId == null) throw new IOException("Cannot verify output document identity");
         for (PdfIndex.Item item : files) {
+            if (item == null) throw new IOException("Choose valid PDF files");
             String key = identity(PdfCovers.uri(item.id));
             if (item.directory || key == null || key.equals(outputId))
                 throw new IOException("Choose a different output file");
