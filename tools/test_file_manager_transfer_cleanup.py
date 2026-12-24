@@ -140,5 +140,23 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertLess(TRANSFER.index("validate(file)"), TRANSFER.index("folder.createFile"))
 
 
+
+    def test_stream_rejects_null_uri_before_opening_provider(self):
+        stream = SOURCE.split("private byte[] stream(Uri uri", 1)[1].split(
+            "void delete(Item file)", 1
+        )[0]
+        self.assertLess(stream.index("if(uri==null)"), stream.index("openInputStream(uri)"))
+        self.assertIn('throw new IOException("Invalid PDF URI")', stream)
+
+    def test_duplicate_scan_skips_null_and_unusable_items(self):
+        duplicates = SOURCE.split("List<List<Item>> duplicates(PdfIndex source)", 1)[1]
+        self.assertIn("if(item==null || item.directory || item.size<=0 || item.id==null || item.id.isEmpty()) continue;", duplicates)
+        self.assertLess(duplicates.index("if(item==null"), duplicates.index("item.directory"))
+
+    def test_duplicate_scan_recovers_from_unchecked_provider_failures(self):
+        duplicates = SOURCE.split("List<List<Item>> duplicates(PdfIndex source)", 1)[1]
+        self.assertIn("catch(IOException | RuntimeException unavailable)", duplicates)
+        self.assertIn("An unreadable or failing provider is never a match", duplicates)
+
 if __name__ == "__main__":
     unittest.main()
