@@ -307,3 +307,13 @@ class PdfMoveMetadataReporting(unittest.TestCase):
         self.assertIn("if(move && !moveMetadata", transfer)
         self.assertNotIn("if(!move) metadataFailures", transfer)
         self.assertIn('String action=target==null?"moved to recycle bin":move?"moved":"copied"', transfer)
+
+    def test_move_metadata_counter_is_captured_as_final_before_ui_lambda(self):
+        transfer = ACTIVITY_SOURCE.split("private void runFiles(", 1)[1].split(
+            "private boolean migrateMetadataStep", 1
+        )[0]
+        capture = transfer.index("final int metadataFailureCount = metadataFailures")
+        callback = transfer.index("runOnUiThread", capture)
+        self.assertLess(capture, callback)
+        self.assertIn("metadataFailureCount>0", transfer[callback:])
+        self.assertNotIn("metadataFailures>0", transfer[callback:])
