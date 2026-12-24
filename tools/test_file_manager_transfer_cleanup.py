@@ -204,3 +204,25 @@ class PdfRenameUriSafety(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+INDEX_SOURCE = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfIndex.java").read_text()
+
+
+class PdfIndexFilenameSafety(unittest.TestCase):
+    def test_pdf_name_helper_rejects_null_and_short_names_before_region_match(self):
+        helper = INDEX_SOURCE.split("static boolean pdf(String name)", 1)[1].split(
+            "static boolean excluded", 1
+        )[0]
+        null_guard = helper.index("name != null")
+        length_guard = helper.index("name.length() >= 4")
+        region_match = helper.index("name.regionMatches")
+        self.assertLess(null_guard, length_guard)
+        self.assertLess(length_guard, region_match)
+
+    def test_pdf_name_helper_preserves_case_insensitive_extension(self):
+        helper = INDEX_SOURCE.split("static boolean pdf(String name)", 1)[1].split(
+            "static boolean excluded", 1
+        )[0]
+        self.assertIn('".pdf"', helper)
+        self.assertIn("true", helper)
