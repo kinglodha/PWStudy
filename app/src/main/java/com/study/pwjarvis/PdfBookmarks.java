@@ -144,6 +144,11 @@ public final class PdfBookmarks {
         if (p.contains(to)) return false; // Never silently overwrite destination notes.
         String json = p.getString(from, null);
         if (json == null) return false;
+        try {
+            new JSONArray(json);
+        } catch (JSONException invalid) {
+            return false;
+        }
         return p.edit().putString(to, json).remove(from).commit();
     }
 
