@@ -203,7 +203,8 @@ public class MainActivity extends Activity {
             java.util.Set<String> seen = new java.util.HashSet<>();
             for (String id : PdfRecentHistory.ids(this)) {
                 if (loaded.size() >= maximum) break;
-                if (!seen.add(PdfCovers.uri(id).toString())) continue;
+                Uri uri = PdfCovers.uri(id);
+                if (uri == null || !seen.add(uri.toString())) continue;
                 loaded.add(recentItem(id, PdfRecentHistory.name(this, id)));
             }
             int count = loaded.size();
