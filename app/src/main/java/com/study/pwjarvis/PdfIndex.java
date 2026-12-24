@@ -74,6 +74,7 @@ final class PdfIndex {
     }
 
     boolean add(Item item) {
+        if (item == null || item.id == null || item.id.isEmpty() || item.name == null) return false;
         if (items.containsKey(item.id)) return false;
         items.put(item.id, item);
         if (item.directory) {
