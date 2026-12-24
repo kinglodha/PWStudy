@@ -68,6 +68,8 @@ jobs:
 
       - name: Run PDF operation null validation regression tests
         run: python3 -m unittest discover -s tools -p 'test_pdf_operation_null_validation.py' -v
+      - name: Run PDF null URI recovery regression tests
+        run: python3 -m unittest discover -s tools -p 'test_pdf_null_uri_recovery.py' -v
 
       - name: Run Settings regression tests
         run: python3 -m unittest discover -s tools -p 'test_settings_*.py' -v
