@@ -170,5 +170,37 @@ class PdfTransferCleanup(unittest.TestCase):
         self.assertIn("catch(IOException | RuntimeException unavailable)", duplicates)
         self.assertIn("An unreadable or failing provider is never a match", duplicates)
 
+
+ACTIVITY_SOURCE = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfManagerActivity.java").read_text()
+RENAME = ACTIVITY_SOURCE.split("private void rename(Item file)", 1)[1].split(
+    "private void migrateSet(", 1
+)[0]
+
+
+class PdfRenameUriSafety(unittest.TestCase):
+    def test_invalid_pdf_entries_are_rejected_before_dialog_access(self):
+        guard = RENAME.split("EditText input", 1)[0]
+        for condition in ("file == null", "file.id == null", "file.id.isEmpty()",
+                          "file.name == null", "!PdfIndex.pdf(file.name)"):
+            self.assertIn(condition, guard)
+
+    def test_null_uri_is_rejected_before_scheme_access(self):
+        uri_guard = RENAME.index("if (uri == null)")
+        scheme_access = RENAME.index('uri.getScheme()', uri_guard)
+        self.assertLess(uri_guard, scheme_access)
+
+    def test_only_local_files_or_document_content_uris_can_be_renamed(self):
+        content_guard = RENAME.index('"content".equals(uri.getScheme())')
+        document_guard = RENAME.index("DocumentsContract.isDocumentUri(this, uri)", content_guard)
+        fallback = RENAME.index('throw new java.io.IOException("Unsupported document URI")')
+        self.assertLess(content_guard, document_guard)
+        self.assertLess(document_guard, fallback)
+        self.assertIn('if ("file".equals(uri.getScheme()))', RENAME)
+
+    def test_metadata_migration_and_refresh_follow_successful_rename(self):
+        rename = RENAME.index("moveMetadata(file,newId,newName)")
+        refresh = RENAME.index("readRecents(); resumeCards(); refresh();", rename)
+        self.assertLess(rename, refresh)
+
 if __name__ == "__main__":
     unittest.main()
