@@ -34,6 +34,13 @@ class BookmarkMoveDurabilityTests(unittest.TestCase):
     def test_missing_source_payload_is_reported_as_incomplete(self):
         self.assertIn("if (json == null) return false;", self.move)
 
+    def test_malformed_json_is_rejected_before_source_removal(self):
+        validation = self.move.index("new JSONArray(json)")
+        removal = self.move.index(".remove(from)")
+        self.assertLess(validation, removal)
+        self.assertIn("catch (JSONException invalid)", self.move)
+        self.assertIn("return false;", self.move[validation:removal])
+
     def test_move_is_durable_and_removes_source_only_in_same_commit(self):
         self.assertIn("p.edit().putString(to, json).remove(from).commit()", self.move)
         self.assertNotIn(".remove(from).apply()", self.move)
