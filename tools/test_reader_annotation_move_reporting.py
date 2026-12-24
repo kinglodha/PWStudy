@@ -34,7 +34,7 @@ class AnnotationMoveReportingTests(unittest.TestCase):
 
 
     def test_pdf_manager_propagates_annotation_move_failure(self):
-        manager = (SOURCE.parents[4] / "PdfManagerActivity.java").read_text(encoding="utf-8")
+        manager = (SOURCE.parent / "PdfManagerActivity.java").read_text(encoding="utf-8")
         self.assertIn('migrateMetadataStep("annotations", () -> {', manager)
         self.assertIn('if (!PdfInk.move(this,file.id,newId))', manager)
         self.assertIn('Annotation migration was incomplete', manager)
