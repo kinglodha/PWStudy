@@ -76,7 +76,7 @@ final class TweakUpdate {
         Context app=host.getApplicationContext();
         WeakReference<Activity> owner=new WeakReference<>(host);
         Toast.makeText(app,"Checking package and certificate…",Toast.LENGTH_SHORT).show();
-        new Thread(()->{
+        Thread checker = new Thread(()->{
             String message;
             File copy=null;
             try {
@@ -104,7 +104,19 @@ final class TweakUpdate {
                 if(a!=null && !a.isDestroyed() && !a.isFinishing())
                     new AlertDialog.Builder(a).setTitle("APK check").setMessage(details).setPositiveButton("Close",null).show();
             });
-        },"check-apk").start();
+        },"check-apk");
+        // Thread creation can fail under memory pressure or OEM process limits.
+        // Do not let an optional APK inspection crash the Settings Activity.
+        try {
+            checker.start();
+        } catch (RuntimeException startFailure) {
+            android.util.Log.w("TweakUpdate", "Could not start APK inspection", startFailure);
+            try {
+                Toast.makeText(host, "Could not start APK check. Please try again.", Toast.LENGTH_SHORT).show();
+            } catch (RuntimeException notificationFailure) {
+                android.util.Log.w("TweakUpdate", "Could not display APK inspection error", notificationFailure);
+            }
+        }
     }
     static String compare(PackageInfo current,PackageInfo candidate) throws Exception {
         String reason;
