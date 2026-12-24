@@ -55,6 +55,15 @@ class GalleryHomeShortcutRegression(unittest.TestCase):
         self.assertLess(method.index("catch (OutOfMemoryError exhausted)"),
                         method.index("new androidx.core.content.pm.ShortcutInfoCompat.Builder"))
 
+    def test_unchecked_provider_failure_is_recovered_without_crashing_settings(self):
+        method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
+            "private void changeLauncher", 1)[0]
+        self.assertIn("catch (RuntimeException providerFailure)", method)
+        self.assertIn("Gallery shortcut provider failed", method)
+        self.assertIn("The image provider could not read this image.", method)
+        self.assertLess(method.index("catch (RuntimeException providerFailure)"),
+                        method.index("new androidx.core.content.pm.ShortcutInfoCompat.Builder"))
+
     def test_launcher_support_query_failure_is_recovered(self):
         method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
             "private void changeLauncher", 1)[0]
