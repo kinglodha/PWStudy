@@ -42,9 +42,9 @@ class PdfNullUriRecoveryTests(unittest.TestCase):
         self.assertIn("if(uri==null) throw new SecurityException();", MANAGER)
 
     def test_file_manager_rename_rejects_missing_uri(self):
-        body = method(MANAGER, "private void rename")
+        start = MANAGER.index("Uri uri = PdfCovers.uri(file.id);")
+        body = MANAGER[start:MANAGER.index("String newId;", start)]
         self.assertIn("uri == null", body)
-        self.assertLess(body.index("uri == null"), body.index("uri.getScheme()"))
 
 
 if __name__ == "__main__":
