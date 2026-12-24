@@ -226,3 +226,23 @@ class PdfIndexFilenameSafety(unittest.TestCase):
         )[0]
         self.assertIn('".pdf"', helper)
         self.assertIn("true", helper)
+
+
+class PdfIndexAddSafety(unittest.TestCase):
+    def test_add_rejects_null_or_malformed_items_before_map_access(self):
+        add = INDEX_SOURCE.split("boolean add(Item item)", 1)[1].split(
+            "boolean under(", 1
+        )[0]
+        guard = add.index("if (item == null || item.id == null || item.id.isEmpty() || item.name == null)")
+        map_access = add.index("items.containsKey(item.id)")
+        self.assertLess(guard, map_access)
+        self.assertIn("return false", add[guard:map_access])
+
+    def test_add_validation_precedes_all_index_counters(self):
+        add = INDEX_SOURCE.split("boolean add(Item item)", 1)[1].split(
+            "boolean under(", 1
+        )[0]
+        guard = add.index("if (item == null")
+        self.assertLess(guard, add.index("items.put(item.id, item)"))
+        self.assertLess(guard, add.index("fileCount++"))
+        self.assertLess(guard, add.index("folderCount++"))
