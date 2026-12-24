@@ -114,7 +114,8 @@ final class PdfIndex {
     }
 
     static boolean pdf(String name) {
-        return name.regionMatches(true, name.length() - 4, ".pdf", 0, 4);
+        return name != null && name.length() >= 4
+                && name.regionMatches(true, name.length() - 4, ".pdf", 0, 4);
     }
 
     static boolean excluded(String relative, boolean includeApps) {
