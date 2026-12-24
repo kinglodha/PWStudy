@@ -52,6 +52,7 @@ final class PdfFileOps {
                 || (item.modified>0 && item.modified!=modified)) throw new IOException("Source changed");
     }
     private byte[] stream(Uri uri,long expected,OutputStream output) throws Exception {
+        if(uri==null) throw new IOException("Invalid PDF URI");
         MessageDigest digest=MessageDigest.getInstance("SHA-256");
         byte[] buffer=new byte[65536];
         long total=0;
@@ -179,7 +180,7 @@ final class PdfFileOps {
     List<List<Item>> duplicates(PdfIndex source) throws Exception {
         Map<Long,List<Item>> sizes=new LinkedHashMap<>();
         for(Item item:source.items.values()) {
-            if(item.directory || item.size<=0) continue;
+            if(item==null || item.directory || item.size<=0 || item.id==null || item.id.isEmpty()) continue;
             if(!sizes.containsKey(item.size)) sizes.put(item.size,new ArrayList<>());
             sizes.get(item.size).add(item);
         }
@@ -193,7 +194,7 @@ final class PdfFileOps {
                     String hash=android.util.Base64.encodeToString(stream(PdfCovers.uri(item.id),item.size,null),android.util.Base64.NO_WRAP);
                     if(!matches.containsKey(hash)) matches.put(hash,new ArrayList<>());
                     matches.get(hash).add(item);
-                } catch(IOException | SecurityException unavailable) { /* An unreadable file is never a match. */ }
+                } catch(IOException | SecurityException | RuntimeException unavailable) { /* An unreadable or failing provider is never a match. */ }
             }
             for(List<Item> group:matches.values()) if(group.size()>1) groups.add(group);
         }
