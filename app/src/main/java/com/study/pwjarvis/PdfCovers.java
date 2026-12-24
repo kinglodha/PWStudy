@@ -49,11 +49,13 @@ final class PdfCovers {
     }
 
     static Uri uri(String id) {
+        if (id == null || id.isEmpty()) return null;
         return id.startsWith("/") ? Uri.fromFile(new File(id)) : Uri.parse(id);
     }
 
     static ParcelFileDescriptor open(Context context, String id) throws IOException {
         Uri uri = uri(id);
+        if (uri == null) throw new IOException("Document unavailable");
         if ("file".equalsIgnoreCase(uri.getScheme()))
             return ParcelFileDescriptor.open(new File(uri.getPath()), ParcelFileDescriptor.MODE_READ_ONLY);
         if (!"content".equalsIgnoreCase(uri.getScheme())) throw new IOException("Unsupported PDF");
