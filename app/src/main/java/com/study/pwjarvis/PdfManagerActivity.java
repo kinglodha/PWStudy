@@ -1740,8 +1740,11 @@ public class PdfManagerActivity extends Activity {
         boolean complete = true;
         complete &= migrateMetadataStep("reading options",
                 () -> PdfReadingOptions.moved(this,file.id,newId));
-        complete &= migrateMetadataStep("annotations",
-                () -> PdfInk.move(this,file.id,newId));
+        complete &= migrateMetadataStep("annotations", () -> {
+            if (!PdfInk.move(this,file.id,newId)) {
+                throw new IllegalStateException("Annotation migration was incomplete");
+            }
+        });
         complete &= migrateMetadataStep("recent history",
                 () -> PdfRecentHistory.rename(this,file.id,newId,name));
         complete &= migrateMetadataStep("reading progress",
