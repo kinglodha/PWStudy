@@ -30,11 +30,15 @@ public final class PdfReadingProgress {
         if(oldId==null||oldId.isEmpty()||newId==null||newId.isEmpty()||oldId.equals(newId))return;
         try {
             SharedPreferences p=prefs(c);
-            if(!p.contains(oldId)||p.contains(newId))return;
+            if(!p.contains(oldId))return;
+            if(p.contains(newId))
+                throw new IllegalStateException("Destination already has reading progress");
             int progress=p.getInt(oldId,0);
-            p.edit().putInt(newId,Math.max(0,Math.min(100,progress))).remove(oldId).apply();
+            if(!p.edit().putInt(newId,Math.max(0,Math.min(100,progress))).remove(oldId).commit())
+                throw new IllegalStateException("Could not persist PDF reading progress migration");
         } catch(RuntimeException error) {
             android.util.Log.w("TweakPdfProgress","Could not migrate PDF reading progress",error);
+            throw error;
         }
     }
 }
