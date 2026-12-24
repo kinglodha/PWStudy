@@ -47,7 +47,8 @@ final class PdfCopyTools {
     }
 
     static void protect(Context c,String id,Uri destination,String password,boolean unlock) throws IOException {
-        if(password.isEmpty() || password.getBytes("UTF-8").length>127) throw new IOException("Invalid password length");
+        if(password==null || password.isEmpty() || password.getBytes("UTF-8").length>127)
+            throw new IOException("Invalid password length");
         checkDestination(id,destination);
         PdfMerge.checkSpace(c,PdfMerge.size(c,id,0));
         PDFBoxResourceLoader.init(c);
