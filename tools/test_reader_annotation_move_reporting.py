@@ -32,6 +32,13 @@ class AnnotationMoveReportingTests(unittest.TestCase):
     def test_success_is_explicit(self):
         self.assertIn("if(folder.renameTo(destination)) return true;", self.move)
 
+
+    def test_pdf_manager_propagates_annotation_move_failure(self):
+        manager = (SOURCE.parents[4] / "PdfManagerActivity.java").read_text(encoding="utf-8")
+        self.assertIn('migrateMetadataStep("annotations", () -> {', manager)
+        self.assertIn('if (!PdfInk.move(this,file.id,newId))', manager)
+        self.assertIn('Annotation migration was incomplete', manager)
+
     def test_failed_rename_is_reported_to_caller_and_diagnostics(self):
         self.assertIn("return false;", self.move)
         self.assertIn("Could not move annotation directory", self.move)
