@@ -114,7 +114,8 @@ final class PdfMerge {
     }
 
     static void publish(Context app, File result, Uri destination) throws IOException {
-        if (!"content".equals(destination.getScheme()) || result.length() == 0)
+        if (result == null || destination == null || !"content".equals(destination.getScheme())
+                || !result.isFile() || result.length() == 0)
             throw new IOException("Choose a new document");
         try (InputStream existing = app.getContentResolver().openInputStream(destination)) {
             if (existing == null || existing.read() != -1) throw new IOException("Select a new empty file");
