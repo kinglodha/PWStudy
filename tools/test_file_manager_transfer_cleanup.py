@@ -282,3 +282,28 @@ class PdfRenameMetadataResilience(unittest.TestCase):
         self.assertIn("readRecents(); resumeCards(); refresh();", rename)
         self.assertIn('metadataComplete ? "Renamed" :', rename)
         self.assertIn("some reading data could not be moved", rename)
+
+
+class PdfMoveMetadataReporting(unittest.TestCase):
+    def test_move_counts_metadata_failures_separately_from_transfer_failures(self):
+        transfer = ACTIVITY_SOURCE.split("private void runFiles(", 1)[1].split(
+            "private boolean migrateMetadataStep", 1
+        )[0]
+        self.assertIn("int metadataFailures=0", transfer)
+        self.assertIn("if(move && !moveMetadata(file,newId,file.name)) metadataFailures++", transfer)
+        self.assertIn("int skipped=files.size()-success.size()", transfer)
+
+    def test_move_report_discloses_incomplete_reading_data_migration(self):
+        transfer = ACTIVITY_SOURCE.split("private void runFiles(", 1)[1].split(
+            "private boolean migrateMetadataStep", 1
+        )[0]
+        self.assertIn('metadataFailures>0?" · "+metadataFailures+" moved file(s) have incomplete reading-data migration."', transfer)
+        self.assertLess(transfer.index("metadataFailures>0"), transfer.index("owner.message(report)"))
+
+    def test_copy_and_trash_reports_do_not_claim_metadata_migration(self):
+        transfer = ACTIVITY_SOURCE.split("private void runFiles(", 1)[1].split(
+            "private boolean migrateMetadataStep", 1
+        )[0]
+        self.assertIn("if(move && !moveMetadata", transfer)
+        self.assertNotIn("if(!move) metadataFailures", transfer)
+        self.assertIn('String action=target==null?"moved to recycle bin":move?"moved":"copied"', transfer)
