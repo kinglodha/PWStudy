@@ -164,8 +164,12 @@ final class PdfCopyTools {
     }
 
     static void images(Context app,List<Uri> sources,Uri dest) throws IOException {
-        if(sources.isEmpty() || sources.size()>100) throw new IOException("Choose 1 to 100 images");
-        for(Uri uri:sources) checkDestination(uri.toString(),dest);
+        if(sources==null || sources.isEmpty() || sources.size()>100 || dest==null)
+            throw new IOException("Choose 1 to 100 images and a destination");
+        for(Uri uri:sources) {
+            if(uri==null) throw new IOException("Choose valid image files");
+            checkDestination(uri.toString(),dest);
+        }
         PdfMerge.checkSpace(app,0);
         PDFBoxResourceLoader.init(app);
         MemoryUsageSetting memory=MemoryUsageSetting.setupTempFileOnly().setTempDir(app.getCacheDir());
