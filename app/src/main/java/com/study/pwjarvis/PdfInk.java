@@ -102,10 +102,20 @@ final class PdfInk {
     private static File dir(Context app,String id) {
         return new File(new File(app.getFilesDir(),"pdf-marks"),PdfCovers.digest(id));
     }
-    static void move(Context app,String from,String to) {
+    static synchronized boolean move(Context app,String from,String to) {
         File folder=dir(app,from), destination=dir(app,to);
-        if(folder.isDirectory() && !destination.exists() && !folder.renameTo(destination))
-            PdfDiagnostics.failure(app,"Move annotations",new IOException());
+        if(!folder.exists()) return true;
+        if(!folder.isDirectory()) {
+            PdfDiagnostics.failure(app,"Move annotations",new IOException("Source annotation path is not a directory"));
+            return false;
+        }
+        if(destination.exists()) {
+            PdfDiagnostics.failure(app,"Move annotations",new IOException("Destination annotations already exist"));
+            return false;
+        }
+        if(folder.renameTo(destination)) return true;
+        PdfDiagnostics.failure(app,"Move annotations",new IOException("Could not move annotation directory"));
+        return false;
     }
     static boolean annotated(Context app,String id) {
         File[] pages=dir(app,id).listFiles((folder,name)->name.endsWith(".ink"));
