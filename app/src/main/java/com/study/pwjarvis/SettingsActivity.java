@@ -786,6 +786,12 @@ public class SettingsActivity extends Activity {
             android.util.Log.w("TweakSettings", "Could not read selected gallery image", unreadable);
             notifyUser("Could not read this image. Choose another image and try again.");
             return;
+        } catch (RuntimeException providerFailure) {
+            // Some OEM document providers and image decoders surface malformed
+            // results as unchecked exceptions rather than IOException.
+            android.util.Log.w("TweakSettings", "Gallery image provider failed", providerFailure);
+            notifyUser("The selected image provider failed. Choose another image and try again.");
+            return;
         }
         try {
             androidx.core.content.pm.ShortcutInfoCompat shortcut =
