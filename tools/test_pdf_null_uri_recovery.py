@@ -33,7 +33,8 @@ class PdfNullUriRecoveryTests(unittest.TestCase):
         self.assertLess(body.index("uri == null"), body.index("uri.getScheme()"))
 
     def test_recent_pdf_loader_skips_missing_uri_before_to_string(self):
-        body = method(MAIN, "private void loadRecent")
+        start = MAIN.index("for (String id : PdfRecentHistory.ids(this))")
+        body = MAIN[start:MAIN.index("loaded.add(recentItem", start)]
         self.assertIn("uri == null", body)
         self.assertLess(body.index("uri == null"), body.index("uri.toString()"))
 
