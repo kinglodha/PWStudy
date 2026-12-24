@@ -246,3 +246,39 @@ class PdfIndexAddSafety(unittest.TestCase):
         self.assertLess(guard, add.index("items.put(item.id, item)"))
         self.assertLess(guard, add.index("fileCount++"))
         self.assertLess(guard, add.index("folderCount++"))
+
+
+ACTIVITY_SOURCE = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfManagerActivity.java").read_text()
+METADATA = ACTIVITY_SOURCE.split("private boolean migrateMetadataStep", 1)[1].split(
+    "private void updateIds(", 1
+)[0]
+
+
+class PdfRenameMetadataResilience(unittest.TestCase):
+    def test_each_metadata_store_is_migrated_independently(self):
+        for label in ("reading options", "annotations", "recent history", "reading progress",
+                      "reader page settings", "viewport", "study data", "bookmarks"):
+            self.assertIn('complete &= migrateMetadataStep("' + label + '"', METADATA)
+
+    def test_one_runtime_failure_is_logged_and_reported_without_aborting_other_steps(self):
+        helper = ACTIVITY_SOURCE.split("private boolean migrateMetadataStep", 1)[1].split(
+            "private boolean moveMetadata", 1
+        )[0]
+        self.assertIn("catch (RuntimeException unavailable)", helper)
+        self.assertIn('Log.w("PdfManager", "Could not migrate " + label', helper)
+        self.assertIn("return false", helper)
+        self.assertIn("complete &= migrateMetadataStep", METADATA)
+
+    def test_incomplete_bookmark_migration_is_reported_as_partial(self):
+        self.assertIn("if (!PdfBookmarks.move(this,file.id,newId))", METADATA)
+        self.assertIn('throw new IllegalStateException("Bookmark migration was incomplete")', METADATA)
+
+    def test_renamed_file_is_refreshed_and_partial_metadata_is_disclosed(self):
+        rename = ACTIVITY_SOURCE.split("private void rename(Item file)", 1)[1].split(
+            "private void migrateSet(", 1
+        )[0]
+        self.assertIn("boolean metadataComplete = moveMetadata(file,newId,newName)", rename)
+        self.assertIn("updateIds(file.id,newId)", rename)
+        self.assertIn("readRecents(); resumeCards(); refresh();", rename)
+        self.assertIn('metadataComplete ? "Renamed" :', rename)
+        self.assertIn("some reading data could not be moved", rename)
