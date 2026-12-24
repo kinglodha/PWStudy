@@ -66,6 +66,9 @@ jobs:
       - name: Run PDF transfer destination cleanup regression tests
         run: python3 -m unittest discover -s tools -p 'test_file_manager_transfer_cleanup.py' -v
 
+      - name: Run PDF operation null validation regression tests
+        run: python3 -m unittest discover -s tools -p 'test_pdf_operation_null_validation.py' -v
+
       - name: Run Settings regression tests
         run: python3 -m unittest discover -s tools -p 'test_settings_*.py' -v
 
