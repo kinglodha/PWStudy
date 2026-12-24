@@ -150,8 +150,11 @@ class PdfTransferCleanup(unittest.TestCase):
 
     def test_duplicate_scan_skips_null_and_unusable_items(self):
         duplicates = SOURCE.split("List<List<Item>> duplicates(PdfIndex source)", 1)[1]
-        self.assertIn("if(item==null || item.directory || item.size<=0 || item.id==null || item.id.isEmpty()) continue;", duplicates)
-        self.assertLess(duplicates.index("if(item==null"), duplicates.index("item.directory"))
+        guard = duplicates[duplicates.index("if(item==null"):duplicates.index("continue;", duplicates.index("if(item==null"))]
+        for condition in ("item.directory", "item.size<=0", "item.id==null", "item.id.isEmpty()",
+                          "item.name==null", "item.name.length()<4", "!PdfIndex.pdf(item.name)"):
+            self.assertIn(condition, guard)
+        self.assertLess(duplicates.index("if(item==null"), duplicates.index("if(!sizes.containsKey"))
 
     def test_duplicate_scan_ignores_non_pdf_and_malformed_names(self):
         duplicates = SOURCE.split("List<List<Item>> duplicates(PdfIndex source)", 1)[1]
