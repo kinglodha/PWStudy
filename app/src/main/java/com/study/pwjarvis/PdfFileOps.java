@@ -27,9 +27,11 @@ final class PdfFileOps {
         return file;
     }
     private void validate(Item item) throws Exception {
-        if(item.directory || !PdfIndex.pdf(item.name) || item.name.indexOf('/')>=0 || item.name.indexOf('\\')>=0)
+        if(item==null || item.name==null || item.name.length()<4 || item.directory
+                || !PdfIndex.pdf(item.name) || item.name.indexOf('/')>=0 || item.name.indexOf('\\')>=0)
             throw new IOException("Expected one PDF");
         Uri uri=PdfCovers.uri(item.id);
+        if(uri==null) throw new IOException("Invalid PDF identifier");
         String name;
         long size,modified;
         if("file".equals(uri.getScheme())) {
