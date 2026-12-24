@@ -49,6 +49,15 @@ class GalleryHomeShortcutRegression(unittest.TestCase):
         self.assertLess(method.index("catch (java.io.IOException | SecurityException unreadable)"),
                         method.index("new androidx.core.content.pm.ShortcutInfoCompat.Builder"))
 
+    def test_unchecked_provider_and_decoder_failures_are_recovered(self):
+        method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
+            "private void changeLauncher", 1)[0]
+        self.assertIn("catch (RuntimeException providerFailure)", method)
+        self.assertIn("Gallery image provider failed", method)
+        self.assertIn("The selected image provider failed.", method)
+        self.assertLess(method.index("catch (RuntimeException providerFailure)"),
+                        method.index("new androidx.core.content.pm.ShortcutInfoCompat.Builder"))
+
     def test_shortcut_uses_compat_api_and_existing_main_activity(self):
         method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
             "private void changeLauncher", 1)[0]
