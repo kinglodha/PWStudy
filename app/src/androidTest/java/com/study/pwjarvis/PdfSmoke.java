@@ -385,51 +385,61 @@ public final class PdfSmoke extends Instrumentation {
     }
 
     private void testVideoSettings() {
-        // This runs only inside the isolated com.study.tweek.dev test package.
-        // Exercise the actual Settings picker and verify its preference survives
-        // Activity recreation without touching the user's installed app.
+        // Use bounded accessibility polling: waitForIdleSync can wait indefinitely
+        // when a dialog animation or the emulator accessibility bridge never idles.
         SharedPreferences controls = app.getSharedPreferences("tweak_player_controls_v1", Context.MODE_PRIVATE);
         try {
+            android.util.Log.i("PDF_CHECK", "Video settings: launch");
             controls.edit().remove("rotate_alpha").commit();
             Activity settings = launch(new Intent(app, SettingsActivity.class).putExtra("section", "video"));
             waitForPage(settings, "Video player");
             View picker = find(settings.getWindow().getDecorView(), "Rotation button opacity: 62% · Balanced");
             check(picker != null, "Video opacity picker did not show its default value");
             runOnMainSync(picker::performClick);
-            waitForIdleSync();
-
-            boolean[] selected = {false};
-            long deadline = SystemClock.elapsedRealtime() + 10000L;
-            do {
-                AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
-                if (root != null && app.getPackageName().equals(String.valueOf(root.getPackageName()))) {
-                    for (AccessibilityNodeInfo option : root.findAccessibilityNodeInfosByText("80% · More visible")) {
-                        if (option.isClickable() && option.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                            selected[0] = true;
-                            break;
-                        }
+            android.util.Log.i("PDF_CHECK", "Video settings: picker opened");
+            waitForAccessibilityText("80% · More visible", 10000L);
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            boolean selected = false;
+            if (root != null && app.getPackageName().equals(String.valueOf(root.getPackageName()))) {
+                for (AccessibilityNodeInfo option : root.findAccessibilityNodeInfosByText("80% · More visible")) {
+                    if (option.isClickable() && option.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        selected = true;
+                        break;
                     }
                 }
-                if (selected[0]) break;
-                SystemClock.sleep(100L);
-            } while (SystemClock.elapsedRealtime() < deadline);
-            check(selected[0], "Could not select the 80 percent opacity option");
-            waitForIdleSync();
+            }
+            check(selected, "Could not select the 80 percent opacity option");
+            long persistedDeadline = SystemClock.elapsedRealtime() + 3000L;
+            while (Math.abs(controls.getFloat("rotate_alpha", -1f) - .80f) >= .001f
+                    && SystemClock.elapsedRealtime() < persistedDeadline) {
+                SystemClock.sleep(50L);
+            }
             check(Math.abs(controls.getFloat("rotate_alpha", -1f) - .80f) < .001f,
                     "Video opacity selection was not persisted");
+            android.util.Log.i("PDF_CHECK", "Video settings: preference persisted");
 
             runOnMainSync(settings::recreate);
-            waitForIdleSync();
             check(settings.isDestroyed(), "Video Settings Activity did not recreate");
-            waitForPage(settings, "Video player");
-            check(find(settings.getWindow().getDecorView(),
-                    "Rotation button opacity: 80% · More visible") != null,
-                    "Video opacity selection did not survive Activity recreation");
-            close(settings);
+            waitForAccessibilityText("Rotation button opacity: 80% · More visible", 10000L);
+            runOnMainSync(settings::finish);
+            android.util.Log.i("PDF_CHECK", "Video settings: recreation verified");
         } finally {
             // The instrumentation package is disposable; remove only its test key.
             controls.edit().remove("rotate_alpha").commit();
         }
+    }
+
+    private void waitForAccessibilityText(String text, long timeoutMs) {
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+        do {
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            if (root != null && app.getPackageName().equals(String.valueOf(root.getPackageName()))
+                    && !root.findAccessibilityNodeInfosByText(text).isEmpty()) {
+                return;
+            }
+            SystemClock.sleep(100L);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        throw new AssertionError("Timed out waiting for accessible text: " + text);
     }
 
     private void testCopies(File folder,File original) throws Exception {
