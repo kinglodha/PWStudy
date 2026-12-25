@@ -38,6 +38,14 @@ class VideoSettingsRegressionTests(unittest.TestCase):
         self.assertIn("!Float.isNaN(value) && !Float.isInfinite(value)", SETTINGS)
         self.assertIn("Math.max(0f, Math.min(1f, value))", SETTINGS)
 
+    def test_android_smoke_exercises_picker_and_activity_recreation(self):
+        smoke = (ROOT / "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("testVideoSettings();", smoke)
+        self.assertIn('putFloat("rotate_alpha"', SETTINGS)
+        self.assertIn("did not survive Activity recreation", smoke)
+
     def test_video_page_keeps_access_to_offline_library(self):
         video = SETTINGS.split('if ("video".equals(section)) {', 1)[1].split(
             'if ("telegram".equals(section)) {', 1
