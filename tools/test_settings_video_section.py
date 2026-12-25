@@ -55,6 +55,7 @@ class VideoSettingsRegressionTests(unittest.TestCase):
         )[0]
         self.assertIn("waitForAccessibilityText", method)
         self.assertNotIn("waitForIdleSync()", method)
+        self.assertIn("launchWithoutIdle(", method)
         self.assertIn("Video settings: recreation verified", method)
 
     def test_video_page_keeps_access_to_offline_library(self):
