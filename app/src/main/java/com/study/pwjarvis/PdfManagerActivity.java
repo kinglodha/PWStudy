@@ -1753,8 +1753,11 @@ public class PdfManagerActivity extends Activity {
                 () -> PdfReaderSettings.movePage(this,file.id,newId));
         complete &= migrateMetadataStep("viewport",
                 () -> PdfViewport.move(this,file.id,newId));
-        complete &= migrateMetadataStep("study data",
-                () -> PdfStudyStorage.move(this,file.id,newId));
+        complete &= migrateMetadataStep("study data", () -> {
+            if (!PdfStudyStorage.move(this,file.id,newId)) {
+                throw new IllegalStateException("Study metadata migration was incomplete");
+            }
+        });
         complete &= migrateMetadataStep("bookmarks", () -> {
             if (!PdfBookmarks.move(this,file.id,newId)) {
                 throw new IllegalStateException("Bookmark migration was incomplete");
