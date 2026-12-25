@@ -55,6 +55,14 @@ class StudyMetadataMoveDurabilityTests(unittest.TestCase):
     def test_existing_destination_values_are_never_overwritten(self):
         self.assertIn("if (!snapshot.containsKey(to))", self.move)
 
+    def test_manager_reports_study_storage_migration_failure(self):
+        manager = (
+            Path(__file__).resolve().parents[1]
+            / "app/src/main/java/com/study/pwjarvis/PdfManagerActivity.java"
+        ).read_text(encoding="utf-8")
+        self.assertIn("if (!PdfStudyStorage.move(this,file.id,newId))", manager)
+        self.assertIn("Study metadata migration was incomplete", manager)
+
 
 if __name__ == "__main__":
     unittest.main()
