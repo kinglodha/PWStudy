@@ -145,6 +145,7 @@ public final class PdfSmoke extends Instrumentation {
                 }
                 testRecentHistory(file);
                 testSettingsRecovery();
+                testVideoSettings();
                 testCopies(directory,file);
                 testRecovery(directory,file);
                 testContents(directory,file);
@@ -381,6 +382,54 @@ public final class PdfSmoke extends Instrumentation {
         } while(SystemClock.elapsedRealtime()<deadline);
         check(recreatedRoot!=null,
                 "Settings recreation did not restore the dashboard without a stale detail section");
+    }
+
+    private void testVideoSettings() {
+        // This runs only inside the isolated com.study.tweek.dev test package.
+        // Exercise the actual Settings picker and verify its preference survives
+        // Activity recreation without touching the user's installed app.
+        SharedPreferences controls = app.getSharedPreferences("tweak_player_controls_v1", Context.MODE_PRIVATE);
+        try {
+            controls.edit().remove("rotate_alpha").commit();
+            Activity settings = launch(new Intent(app, SettingsActivity.class).putExtra("section", "video"));
+            waitForPage(settings, "Video player");
+            View picker = find(settings.getWindow().getDecorView(), "Rotation button opacity: 62% · Balanced");
+            check(picker != null, "Video opacity picker did not show its default value");
+            runOnMainSync(picker::performClick);
+            waitForIdleSync();
+
+            boolean[] selected = {false};
+            long deadline = SystemClock.elapsedRealtime() + 10000L;
+            do {
+                AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+                if (root != null && app.getPackageName().equals(String.valueOf(root.getPackageName()))) {
+                    for (AccessibilityNodeInfo option : root.findAccessibilityNodeInfosByText("80% · More visible")) {
+                        if (option.isClickable() && option.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                            selected[0] = true;
+                            break;
+                        }
+                    }
+                }
+                if (selected[0]) break;
+                SystemClock.sleep(100L);
+            } while (SystemClock.elapsedRealtime() < deadline);
+            check(selected[0], "Could not select the 80 percent opacity option");
+            waitForIdleSync();
+            check(Math.abs(controls.getFloat("rotate_alpha", -1f) - .80f) < .001f,
+                    "Video opacity selection was not persisted");
+
+            runOnMainSync(settings::recreate);
+            waitForIdleSync();
+            check(settings.isDestroyed(), "Video Settings Activity did not recreate");
+            waitForPage(settings, "Video player");
+            check(find(settings.getWindow().getDecorView(),
+                    "Rotation button opacity: 80% · More visible") != null,
+                    "Video opacity selection did not survive Activity recreation");
+            close(settings);
+        } finally {
+            // The instrumentation package is disposable; remove only its test key.
+            controls.edit().remove("rotate_alpha").commit();
+        }
     }
 
     private void testCopies(File folder,File original) throws Exception {
