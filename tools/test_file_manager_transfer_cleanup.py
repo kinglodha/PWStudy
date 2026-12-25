@@ -300,7 +300,8 @@ class PdfMoveMetadataReporting(unittest.TestCase):
         transfer = ACTIVITY_SOURCE.split("private void runFiles(", 1)[1].split(
             "private boolean migrateMetadataStep", 1
         )[0]
-        self.assertIn('metadataFailureCount>0?" · "+metadataFailureCount+" moved file(s) have incomplete reading-data migration."', transfer)
+        self.assertIn('metadataFailureCount>0?', transfer)
+        self.assertIn('" moved file(s) have incomplete reading-data migration; old library associations were retained."', transfer)
         self.assertLess(transfer.index("metadataFailureCount>0"), transfer.index("owner.message(report)"))
 
     def test_copy_and_trash_reports_do_not_claim_metadata_migration(self):
