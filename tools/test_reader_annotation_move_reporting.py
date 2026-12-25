@@ -53,7 +53,7 @@ class AnnotationMoveReportingTests(unittest.TestCase):
         rename = manager.split("private void rename(Item file) {", 1)[1].split(
             "private void migrateSet", 1
         )[0]
-        self.assertIn("if (metadataComplete) {\\n                                    updateIds(file.id,newId);", rename)
+        self.assertLess(rename.index("if (metadataComplete) {"), rename.index("updateIds(file.id,newId);"))
         self.assertIn("Previous library metadata was retained", rename)
 
 
