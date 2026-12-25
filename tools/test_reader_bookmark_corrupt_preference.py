@@ -37,6 +37,20 @@ class PdfBookmarkCorruptPreferenceTests(unittest.TestCase):
         self.assertIn('readString(prefs(context), key(documentUri), "[]")', export)
         self.assertNotIn(".getString(", export)
 
+    def test_android_smoke_exercises_corrupt_preference_types(self):
+        smoke = (ROOT / "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("testBookmarkCorruptPreference();", smoke)
+        method = smoke.split("private void testBookmarkCorruptPreference()", 1)[1].split(
+            "private void testCopies", 1
+        )[0]
+        self.assertIn(".putInt(integerKey,17)", method)
+        self.assertIn(".putBoolean(booleanKey,true)", method)
+        self.assertIn("PdfBookmarks.list(app,integerId).isEmpty()", method)
+        self.assertIn("bookmarks.getInt(integerKey,-1)==17", method)
+        self.assertIn("bookmarks.getBoolean(booleanKey,false)", method)
+
     def test_all_bookmark_string_reads_use_one_guard(self):
         self.assertEqual(SOURCE.count(".getString("), 1)
         self.assertIn("return preferences.getString(name, fallback);", SOURCE)
