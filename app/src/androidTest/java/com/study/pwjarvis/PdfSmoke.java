@@ -145,6 +145,7 @@ public final class PdfSmoke extends Instrumentation {
                 }
                 testRecentHistory(file);
                 testSettingsRecovery();
+                testBookmarkCorruptPreference();
                 testCopies(directory,file);
                 testRecovery(directory,file);
                 testContents(directory,file);
@@ -381,6 +382,39 @@ public final class PdfSmoke extends Instrumentation {
         } while(SystemClock.elapsedRealtime()<deadline);
         check(recreatedRoot!=null,
                 "Settings recreation did not restore the dashboard without a stale detail section");
+    }
+
+    private void testBookmarkCorruptPreference() {
+        SharedPreferences bookmarks=app.getSharedPreferences("tweak_pdf_bookmarks_v1",Context.MODE_PRIVATE);
+        String token=java.util.UUID.randomUUID().toString();
+        String integerId=new File(app.getCacheDir(),"bookmark-corrupt-"+token+"-integer.pdf").getPath();
+        String booleanId=new File(app.getCacheDir(),"bookmark-corrupt-"+token+"-boolean.pdf").getPath();
+        String destinationId=new File(app.getCacheDir(),"bookmark-corrupt-"+token+"-moved.pdf").getPath();
+        String integerKey="bookmarks:"+Uri.parse(integerId).toString();
+        String booleanKey="bookmarks:"+Uri.parse(booleanId).toString();
+        String destinationKey="bookmarks:"+Uri.parse(destinationId).toString();
+        try {
+            check(bookmarks.edit().putInt(integerKey,17).putBoolean(booleanKey,true).commit(),
+                    "Could not seed corrupt bookmark preference types");
+            check(PdfBookmarks.list(app,integerId).isEmpty(),
+                    "Integer bookmark preference did not recover to an empty list");
+            check("[]".equals(PdfBookmarks.exportJson(app,integerId)),
+                    "Integer bookmark export did not return an empty backup");
+            check(!PdfBookmarks.move(app,integerId,destinationId),
+                    "Move accepted an incompatible bookmark preference type");
+            check(bookmarks.getInt(integerKey,-1)==17,
+                    "Failed bookmark move changed the original integer preference");
+            check(!bookmarks.contains(destinationKey),
+                    "Failed bookmark move created a destination entry");
+            check(PdfBookmarks.list(app,booleanId).isEmpty(),
+                    "Boolean bookmark preference did not recover to an empty list");
+            check(bookmarks.getBoolean(booleanKey,false),
+                    "Reading a corrupt boolean bookmark changed its original value");
+        } finally {
+            check(bookmarks.edit().remove(integerKey).remove(booleanKey)
+                    .remove(destinationKey).commit(),
+                    "Could not clean isolated corrupt bookmark test entries");
+        }
     }
 
     private void testCopies(File folder,File original) throws Exception {
