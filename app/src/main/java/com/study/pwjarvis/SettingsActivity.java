@@ -85,7 +85,7 @@ public class SettingsActivity extends Activity {
         return "appearance".equals(name) || "icon".equals(name)
                 || "home".equals(name) || "pdf".equals(name)
                 || "telegram".equals(name) || "storage".equals(name)
-                || "backup".equals(name);
+                || "backup".equals(name) || "video".equals(name);
     }
 
     private String sectionTitle() {
@@ -96,6 +96,7 @@ public class SettingsActivity extends Activity {
         if ("telegram".equals(section)) return "Telegram";
         if ("storage".equals(section)) return "Documents & storage";
         if ("backup".equals(section)) return "Backup & restore";
+        if ("video".equals(section)) return "Video player";
         return "Settings";
     }
 
@@ -198,6 +199,25 @@ public class SettingsActivity extends Activity {
         addAction(root, "120 named shades", "Choose and apply an accent colour directly",
                 this::chooseNamedAccent);
         }
+        if ("video".equals(section)) {
+        addHeading(root, "VIDEO PLAYER");
+        addText(root, "Playback resumes from the saved lecture position. These options change the existing player controls without resetting progress.", 13, MUTED);
+        final float[] opacityValues = {.35f, .50f, .62f, .80f};
+        float savedOpacity = safeFloat("tweak_player_controls_v1", "rotate_alpha", .62f);
+        int opacityIndex = 2;
+        float bestDistance = Float.MAX_VALUE;
+        for (int i = 0; i < opacityValues.length; i++) {
+            float distance = Math.abs(savedOpacity - opacityValues[i]);
+            if (distance < bestDistance) { bestDistance = distance; opacityIndex = i; }
+        }
+        addPicker(root, "Rotation button opacity",
+                new String[]{"35% · Very transparent", "50% · Transparent", "62% · Balanced", "80% · More visible"},
+                opacityIndex, which -> getSharedPreferences("tweak_player_controls_v1", MODE_PRIVATE)
+                        .edit().putFloat("rotate_alpha", opacityValues[which]).apply());
+        addAction(root, "Open saved videos", "Browse the offline video library and continue playback",
+                () -> startActivity(new Intent(this, LibraryActivity.class)));
+        }
+
         if ("telegram".equals(section)) {
         addHeading(root, "TELEGRAM");
         addSwitch(root, "Telegram AMOLED black mode", "Pure black native background and Telegram web theme (where supported)",
@@ -313,6 +333,15 @@ public class SettingsActivity extends Activity {
             return fallback;
         }
     }
+    private float safeFloat(String store, String key, float fallback) {
+        try {
+            float value = getSharedPreferences(store, MODE_PRIVATE).getFloat(key, fallback);
+            return Float.isFinite(value) ? Math.max(0f, Math.min(1f, value)) : fallback;
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakSettings", "Unable to read decimal setting: " + key, error);
+            return fallback;
+        }
+    }
     private void openSection(String name) {
         startActivity(new Intent(this, SettingsActivity.class).putExtra("section", name));
     }
@@ -406,7 +435,7 @@ public class SettingsActivity extends Activity {
         dashboardHeading(cards, groups, "Study tools");
         dashboardCard(cards,items,"⌂","Home","Customize your dashboard and study presets","recent pdf cards grid exam mode",()->openSection("home"));
         dashboardCard(cards,items,"▤","PDF viewer","Reading theme, page gestures, toolbar and reading progress","fit page width remember last page swipe tap edges to turn pages keep awake reset reader",()->openSection("pdf"));
-        dashboardCard(cards,items,"▷","Video player","Open your saved videos and playback screen","offline videos library player",()->startActivity(new Intent(this,LibraryActivity.class)));
+        dashboardCard(cards,items,"▷","Video player","Playback controls, rotation shortcut and saved videos","offline videos playback rotation opacity",()->openSection("video"));
         dashboardCard(cards,items,"➤","Telegram","AMOLED black mode and rotation controls","telegram rotation landscape",()->openSection("telegram"));
         dashboardHeading(cards, groups, "Storage and maintenance");
         dashboardCard(cards,items,"▣","File manager","Browse, search, rename and share files","folders documents download internal storage",()->startActivity(new Intent(this,FileManagerActivity.class)));
