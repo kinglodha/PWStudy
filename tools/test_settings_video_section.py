@@ -28,12 +28,14 @@ class VideoSettingsRegressionTests(unittest.TestCase):
     def test_opacity_control_uses_the_existing_player_preference(self):
         self.assertIn('"tweak_player_controls_v1"', SETTINGS)
         self.assertIn('"rotate_alpha"', SETTINGS)
-        self.assertIn("putFloat(\"rotate_alpha\", opacityValues[which])", SETTINGS)
+        self.assertIn('putFloat("rotate_alpha", opacityValues[which])', SETTINGS)
         self.assertIn('getSharedPreferences(CONTROL_PREFS, MODE_PRIVATE).getFloat(ROTATE_ALPHA, .62f)', PLAYER)
 
     def test_opacity_picker_has_bounded_named_choices(self):
         self.assertIn('new String[]{"35% · Very transparent", "50% · Transparent", "62% · Balanced", "80% · More visible"}', SETTINGS)
-        self.assertIn("Float.isFinite(value)", SETTINGS)
+        # Float.isFinite is not available on every supported Android runtime.
+        # Keep the test aligned with the minSdk-23-compatible NaN/infinity guards.
+        self.assertIn("!Float.isNaN(value) && !Float.isInfinite(value)", SETTINGS)
         self.assertIn("Math.max(0f, Math.min(1f, value))", SETTINGS)
 
     def test_video_page_keeps_access_to_offline_library(self):
