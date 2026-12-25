@@ -24,6 +24,15 @@ public final class PdfStudyStorage {
         return document != null && !document.trim().isEmpty();
     }
 
+    /** Return a typed string without allowing corrupt preference types to crash the reader. */
+    private static String readString(SharedPreferences preferences, String name, String fallback) {
+        try {
+            return preferences.getString(name, fallback);
+        } catch (ClassCastException corruptValue) {
+            return fallback;
+        }
+    }
+
     /** New collision-resistant identity. The legacy key remains readable during migration. */
     private static String key(String document) {
         if (!validDocument(document)) return null;
@@ -60,8 +69,8 @@ public final class PdfStudyStorage {
         SharedPreferences p = prefs(c);
         String modern = bookmarksKey(document);
         String legacy = legacyBookmarksKey(document);
-        String stored = p.contains(modern) ? p.getString(modern, "[]")
-                : p.getString(legacy, "[]");
+        String selected = p.contains(modern) ? modern : legacy;
+        String stored = readString(p, selected, "[]");
         try {
             JSONArray array = new JSONArray(stored);
             for (int i = 0; i < array.length(); i++) {
@@ -93,7 +102,8 @@ public final class PdfStudyStorage {
         SharedPreferences p = prefs(c);
         String modern = "note_" + key(document) + "_" + page;
         String legacy = "note_" + legacyKey(document) + "_" + page;
-        return p.getString(p.contains(modern) ? modern : legacy, "");
+        String selected = p.contains(modern) ? modern : legacy;
+        return readString(p, selected, "");
     }
 
     public static void saveNote(Context c, String document, int page, String text) {
@@ -150,10 +160,10 @@ public final class PdfStudyStorage {
     private static int copyIfCompatible(SharedPreferences p,
             SharedPreferences.Editor update, String from, String to) {
         if (!p.contains(from)) return 0;
-        String value = p.getString(from, null);
+        String value = readString(p, from, null);
         if (value == null) return -1;
         if (p.contains(to)) {
-            String existing = p.getString(to, null);
+            String existing = readString(p, to, null);
             return value.equals(existing) ? 0 : -1;
         }
         update.putString(to, value);
