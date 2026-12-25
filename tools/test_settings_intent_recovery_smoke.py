@@ -28,7 +28,12 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn("getUiAutomation().getRootInActiveWindow()", SMOKE)
         self.assertIn('"Search TWEAK settings"', SMOKE)
         self.assertIn('"Settings recreation did not restore the dashboard without a stale detail section"', SMOKE)
-        self.assertNotIn("waitForMonitorWithTimeout", SMOKE)
+        launch = SMOKE.split("private Activity launchWithoutIdle(Intent intent)", 1)[1].split(
+            "private void close(Activity a)", 1
+        )[0]
+        self.assertIn("addMonitor(monitor)", launch)
+        self.assertIn("waitForMonitorWithTimeout(monitor, 10000L)", launch)
+        self.assertIn("removeMonitor(monitor)", launch)
 
     def test_android_device_check_executes_settings_recovery_smoke(self):
         self.assertIn("testSettingsRecovery();", SMOKE)
