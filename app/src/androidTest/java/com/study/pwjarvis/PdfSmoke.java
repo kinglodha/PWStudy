@@ -521,18 +521,13 @@ public final class PdfSmoke extends Instrumentation {
     }
     private Activity launchWithoutIdle(Intent intent) {
         String target = intent.getComponent().getClassName();
-        android.util.Log.i("PDF_CHECK", "Launching with bounded activity monitor " + target);
-        ActivityMonitor monitor = new ActivityMonitor(target, null, false);
-        addMonitor(monitor);
-        try {
-            app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            Activity activity = waitForMonitorWithTimeout(monitor, 10000L);
-            check(activity != null, "Timed out waiting for activity launch: " + target);
-            check(!activity.isFinishing(), "Failed to open " + target);
-            return activity;
-        } finally {
-            removeMonitor(monitor);
-        }
+        android.util.Log.i("PDF_CHECK", "Launching through instrumentation without a global idle wait: " + target);
+        // ActivityMonitor only observes starts routed through Instrumentation.
+        // Context.startActivity bypasses it, so use the Instrumentation API directly.
+        Activity activity = startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        check(activity != null, "Activity launch returned no instance: " + target);
+        check(!activity.isFinishing(), "Failed to open " + target);
+        return activity;
     }
     private void close(Activity a) {
         runOnMainSync(a::finish);
