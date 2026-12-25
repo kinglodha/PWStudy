@@ -5,7 +5,10 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /** PWStudy-local bookmarks and plain-text page notes (not embedded into the source PDF). */
 public final class PdfStudyStorage {
@@ -58,20 +61,67 @@ public final class PdfStudyStorage {
         edit.apply();
     }
 
-    static void move(Context context,String oldId,String newId) {
+    /**
+     * Copies study metadata to the new document identity before cleaning old keys.
+     * A failed copy never removes the source. A failed cleanup leaves both copies.
+     * This method is called by the PDF manager's background file-operation executor.
+     */
+    static boolean move(Context context, String oldId, String newId) {
+        if (context == null || oldId == null || newId == null
+                || oldId.isEmpty() || newId.isEmpty()) return false;
+        if (oldId.equals(newId)) return true;
         try {
-            SharedPreferences p=prefs(context);
-            SharedPreferences.Editor update=p.edit();
-            String prefix="note_"+key(oldId)+"_";
-            for(java.util.Map.Entry<String,?> e:p.getAll().entrySet()) {
-                String from=e.getKey(), to;
-                if(from.equals(bookmarksKey(oldId))) to=bookmarksKey(newId);
-                else if(from.startsWith(prefix)) to="note_"+key(newId)+"_"+from.substring(prefix.length());
-                else continue;
-                if(!p.contains(to) && e.getValue() instanceof String)
-                    update.putString(to,(String)e.getValue()).remove(from);
+            SharedPreferences p = prefs(context);
+            Map<String, ?> snapshot = p.getAll();
+            Map<String, String> transfers = new LinkedHashMap<>();
+            String oldBookmark = bookmarksKey(oldId);
+            String newBookmark = bookmarksKey(newId);
+            String oldPrefix = "note_" + key(oldId) + "_";
+            String newPrefix = "note_" + key(newId) + "_";
+
+            for (Map.Entry<String, ?> entry : snapshot.entrySet()) {
+                String from = entry.getKey();
+                String to;
+                if (from.equals(oldBookmark)) {
+                    to = newBookmark;
+                } else if (from.startsWith(oldPrefix)) {
+                    to = newPrefix + from.substring(oldPrefix.length());
+                } else {
+                    continue;
+                }
+                if (!(entry.getValue() instanceof String)) return false;
+                if (from.equals(to)) return false;
+                if (snapshot.containsKey(to)
+                        && !Objects.equals(snapshot.get(to), entry.getValue())) return false;
+                transfers.put(from, to);
             }
-            update.apply();
-        } catch(RuntimeException unavailable) { /* Existing notes are retained. */ }
+
+            if (transfers.isEmpty()) return true;
+
+            SharedPreferences.Editor copy = p.edit();
+            for (Map.Entry<String, String> transfer : transfers.entrySet()) {
+                String to = transfer.getValue();
+                if (!snapshot.containsKey(to)) {
+                    copy.putString(to, (String) snapshot.get(transfer.getKey()));
+                }
+            }
+            if (!copy.commit()) return false;
+
+            Map<String, ?> copied = p.getAll();
+            SharedPreferences.Editor cleanup = p.edit();
+            boolean hasCleanup = false;
+            for (Map.Entry<String, String> transfer : transfers.entrySet()) {
+                String from = transfer.getKey();
+                String to = transfer.getValue();
+                if (copied.containsKey(to)
+                        && Objects.equals(copied.get(to), snapshot.get(from))) {
+                    cleanup.remove(from);
+                    hasCleanup = true;
+                }
+            }
+            return !hasCleanup || cleanup.commit();
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 }
