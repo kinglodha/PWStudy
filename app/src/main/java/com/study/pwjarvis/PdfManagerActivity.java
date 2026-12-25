@@ -1683,6 +1683,7 @@ public class PdfManagerActivity extends Activity {
         PdfFileOps ops=new PdfFileOps(this);
         actionsIo.execute(()->{
             Map<Item,String> success=new LinkedHashMap<>();
+            Map<String,Boolean> metadataMoved=new HashMap<>();
             int metadataFailures=0;
             Map<String,DocumentFile> folders=new HashMap<>();
             for(Item file:files) {
@@ -1706,7 +1707,11 @@ public class PdfManagerActivity extends Activity {
                     }
                     String newId=ops.transfer(file,to,move);
                     success.put(file,newId);
-                    if(move && !moveMetadata(file,newId,file.name)) metadataFailures++;
+                    if(move) {
+                        boolean complete=moveMetadata(file,newId,file.name);
+                        metadataMoved.put(file.id,complete);
+                        if(!complete) metadataFailures++;
+                    }
                 } catch(Exception denied) { /* Keep remaining originals and count each failure. */ }
             }
             PdfCovers.clearMemory();
@@ -1717,10 +1722,14 @@ public class PdfManagerActivity extends Activity {
                 int skipped=files.size()-success.size();
                 String report=success.size()+" "+action
                         +(skipped>0?" · "+skipped+" skipped or failed. Check access and destination.":"")
-                        +(metadataFailureCount>0?" · "+metadataFailureCount+" moved file(s) have incomplete reading-data migration.":"");
+                        +(metadataFailureCount>0?" · "+metadataFailureCount+" moved file(s) have incomplete reading-data migration; old library associations were retained.":"");
                 if(owner==null || owner.closed) {Toast.makeText(getApplicationContext(),report,Toast.LENGTH_LONG).show();return;}
-                if(target==null || move) for(Map.Entry<Item,String> entry:success.entrySet())
-                    owner.updateIds(entry.getKey().id,entry.getValue());
+                for(Map.Entry<Item,String> entry:success.entrySet()) {
+                    String oldId=entry.getKey().id;
+                    if(target==null) owner.updateIds(oldId,null);
+                    else if(move && Boolean.TRUE.equals(metadataMoved.get(oldId)))
+                        owner.updateIds(oldId,entry.getValue());
+                }
                 owner.selection.clear(); owner.readRecents(); owner.resumeCards();owner.refresh();owner.scan();
                 owner.message(report);
             });
