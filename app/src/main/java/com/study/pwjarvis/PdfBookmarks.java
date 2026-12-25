@@ -63,6 +63,17 @@ public final class PdfBookmarks {
         return title.length() > MAX_TITLE ? title.substring(0, MAX_TITLE) : title;
     }
 
+    /** Read a bookmark preference without crashing on an incompatible legacy value type. */
+    private static String readString(SharedPreferences preferences, String name, String fallback) {
+        try {
+            return preferences.getString(name, fallback);
+        } catch (ClassCastException corruptValue) {
+            android.util.Log.w("TweakPdfBookmarks",
+                    "Ignoring bookmark preference with an incompatible value type", corruptValue);
+            return fallback;
+        }
+    }
+
     private static JSONArray parse(String value) {
         try { return value == null ? new JSONArray() : new JSONArray(value); }
         catch (JSONException invalid) { return new JSONArray(); }
@@ -75,7 +86,7 @@ public final class PdfBookmarks {
 
     /** Malformed individual records are ignored, preserving other saved bookmarks. */
     public static List<Entry> list(Context context, String documentUri) {
-        JSONArray records = parse(prefs(context).getString(key(documentUri), null));
+        JSONArray records = parse(readString(prefs(context), key(documentUri), null));
         ArrayList<Entry> entries = new ArrayList<>();
         for (int i = 0; i < records.length() && entries.size() < MAX_BOOKMARKS; i++) {
             JSONObject record = records.optJSONObject(i);
@@ -142,7 +153,7 @@ public final class PdfBookmarks {
         SharedPreferences p = prefs(context);
         if (!p.contains(from)) return true;
         if (p.contains(to)) return false; // Never silently overwrite destination notes.
-        String json = p.getString(from, null);
+        String json = readString(p, from, null);
         if (json == null) return false;
         try {
             new JSONArray(json);
@@ -154,7 +165,7 @@ public final class PdfBookmarks {
 
     /** Copy for the UI without granting or transferring PDF access permissions. */
     public static String exportJson(Context context, String documentUri) {
-        return prefs(context).getString(key(documentUri), "[]");
+        return readString(prefs(context), key(documentUri), "[]");
     }
 
     /** Validate complete backup before replacing any existing bookmarks. */
