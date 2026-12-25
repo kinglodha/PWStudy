@@ -48,6 +48,14 @@ class AnnotationMoveReportingTests(unittest.TestCase):
         self.assertIn("Could not move annotation directory", self.move)
         self.assertIn("PdfDiagnostics.failure", self.move)
 
+    def test_incomplete_metadata_migration_does_not_rekey_library_state(self):
+        manager = (SOURCE.parent / "PdfManagerActivity.java").read_text(encoding="utf-8")
+        rename = manager.split("private void rename(Item file) {", 1)[1].split(
+            "private void migrateSet", 1
+        )[0]
+        self.assertIn("if (metadataComplete) {\\n                                    updateIds(file.id,newId);", rename)
+        self.assertIn("Previous library metadata was retained", rename)
+
 
 if __name__ == "__main__":
     unittest.main()
