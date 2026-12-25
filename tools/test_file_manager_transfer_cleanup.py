@@ -290,7 +290,10 @@ class PdfMoveMetadataReporting(unittest.TestCase):
             "private boolean migrateMetadataStep", 1
         )[0]
         self.assertIn("int metadataFailures=0", transfer)
-        self.assertIn("if(move && !moveMetadata(file,newId,file.name)) metadataFailures++", transfer)
+        self.assertIn("Map<String,Boolean> metadataMoved=new HashMap<>()", transfer)
+        self.assertIn("if(move) {", transfer)
+        self.assertIn("metadataMoved.put(file.id,complete)", transfer)
+        self.assertIn("if(!complete) metadataFailures++", transfer)
         self.assertIn("int skipped=files.size()-success.size()", transfer)
 
     def test_move_report_discloses_incomplete_reading_data_migration(self):
@@ -304,7 +307,8 @@ class PdfMoveMetadataReporting(unittest.TestCase):
         transfer = ACTIVITY_SOURCE.split("private void runFiles(", 1)[1].split(
             "private boolean migrateMetadataStep", 1
         )[0]
-        self.assertIn("if(move && !moveMetadata", transfer)
+        self.assertIn("if(move) {", transfer)
+        self.assertIn("metadataMoved.put(file.id,complete)", transfer)
         self.assertNotIn("if(!move) metadataFailures", transfer)
         self.assertIn('String action=target==null?"moved to recycle bin":move?"moved":"copied"', transfer)
 
