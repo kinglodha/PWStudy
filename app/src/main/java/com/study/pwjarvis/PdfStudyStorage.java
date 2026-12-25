@@ -107,8 +107,8 @@ public final class PdfStudyStorage {
 
     /**
      * Copy metadata to the new identity without deleting legacy/source keys.
-     * Keeping source keys makes interrupted file moves recoverable and avoids
-     * destroying ambiguous legacy records created by the old hash scheme.
+     * Existing destination values must agree with the source; conflicting data
+     * aborts the complete migration instead of silently reporting success.
      */
     static boolean move(Context context, String oldId, String newId) {
         if (!validDocument(oldId) || !validDocument(newId)) return false;
@@ -121,15 +121,23 @@ public final class PdfStudyStorage {
             String oldPrefix = "note_" + key(oldId) + "_";
             String newPrefix = "note_" + key(newId) + "_";
 
-            changed |= copyIfAbsent(p, update, bookmarksKey(oldId), bookmarksKey(newId));
+            int bookmarkCopy = copyIfCompatible(
+                    p, update, bookmarksKey(oldId), bookmarksKey(newId));
+            if (bookmarkCopy < 0) return false;
+            changed |= bookmarkCopy > 0;
 
             for (Map.Entry<String, ?> entry : all.entrySet()) {
                 String from = entry.getKey();
-                if (!from.startsWith(oldPrefix) || !(entry.getValue() instanceof String))
-                    continue;
+                if (!from.startsWith(oldPrefix)) continue;
+                if (!(entry.getValue() instanceof String)) return false;
+                String value = (String) entry.getValue();
                 String destination = newPrefix + from.substring(oldPrefix.length());
-                if (p.contains(destination)) continue;
-                update.putString(destination, (String) entry.getValue());
+                if (all.containsKey(destination)) {
+                    Object existing = all.get(destination);
+                    if (!(existing instanceof String) || !value.equals(existing)) return false;
+                    continue;
+                }
+                update.putString(destination, value);
                 changed = true;
             }
             return !changed || update.commit();
@@ -138,12 +146,17 @@ public final class PdfStudyStorage {
         }
     }
 
-    private static boolean copyIfAbsent(SharedPreferences p,
+    /** -1 means conflicting or unreadable data, 0 means no write was needed, 1 means staged. */
+    private static int copyIfCompatible(SharedPreferences p,
             SharedPreferences.Editor update, String from, String to) {
-        if (!p.contains(from) || p.contains(to)) return false;
+        if (!p.contains(from)) return 0;
         String value = p.getString(from, null);
-        if (value == null) return false;
+        if (value == null) return -1;
+        if (p.contains(to)) {
+            String existing = p.getString(to, null);
+            return value.equals(existing) ? 0 : -1;
+        }
         update.putString(to, value);
-        return true;
+        return 1;
     }
 }
