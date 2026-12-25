@@ -16,6 +16,10 @@ class AnnotationMoveReportingTests(unittest.TestCase):
             1,
         )[1].split("    static boolean annotated", 1)[0]
 
+    def test_same_document_identity_is_a_safe_noop(self):
+        self.assertIn("if(Objects.equals(from,to)) return true;", self.move)
+        self.assertLess(self.move.index("if(Objects.equals(from,to))"), self.move.index("destination.exists()"))
+
     def test_missing_source_is_a_safe_noop(self):
         self.assertIn("if(!folder.exists()) return true;", self.move)
 
