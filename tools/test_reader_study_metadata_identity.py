@@ -23,9 +23,7 @@ class PdfStudyMetadataIdentityTests(unittest.TestCase):
 
     def test_legacy_key_is_read_only_compatibility_path(self):
         self.assertIn("private static String legacyKey(String document)", SOURCE)
-        self.assertIn("p.contains(modern) ? p.getString(modern", SOURCE)
-        self.assertIn(': p.getString(legacy, "[]")', SOURCE)
-        self.assertIn("p.contains(modern) ? modern : legacy", SOURCE)
+        self.assertIn('p.contains(modern) ? modern : legacy', SOURCE)
 
     def test_new_writes_use_sha256_keys(self):
         self.assertIn("putString(bookmarksKey(document)", SOURCE)
@@ -65,6 +63,19 @@ class PdfStudyMetadataIdentityTests(unittest.TestCase):
         self.assertIn("if (all.containsKey(destination))", move)
         self.assertIn("if (!(existing instanceof String) || !value.equals(existing)) return false;", move)
         self.assertLess(move.index("return false;"), move.index("update.commit()"))
+
+    def test_corrupt_bookmark_value_type_uses_empty_default(self):
+        self.assertIn("private static String readString(", SOURCE)
+        self.assertIn("catch (ClassCastException corruptValue)", SOURCE)
+        self.assertIn('String stored = readString(p, selected, "[]");', SOURCE)
+
+    def test_corrupt_page_note_value_type_uses_empty_default(self):
+        self.assertIn('return readString(p, selected, "");', SOURCE)
+
+    def test_migration_rejects_corrupt_typed_bookmark_values(self):
+        helper = SOURCE.split("private static int copyIfCompatible(", 1)[1]
+        self.assertIn("String value = readString(p, from, null);", helper)
+        self.assertIn("if (value == null) return -1;", helper)
 
 
 def legacy_key(value):
