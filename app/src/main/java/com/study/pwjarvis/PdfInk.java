@@ -103,6 +103,7 @@ final class PdfInk {
         return new File(new File(app.getFilesDir(),"pdf-marks"),PdfCovers.digest(id));
     }
     static synchronized boolean move(Context app,String from,String to) {
+        if(Objects.equals(from,to)) return true;
         File folder=dir(app,from), destination=dir(app,to);
         if(!folder.exists()) return true;
         if(!folder.isDirectory()) {
