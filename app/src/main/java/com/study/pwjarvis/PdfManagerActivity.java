@@ -1996,10 +1996,12 @@ public class PdfManagerActivity extends Activity {
                             boolean metadataComplete = moveMetadata(file,newId,newName);
                             runOnUiThread(() -> {
                                 if (closed) return;
-                                updateIds(file.id,newId);
+                                if (metadataComplete) {
+                                    updateIds(file.id,newId);
+                                }
                                 readRecents(); resumeCards(); refresh();
                                 message(metadataComplete ? "Renamed" :
-                                        "Renamed; some reading data could not be moved");
+                                        "Renamed; some reading data could not be moved. Previous library metadata was retained.");
                                 scan();
                             });
                         } catch (Exception failed) {
