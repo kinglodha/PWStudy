@@ -36,12 +36,21 @@ final class PdfViewport {
             return b;
         } catch(Exception unavailable) { return null; }
     }
-    static void move(Context c,String oldId,String newId) {
+    static boolean move(Context c,String oldId,String newId) {
+        if(c==null || oldId==null || oldId.isEmpty() || newId==null || newId.isEmpty()) return false;
+        if(oldId.equals(newId)) return true;
         try {
             String old=key(oldId), dest=key(newId);
             SharedPreferences p=prefs(c);
-            if(p.contains(old)&&!p.contains(dest)) p.edit().putString(dest,p.getString(old,null)).remove(old).apply();
-        } catch(RuntimeException ignored) {}
+            if(!p.contains(old)) return true;
+            if(p.contains(dest)) return false;
+            String saved=p.getString(old,null);
+            if(saved==null) return false;
+            return p.edit().putString(dest,saved).remove(old).commit();
+        } catch(RuntimeException unavailable) {
+            android.util.Log.w("TweakPdfViewport","Could not migrate viewport",unavailable);
+            return false;
+        }
     }
     static void opened(Context c,String id) {
         try {
