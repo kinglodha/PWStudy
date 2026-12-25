@@ -48,6 +48,16 @@ class AnnotationMoveReportingTests(unittest.TestCase):
         self.assertIn("Could not move annotation directory", self.move)
         self.assertIn("PdfDiagnostics.failure", self.move)
 
+    def test_file_move_rekeys_library_state_only_after_complete_metadata_migration(self):
+        manager = (SOURCE.parent / "PdfManagerActivity.java").read_text(encoding="utf-8")
+        run_files = manager.split("private void runFiles(", 1)[1].split(
+            "private boolean migrateMetadataStep", 1
+        )[0]
+        self.assertIn("Map<String,Boolean> metadataMoved=new HashMap<>();", run_files)
+        self.assertIn("metadataMoved.put(file.id,complete);", run_files)
+        self.assertIn("else if(move && Boolean.TRUE.equals(metadataMoved.get(oldId)))", run_files)
+        self.assertIn("old library associations were retained", run_files)
+
     def test_incomplete_metadata_migration_does_not_rekey_library_state(self):
         manager = (SOURCE.parent / "PdfManagerActivity.java").read_text(encoding="utf-8")
         rename = manager.split("private void rename(Item file) {", 1)[1].split(
