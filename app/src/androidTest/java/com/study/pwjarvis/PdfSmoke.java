@@ -391,7 +391,7 @@ public final class PdfSmoke extends Instrumentation {
         try {
             android.util.Log.i("PDF_CHECK", "Video settings: launch");
             controls.edit().remove("rotate_alpha").commit();
-            Activity settings = launch(new Intent(app, SettingsActivity.class).putExtra("section", "video"));
+            Activity settings = launchWithoutIdle(new Intent(app, SettingsActivity.class).putExtra("section", "video"));
             waitForPage(settings, "Video player");
             View picker = find(settings.getWindow().getDecorView(), "Rotation button opacity: 62% · Balanced");
             check(picker != null, "Video opacity picker did not show its default value");
@@ -518,6 +518,13 @@ public final class PdfSmoke extends Instrumentation {
         waitForIdleSync();
         check(!a.isFinishing(),"Failed to open "+intent.getComponent());
         return a;
+    }
+    private Activity launchWithoutIdle(Intent intent) {
+        android.util.Log.i("PDF_CHECK", "Launching without global idle wait "
+                + intent.getComponent().getClassName());
+        Activity activity = startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        check(!activity.isFinishing(), "Failed to open " + intent.getComponent());
+        return activity;
     }
     private void close(Activity a) {
         runOnMainSync(a::finish);
