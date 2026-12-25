@@ -31,9 +31,9 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         launch = SMOKE.split("private Activity launchWithoutIdle(Intent intent)", 1)[1].split(
             "private void close(Activity a)", 1
         )[0]
-        self.assertIn("addMonitor(monitor)", launch)
-        self.assertIn("waitForMonitorWithTimeout(monitor, 10000L)", launch)
-        self.assertIn("removeMonitor(monitor)", launch)
+        self.assertIn("startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))", launch)
+        self.assertNotIn("app.startActivity(", launch)
+        self.assertNotIn("waitForIdleSync()", launch)
 
     def test_android_device_check_executes_settings_recovery_smoke(self):
         self.assertIn("testSettingsRecovery();", SMOKE)
