@@ -42,13 +42,19 @@ final class PdfReadingOptions {
         if(index>=0 && index<4) prefs.edit().putInt(themeKey,index).apply();
         else prefs.edit().remove(themeKey).apply();
     }
-    static void moved(Context app,String from,String to) {
-        if(from==null || to==null) return;
-        SharedPreferences p=app.getSharedPreferences("pdf_comfort",Context.MODE_PRIVATE);
-        String source="theme:"+PdfCovers.digest(from), target="theme:"+PdfCovers.digest(to);
-        if(p.contains(source) && !p.contains(target)) {
-            try { p.edit().putInt(target,p.getInt(source,0)).remove(source).apply(); }
-            catch(ClassCastException ignored) { }
+    static boolean moved(Context app,String from,String to) {
+        if(app==null || from==null || from.isEmpty() || to==null || to.isEmpty()) return false;
+        if(from.equals(to)) return true;
+        try {
+            SharedPreferences p=app.getSharedPreferences("pdf_comfort",Context.MODE_PRIVATE);
+            String source="theme:"+PdfCovers.digest(from), target="theme:"+PdfCovers.digest(to);
+            if(!p.contains(source)) return true;
+            if(p.contains(target)) return false;
+            int value=p.getInt(source,0);
+            return p.edit().putInt(target,value).remove(source).commit();
+        } catch(RuntimeException unavailable) {
+            android.util.Log.w("TweakPdfOptions","Could not migrate reading options",unavailable);
+            return false;
         }
     }
 
