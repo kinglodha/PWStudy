@@ -108,7 +108,6 @@ public final class PdfStudyStorage {
             SharedPreferences p = prefs(context);
             SharedPreferences.Editor update = p.edit();
             String[] prefixes = {notePrefix(oldId), legacyNotePrefix(oldId)};
-            String[] destinations = {notePrefix(newId), notePrefix(newId)};
             for (java.util.Map.Entry<String, ?> entry : p.getAll().entrySet()) {
                 String from = entry.getKey();
                 String target = null;
@@ -116,9 +115,9 @@ public final class PdfStudyStorage {
                         || from.equals(legacyBookmarksKey(oldId))) {
                     target = bookmarksKey(newId);
                 } else {
-                    for (int i = 0; i < prefixes.length; i++) {
-                        if (from.startsWith(prefixes[i])) {
-                            target = destinations[i] + from.substring(prefixes[i].length());
+                    for (String prefix : prefixes) {
+                        if (from.startsWith(prefix)) {
+                            target = notePrefix(newId) + from.substring(prefix.length());
                             break;
                         }
                     }
