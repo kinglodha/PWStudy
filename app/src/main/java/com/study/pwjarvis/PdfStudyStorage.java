@@ -118,29 +118,17 @@ public final class PdfStudyStorage {
             Map<String, ?> all = p.getAll();
             SharedPreferences.Editor update = p.edit();
             boolean changed = false;
-            String[] oldPrefixes = {
-                    "note_" + key(oldId) + "_",
-                    "note_" + legacyKey(oldId) + "_"
-            };
-            String[] newPrefixes = {
-                    "note_" + key(newId) + "_",
-                    "note_" + key(newId) + "_"
-            };
+            String oldPrefix = "note_" + key(oldId) + "_";
+            String newPrefix = "note_" + key(newId) + "_";
 
             changed |= copyIfAbsent(p, update, bookmarksKey(oldId), bookmarksKey(newId));
-            changed |= copyIfAbsent(p, update, legacyBookmarksKey(oldId), bookmarksKey(newId));
 
             for (Map.Entry<String, ?> entry : all.entrySet()) {
                 String from = entry.getKey();
-                String destination = null;
-                for (int i = 0; i < oldPrefixes.length; i++) {
-                    if (from.startsWith(oldPrefixes[i])) {
-                        destination = newPrefixes[i] + from.substring(oldPrefixes[i].length());
-                        break;
-                    }
-                }
-                if (destination == null || p.contains(destination)
-                        || !(entry.getValue() instanceof String)) continue;
+                if (!from.startsWith(oldPrefix) || !(entry.getValue() instanceof String))
+                    continue;
+                String destination = newPrefix + from.substring(oldPrefix.length());
+                if (p.contains(destination)) continue;
                 update.putString(destination, (String) entry.getValue());
                 changed = true;
             }
