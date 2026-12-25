@@ -1747,8 +1747,11 @@ public class PdfManagerActivity extends Activity {
 
     private boolean moveMetadata(Item file,String newId,String name) {
         boolean complete = true;
-        complete &= migrateMetadataStep("reading options",
-                () -> PdfReadingOptions.moved(this,file.id,newId));
+        complete &= migrateMetadataStep("reading options", () -> {
+            if (!PdfReadingOptions.moved(this,file.id,newId)) {
+                throw new IllegalStateException("Reading-option migration was incomplete");
+            }
+        });
         complete &= migrateMetadataStep("annotations", () -> {
             if (!PdfInk.move(this,file.id,newId)) {
                 throw new IllegalStateException("Annotation migration was incomplete");
@@ -1760,10 +1763,16 @@ public class PdfManagerActivity extends Activity {
                 () -> PdfReadingProgress.move(this,file.id,newId));
         complete &= migrateMetadataStep("reader page settings",
                 () -> PdfReaderSettings.movePage(this,file.id,newId));
-        complete &= migrateMetadataStep("viewport",
-                () -> PdfViewport.move(this,file.id,newId));
-        complete &= migrateMetadataStep("study data",
-                () -> PdfStudyStorage.move(this,file.id,newId));
+        complete &= migrateMetadataStep("viewport", () -> {
+            if (!PdfViewport.move(this,file.id,newId)) {
+                throw new IllegalStateException("Viewport migration was incomplete");
+            }
+        });
+        complete &= migrateMetadataStep("study data", () -> {
+            if (!PdfStudyStorage.move(this,file.id,newId)) {
+                throw new IllegalStateException("Study-data migration was incomplete");
+            }
+        });
         complete &= migrateMetadataStep("bookmarks", () -> {
             if (!PdfBookmarks.move(this,file.id,newId)) {
                 throw new IllegalStateException("Bookmark migration was incomplete");
