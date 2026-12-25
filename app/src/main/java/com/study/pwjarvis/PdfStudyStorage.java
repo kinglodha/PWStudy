@@ -58,20 +58,36 @@ public final class PdfStudyStorage {
         edit.apply();
     }
 
-    static void move(Context context,String oldId,String newId) {
+    static boolean move(Context context,String oldId,String newId) {
+        if(context==null || oldId==null || oldId.isEmpty() || newId==null || newId.isEmpty()) return false;
+        if(oldId.equals(newId)) return true;
         try {
             SharedPreferences p=prefs(context);
-            SharedPreferences.Editor update=p.edit();
+            java.util.Map<String,?> snapshot=p.getAll();
             String prefix="note_"+key(oldId)+"_";
-            for(java.util.Map.Entry<String,?> e:p.getAll().entrySet()) {
-                String from=e.getKey(), to;
+            java.util.LinkedHashMap<String,String> migrations=new java.util.LinkedHashMap<>();
+            for(java.util.Map.Entry<String,?> entry:snapshot.entrySet()) {
+                String from=entry.getKey(), to;
                 if(from.equals(bookmarksKey(oldId))) to=bookmarksKey(newId);
                 else if(from.startsWith(prefix)) to="note_"+key(newId)+"_"+from.substring(prefix.length());
                 else continue;
-                if(!p.contains(to) && e.getValue() instanceof String)
-                    update.putString(to,(String)e.getValue()).remove(from);
+                if(from.equals(to)) continue;
+                if(snapshot.containsKey(to) || !(entry.getValue() instanceof String)) {
+                    android.util.Log.w("TweakStudyPdf","Metadata destination conflict or invalid value: "+to);
+                    return false;
+                }
+                migrations.put(from,to);
             }
-            update.apply();
-        } catch(RuntimeException unavailable) { /* Existing notes are retained. */ }
+            if(migrations.isEmpty()) return true;
+            SharedPreferences.Editor update=p.edit();
+            for(java.util.Map.Entry<String,String> migration:migrations.entrySet()) {
+                update.putString(migration.getValue(),(String)snapshot.get(migration.getKey()));
+                update.remove(migration.getKey());
+            }
+            return update.commit();
+        } catch(RuntimeException unavailable) {
+            android.util.Log.w("TweakStudyPdf","Could not migrate study metadata",unavailable);
+            return false;
+        }
     }
 }
