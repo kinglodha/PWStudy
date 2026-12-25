@@ -15,6 +15,16 @@ public final class PdfStudyStorage {
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
+
+    /** Read legacy preferences defensively: a value stored with another type must not crash the reader. */
+    private static String readString(SharedPreferences preferences, String name, String fallback) {
+        try {
+            return preferences.getString(name, fallback);
+        } catch (ClassCastException corruptValue) {
+            return fallback;
+        }
+    }
+
     private static String key(String document) {
         return Integer.toHexString(document == null ? 0 : document.hashCode())
                 + "_" + (document == null ? 0 : document.length());
@@ -24,8 +34,9 @@ public final class PdfStudyStorage {
     }
     public static List<Integer> bookmarks(Context c, String document) {
         List<Integer> result = new ArrayList<>();
+        String stored = readString(prefs(c), bookmarksKey(document), "[]");
         try {
-            JSONArray array = new JSONArray(prefs(c).getString(bookmarksKey(document), "[]"));
+            JSONArray array = new JSONArray(stored);
             for (int i = 0; i < array.length(); i++) {
                 int page = array.optInt(i, -1);
                 if (page >= 0 && !result.contains(page)) result.add(page);
@@ -35,9 +46,10 @@ public final class PdfStudyStorage {
         return result;
     }
     public static boolean isBookmarked(Context c, String document, int page) {
-        return bookmarks(c, document).contains(page);
+        return page >= 0 && bookmarks(c, document).contains(page);
     }
     public static void toggleBookmark(Context c, String document, int page) {
+        if (document == null || document.trim().isEmpty() || page < 0) return;
         List<Integer> pages = bookmarks(c, document);
         if (pages.contains(page)) pages.remove(Integer.valueOf(page));
         else pages.add(page);
@@ -47,9 +59,11 @@ public final class PdfStudyStorage {
         prefs(c).edit().putString(bookmarksKey(document), array.toString()).apply();
     }
     public static String pageNote(Context c, String document, int page) {
-        return prefs(c).getString("note_" + key(document) + "_" + page, "");
+        if (document == null || document.trim().isEmpty() || page < 0) return "";
+        return readString(prefs(c), "note_" + key(document) + "_" + page, "");
     }
     public static void saveNote(Context c, String document, int page, String text) {
+        if (document == null || document.trim().isEmpty() || page < 0) return;
         String note = text == null ? "" : text.trim();
         if (note.length() > 4000) note = note.substring(0, 4000);
         SharedPreferences.Editor edit = prefs(c).edit();
