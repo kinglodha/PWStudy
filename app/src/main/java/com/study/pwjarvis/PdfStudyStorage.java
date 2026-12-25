@@ -91,7 +91,7 @@ public final class PdfStudyStorage {
         if (note.length() > 4000) note = note.substring(0, 4000);
         String k = "note_" + key(document) + "_" + page;
         SharedPreferences.Editor edit = prefs(c).edit();
-        if (note.isEmpty()) edit.remove(k); else edit.putString(k, note);
+        // Keep an empty value as a tombstone so a legacy fallback cannot resurrect a cleared note.\n        edit.putString(k, note);
         edit.apply();
     }
 
