@@ -22,7 +22,7 @@ class MetadataMoveReporting(unittest.TestCase):
         self.assertIn("complete &= migrateMetadataStep", MANAGER)
 
     def test_reading_options_move_is_durable_and_fails_closed(self):
-        move = OPTIONS.split("static boolean moved(", 1)[1].split("\\n    void brightness()", 1)[0]
+        move = OPTIONS.split("static boolean moved(", 1)[1].split("\n    void brightness()", 1)[0]
         self.assertIn("if(!p.contains(source)) return true", move)
         self.assertIn("if(p.contains(target)) return false", move)
         self.assertIn("return p.edit().putInt(target,value).remove(source).commit()", move)
@@ -31,7 +31,7 @@ class MetadataMoveReporting(unittest.TestCase):
         self.assertNotIn("catch(ClassCastException ignored)", move)
 
     def test_viewport_move_preserves_source_on_conflict_or_bad_value(self):
-        move = VIEWPORT.split("static boolean move(", 1)[1].split("\\n    static void opened(", 1)[0]
+        move = VIEWPORT.split("static boolean move(", 1)[1].split("\n    static void opened(", 1)[0]
         self.assertIn("if(!p.contains(old)) return true", move)
         self.assertIn("if(p.contains(dest)) return false", move)
         self.assertIn("if(saved==null) return false", move)
@@ -39,7 +39,7 @@ class MetadataMoveReporting(unittest.TestCase):
         self.assertNotIn(".apply()", move)
 
     def test_study_metadata_preflights_every_destination_before_writing(self):
-        move = STUDY.split("static boolean move(", 1)[1].split("\\n}", 1)[0]
+        move = STUDY.split("static boolean move(", 1)[1].split("\n}", 1)[0]
         preflight = move.index("if(snapshot.containsKey(to)")
         editor = move.index("SharedPreferences.Editor update=p.edit()")
         self.assertLess(preflight, editor)
