@@ -46,6 +46,17 @@ class VideoSettingsRegressionTests(unittest.TestCase):
         self.assertIn('putFloat("rotate_alpha"', SETTINGS)
         self.assertIn("did not survive Activity recreation", smoke)
 
+    def test_android_video_smoke_uses_bounded_accessibility_waits(self):
+        smoke = (ROOT / "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text(
+            encoding="utf-8"
+        )
+        method = smoke.split("private void testVideoSettings()", 1)[1].split(
+            "private void testCopies", 1
+        )[0]
+        self.assertIn("waitForAccessibilityText", method)
+        self.assertNotIn("waitForIdleSync()", method)
+        self.assertIn("Video settings: recreation verified", method)
+
     def test_video_page_keeps_access_to_offline_library(self):
         video = SETTINGS.split('if ("video".equals(section)) {', 1)[1].split(
             'if ("telegram".equals(section)) {', 1
