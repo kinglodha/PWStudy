@@ -15,6 +15,9 @@ public final class PdfStudyStorage {
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
+    private static boolean validDocument(Context context, String document) {
+        return context != null && document != null && !document.isEmpty();
+    }
     private static String key(String document) {
         return Integer.toHexString(document == null ? 0 : document.hashCode())
                 + "_" + (document == null ? 0 : document.length());
@@ -24,6 +27,7 @@ public final class PdfStudyStorage {
     }
     public static List<Integer> bookmarks(Context c, String document) {
         List<Integer> result = new ArrayList<>();
+        if (!validDocument(c, document)) return result;
         try {
             JSONArray array = new JSONArray(prefs(c).getString(bookmarksKey(document), "[]"));
             for (int i = 0; i < array.length(); i++) {
@@ -35,9 +39,10 @@ public final class PdfStudyStorage {
         return result;
     }
     public static boolean isBookmarked(Context c, String document, int page) {
-        return bookmarks(c, document).contains(page);
+        return validDocument(c, document) && bookmarks(c, document).contains(page);
     }
     public static void toggleBookmark(Context c, String document, int page) {
+        if (!validDocument(c, document) || page < 0) return;
         List<Integer> pages = bookmarks(c, document);
         if (pages.contains(page)) pages.remove(Integer.valueOf(page));
         else pages.add(page);
@@ -47,9 +52,11 @@ public final class PdfStudyStorage {
         prefs(c).edit().putString(bookmarksKey(document), array.toString()).apply();
     }
     public static String pageNote(Context c, String document, int page) {
+        if (!validDocument(c, document) || page < 0) return "";
         return prefs(c).getString("note_" + key(document) + "_" + page, "");
     }
     public static void saveNote(Context c, String document, int page, String text) {
+        if (!validDocument(c, document) || page < 0) return;
         String note = text == null ? "" : text.trim();
         if (note.length() > 4000) note = note.substring(0, 4000);
         SharedPreferences.Editor edit = prefs(c).edit();
