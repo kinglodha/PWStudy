@@ -31,7 +31,7 @@ class PdfStudyMetadataKeyIsolation(unittest.TestCase):
 
     def test_invalid_document_and_page_inputs_are_ignored(self):
         self.assertIn("document != null && !document.trim().isEmpty() && page >= 0", SOURCE)
-        self.assertIn("if (c == null || !valid(document, page)) return;", SOURCE)
+        self.assertIn("if (c == null || !valid(document, page)) return;", SOURCE)\n        self.assertIn("edit.putString(k, note);", SOURCE)\n        self.assertIn("tombstone", SOURCE)
         self.assertIn('if (c == null || !valid(document, page)) return "";', SOURCE)
 
 
