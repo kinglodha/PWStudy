@@ -24,7 +24,7 @@ class SettingsSectionNavigationRegression(unittest.TestCase):
         self.assertIsNotNone(match, "Settings section allowlist missing")
         names = set(re.findall(r'"([^"]+)"\.equals\(name\)', match.group(1)))
         self.assertEqual(
-            names, {"appearance", "icon", "home", "pdf", "telegram", "storage", "backup"}
+            names, {"appearance", "icon", "home", "pdf", "telegram", "storage", "backup", "video"}
         )
 
     def test_unknown_or_empty_section_opens_dashboard(self):
