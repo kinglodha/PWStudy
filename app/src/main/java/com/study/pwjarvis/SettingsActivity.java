@@ -336,7 +336,8 @@ public class SettingsActivity extends Activity {
     private float safeFloat(String store, String key, float fallback) {
         try {
             float value = getSharedPreferences(store, MODE_PRIVATE).getFloat(key, fallback);
-            return Float.isFinite(value) ? Math.max(0f, Math.min(1f, value)) : fallback;
+            return !Float.isNaN(value) && !Float.isInfinite(value)
+                    ? Math.max(0f, Math.min(1f, value)) : fallback;
         } catch (RuntimeException error) {
             android.util.Log.w("TweakSettings", "Unable to read decimal setting: " + key, error);
             return fallback;
