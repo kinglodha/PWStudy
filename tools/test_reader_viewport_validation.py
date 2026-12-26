@@ -63,6 +63,27 @@ class PdfViewportValidationTests(unittest.TestCase):
         self.assertLess(save.index("if(!validZoom"), save.index("prefs(c).edit().putString"))
         self.assertIn("Keep the last known-good viewport", save)
 
+    def test_activity_restore_rejects_incomplete_or_out_of_range_viewport(self):
+        activity = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfActivity.java").read_text(
+            encoding="utf-8"
+        )
+        restore = activity.split("if (state != null", 1)[1].split(
+            "minimalReader=", 1
+        )[0]
+        for key in (
+            "pdf_viewport_zoom", "pdf_center_x", "pdf_center_y",
+            "pdf_rotation", "pdf_fit_width",
+        ):
+            self.assertIn(f'state.containsKey("{key}")', restore)
+        for guard in (
+            "candidateZoom >= 0.5f && candidateZoom <= 64f",
+            "candidateX >= 0f && candidateX <= 1f",
+            "candidateY >= 0f && candidateY <= 1f",
+            "candidateRotation % 90 == 0",
+            "if (validViewport)",
+        ):
+            self.assertIn(guard, restore)
+
 
 if __name__ == "__main__":
     unittest.main()
