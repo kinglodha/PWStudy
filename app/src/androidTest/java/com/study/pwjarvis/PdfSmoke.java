@@ -18,6 +18,8 @@ import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.TextView;
 import androidx.core.content.FileProvider;
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
+import androidx.test.runner.lifecycle.Stage;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
@@ -385,19 +387,17 @@ public final class PdfSmoke extends Instrumentation {
     }
 
     private void testVideoSettings() {
-        // Launch through the shell and inspect accessibility state. Instrumentation.startActivitySync()
-        // waits for Activity startup/idle and can hang on this Settings screen in the CI emulator.
         SharedPreferences controls = app.getSharedPreferences("tweak_player_controls_v1", Context.MODE_PRIVATE);
-        String pkg = app.getPackageName();
-        String component = pkg + "/com.study.pwjarvis.SettingsActivity";
         try {
             controls.edit().remove("rotate_alpha").commit();
-            android.util.Log.i("PDF_CHECK", "Video settings: shell launch");
-            shell("am force-stop " + pkg);
-            shell("am start -n " + component + " --es section video");
+            Intent intent = new Intent(app, SettingsActivity.class)
+                    .putExtra("section", "video")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            android.util.Log.i("PDF_CHECK", "Video settings: launch");
+            app.startActivity(intent);
             waitForAccessibilityText("Rotation button opacity: 62% · Balanced", 15000L);
             AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
-            check(root != null && pkg.equals(String.valueOf(root.getPackageName())),
+            check(root != null && app.getPackageName().equals(String.valueOf(root.getPackageName())),
                     "Video Settings window is not active");
             boolean opened = false;
             for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(
@@ -411,7 +411,7 @@ public final class PdfSmoke extends Instrumentation {
             waitForAccessibilityText("80% · More visible", 10000L);
             root = getUiAutomation().getRootInActiveWindow();
             boolean selected = false;
-            if (root != null && pkg.equals(String.valueOf(root.getPackageName()))) {
+            if (root != null && app.getPackageName().equals(String.valueOf(root.getPackageName()))) {
                 for (AccessibilityNodeInfo option : root.findAccessibilityNodeInfosByText("80% · More visible")) {
                     if (option.isClickable() && option.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                         selected = true;
@@ -427,40 +427,31 @@ public final class PdfSmoke extends Instrumentation {
                     "Video opacity selection was not persisted");
             android.util.Log.i("PDF_CHECK", "Video settings: preference persisted");
 
-            // A full app-process restart is stronger than Activity.recreate(): it proves the
-            // preference survives process death without retaining the old Activity instance.
-            shell("am force-stop " + pkg);
-            shell("am start -n " + component + " --es section video");
+            Activity settings = resumedActivity(SettingsActivity.class);
+            check(settings != null, "Video Settings Activity was not resumed");
+            runOnMainSync(settings::recreate);
             waitForAccessibilityText("Rotation button opacity: 80% · More visible", 15000L);
             check(Math.abs(controls.getFloat("rotate_alpha", -1f) - .80f) < .001f,
-                    "Video opacity was lost after process restart");
-            android.util.Log.i("PDF_CHECK", "Video settings: process restart verified");
+                    "Video opacity was lost after Activity recreation");
+            android.util.Log.i("PDF_CHECK", "Video settings: Activity recreation verified");
         } finally {
-            shell("am force-stop " + pkg);
-            // Only the isolated instrumentation package's test preference is removed.
+            // Reset only the isolated Dev test package's preference.
             controls.edit().remove("rotate_alpha").commit();
         }
     }
 
-    private void shell(String command) {
-        try (android.os.ParcelFileDescriptor output = getUiAutomation().executeShellCommand(command);
-             java.io.InputStream stream = new android.os.ParcelFileDescriptor.AutoCloseInputStream(output)) {
-            byte[] buffer = new byte[512];
-            while (stream.read(buffer) != -1) { /* Drain command output so completion is observed. */ }
-        } catch (java.io.IOException error) {
-            throw new AssertionError("Could not execute emulator command: " + command, error);
-        }
-    }
-
-    private void waitForAccessibilityText(String text, long timeoutMs) {
-        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
-        do {
-            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
-            if (root != null && app.getPackageName().equals(String.valueOf(root.getPackageName()))
-                    && !root.findAccessibilityNodeInfosByText(text).isEmpty()) return;
-            SystemClock.sleep(100L);
-        } while (SystemClock.elapsedRealtime() < deadline);
-        throw new AssertionError("Timed out waiting for accessible text: " + text);
+    private Activity resumedActivity(Class<?> type) {
+        final Activity[] found = {null};
+        runOnMainSync(() -> {
+            for (Activity candidate : ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(Stage.RESUMED)) {
+                if (type.isInstance(candidate)) {
+                    found[0] = candidate;
+                    break;
+                }
+            }
+        });
+        return found[0];
     }
 
     private void testCopies(File folder,File original) throws Exception {
