@@ -379,7 +379,7 @@ class PdfManagerPreferenceRecovery(unittest.TestCase):
         self.assertLess(get_all, recovery)
         self.assertLess(recovery, fallback)
         self.assertLess(fallback, timestamp)
-        self.assertIn('Log.w("PdfManager","Could not read Recent PDF timestamps"', read)
+        self.assertIn('android.util.Log.w("PdfManager","Could not read Recent PDF timestamps"', read)
 
 
 if __name__ == "__main__":
