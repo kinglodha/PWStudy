@@ -2,6 +2,7 @@ package com.study.pwjarvis;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -18,8 +19,6 @@ import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.TextView;
 import androidx.core.content.FileProvider;
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
-import androidx.test.runner.lifecycle.Stage;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
@@ -388,6 +387,22 @@ public final class PdfSmoke extends Instrumentation {
 
     private void testVideoSettings() {
         SharedPreferences controls = app.getSharedPreferences("tweak_player_controls_v1", Context.MODE_PRIVATE);
+        Application application = (Application) app.getApplicationContext();
+        final Activity[] resumed = {null};
+        Application.ActivityLifecycleCallbacks lifecycle = new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityCreated(Activity activity, Bundle state) {}
+            @Override public void onActivityStarted(Activity activity) {}
+            @Override public void onActivityResumed(Activity activity) {
+                if (activity instanceof SettingsActivity) resumed[0] = activity;
+            }
+            @Override public void onActivityPaused(Activity activity) {}
+            @Override public void onActivityStopped(Activity activity) {}
+            @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
+            @Override public void onActivityDestroyed(Activity activity) {
+                if (resumed[0] == activity) resumed[0] = null;
+            }
+        };
+        application.registerActivityLifecycleCallbacks(lifecycle);
         try {
             controls.edit().remove("rotate_alpha").commit();
             Intent intent = new Intent(app, SettingsActivity.class)
@@ -427,31 +442,48 @@ public final class PdfSmoke extends Instrumentation {
                     "Video opacity selection was not persisted");
             android.util.Log.i("PDF_CHECK", "Video settings: preference persisted");
 
-            Activity settings = resumedActivity(SettingsActivity.class);
+            Activity settings = waitForResumedActivity(resumed, 5000L);
             check(settings != null, "Video Settings Activity was not resumed");
             runOnMainSync(settings::recreate);
             waitForAccessibilityText("Rotation button opacity: 80% · More visible", 15000L);
+            waitForResumedActivity(resumed, 5000L);
             check(Math.abs(controls.getFloat("rotate_alpha", -1f) - .80f) < .001f,
                     "Video opacity was lost after Activity recreation");
             android.util.Log.i("PDF_CHECK", "Video settings: Activity recreation verified");
         } finally {
+            application.unregisterActivityLifecycleCallbacks(lifecycle);
             // Reset only the isolated Dev test package's preference.
             controls.edit().remove("rotate_alpha").commit();
         }
     }
 
-    private Activity resumedActivity(Class<?> type) {
-        final Activity[] found = {null};
-        runOnMainSync(() -> {
-            for (Activity candidate : ActivityLifecycleMonitorRegistry.getInstance()
-                    .getActivitiesInStage(Stage.RESUMED)) {
-                if (type.isInstance(candidate)) {
-                    found[0] = candidate;
-                    break;
-                }
+    private Activity waitForResumedActivity(Activity[] resumed, long timeoutMs) {
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            Activity activity = resumed[0];
+            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) return activity;
+            SystemClock.sleep(50L);
+        }
+        return null;
+    }
+
+    private void waitForAccessibilityText(String expected, long timeoutMs) {
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+        do {
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            if (root != null) {
+                boolean inApp = app.getPackageName().equals(String.valueOf(root.getPackageName()));
+                java.util.List<AccessibilityNodeInfo> matches =
+                        inApp ? root.findAccessibilityNodeInfosByText(expected)
+                                : java.util.Collections.emptyList();
+                boolean found = !matches.isEmpty();
+                for (AccessibilityNodeInfo node : matches) node.recycle();
+                root.recycle();
+                if (found) return;
             }
-        });
-        return found[0];
+            SystemClock.sleep(100L);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        throw new AssertionError("Timed out waiting for accessibility text: " + expected);
     }
 
     private void testCopies(File folder,File original) throws Exception {
