@@ -1,6 +1,5 @@
 """Regression contracts for the dedicated TWEAK video settings page."""
 from pathlib import Path
-import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,7 +44,7 @@ class VideoSettingsRegressionTests(unittest.TestCase):
         )
         self.assertIn("testVideoSettings();", smoke)
         self.assertIn('putFloat("rotate_alpha"', SETTINGS)
-        self.assertIn("Video opacity was lost after process restart", smoke)
+        self.assertIn("Video opacity was lost after Activity recreation", smoke)
 
     def test_android_video_smoke_uses_bounded_accessibility_waits(self):
         smoke = (ROOT / "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text(
@@ -56,14 +55,12 @@ class VideoSettingsRegressionTests(unittest.TestCase):
         )[0]
         self.assertIn("waitForAccessibilityText", method)
         self.assertNotIn("waitForIdleSync()", method)
-        self.assertIn('shell("am force-stop " + pkg)', method)
-        self.assertIn("Video settings: process restart verified", method)
-        # Ignore explanatory Java comments: the retired API name may be mentioned
-        # in comments without being called by the test implementation.
-        executable = re.sub(r"/\*.*?\*/|//[^\n]*", "", method, flags=re.S)
-        self.assertIn('shell("am start -n " + component + " --es section video")', executable)
-        self.assertNotIn("startActivitySync(", executable)
-        self.assertNotIn("launchWithoutIdle(", executable)
+        self.assertIn("app.startActivity(intent)", method)
+        self.assertIn("resumedActivity(SettingsActivity.class)", method)
+        self.assertIn("runOnMainSync(settings::recreate)", method)
+        self.assertIn("Video settings: Activity recreation verified", method)
+        self.assertNotIn("force-stop", method)
+        self.assertNotIn("startActivitySync(", method)
 
     def test_video_page_keeps_access_to_offline_library(self):
         video = SETTINGS.split('if ("video".equals(section)) {', 1)[1].split(
