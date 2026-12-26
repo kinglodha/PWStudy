@@ -45,6 +45,8 @@ class VideoSettingsRegressionTests(unittest.TestCase):
         self.assertIn("testVideoSettings();", smoke)
         self.assertIn('putFloat("rotate_alpha"', SETTINGS)
         self.assertIn("Video opacity was lost after Activity recreation", smoke)
+        self.assertIn('waitForAccessibilityText("62% · Balanced", 15000L)', smoke)
+        self.assertIn('waitForAccessibilityText("80% · More visible", 15000L)', smoke)
 
     def test_android_video_smoke_uses_bounded_accessibility_waits(self):
         smoke = (ROOT / "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text(
