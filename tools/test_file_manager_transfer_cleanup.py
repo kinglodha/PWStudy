@@ -203,7 +203,7 @@ class PdfRenameUriSafety(unittest.TestCase):
         refresh = RENAME.index("readRecents(); resumeCards(); refresh();", rename)
         self.assertLess(rename, refresh)
 
-class PdfManagerPreferenceRecovery(unittest.TestCase):
+class PdfManagerIntegerPreferenceRecovery(unittest.TestCase):
     def test_integer_preference_catches_runtime_failures_and_logs_fallback(self):
         method = MANAGER_SOURCE.split("private int safeInt(", 1)[1].split(
             "private void initScreen()", 1
@@ -220,9 +220,6 @@ class PdfManagerPreferenceRecovery(unittest.TestCase):
         self.assertNotIn(".edit()", method)
         self.assertNotIn(".clear()", method)
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 INDEX_SOURCE = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfIndex.java").read_text()
@@ -365,3 +362,25 @@ class PdfManagerPreferenceRecovery(unittest.TestCase):
         )[0]
         self.assertIn("catch(RuntimeException", save)
         self.assertIn("TweakPdfManager", save)
+
+
+    def test_recent_timestamp_read_failure_keeps_ids_and_does_not_crash(self):
+        read = ACTIVITY_SOURCE.split("private void readRecents()", 1)[1].split(
+            "@Override protected void onPause()", 1
+        )[0]
+        ids = read.index("recent.addAll(PdfRecentHistory.ids(this))")
+        clear = read.index("opened.clear()")
+        get_all = read.index("prefs().getAll()")
+        recovery = read.index("catch(RuntimeException unavailable)")
+        fallback = read.index("return;", recovery)
+        timestamp = read.index('data.get("recent:"+id)')
+        self.assertLess(ids, clear)
+        self.assertLess(clear, get_all)
+        self.assertLess(get_all, recovery)
+        self.assertLess(recovery, fallback)
+        self.assertLess(fallback, timestamp)
+        self.assertIn('Log.w("PdfManager","Could not read Recent PDF timestamps"', read)
+
+
+if __name__ == "__main__":
+    unittest.main()
