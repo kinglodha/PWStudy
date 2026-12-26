@@ -146,6 +146,7 @@ public final class PdfSmoke extends Instrumentation {
                 }
                 testRecentHistory(file);
                 testSettingsRecovery();
+                testViewportPersistence();
                 testVideoSettings();
                 testCopies(directory,file);
                 testRecovery(directory,file);
@@ -511,6 +512,64 @@ public final class PdfSmoke extends Instrumentation {
             SystemClock.sleep(100L);
         } while (SystemClock.elapsedRealtime() < deadline);
         throw new AssertionError("Timed out waiting for accessibility text: " + expected);
+    }
+
+    private void testViewportPersistence() {
+        final String id="ci-viewport-malformed-state";
+        final int page=2;
+        android.content.SharedPreferences prefs=app.getSharedPreferences("pwstudy_pdf_settings",Context.MODE_PRIVATE);
+        String key="viewport:"+PdfCovers.digest(id);
+        boolean remember=PdfReaderSettings.rememberPage(app);
+        try {
+            PdfReaderSettings.setRememberPage(app,true);
+            Bundle good=new Bundle();
+            good.putFloat("pdf_viewport_zoom",2.5f);
+            good.putFloat("pdf_center_x",0.25f);
+            good.putFloat("pdf_center_y",0.75f);
+            good.putInt("pdf_rotation",90);
+            good.putBoolean("pdf_fit_width",true);
+            PdfViewport.save(app,id,page,good);
+            Bundle saved=PdfViewport.load(app,id,page);
+            check(saved!=null && saved.getFloat("pdf_viewport_zoom")==2.5f
+                    && saved.getFloat("pdf_center_x")==0.25f
+                    && saved.getFloat("pdf_center_y")==0.75f
+                    && saved.getInt("pdf_rotation")==90 && saved.getBoolean("pdf_fit_width"),
+                    "Valid viewport was not persisted");
+            Bundle malformedType=new Bundle();
+            malformedType.putString("pdf_viewport_zoom","not-a-float");
+            malformedType.putFloat("pdf_center_x",0.25f);
+            malformedType.putFloat("pdf_center_y",0.75f);
+            malformedType.putInt("pdf_rotation",90);
+            malformedType.putBoolean("pdf_fit_width",true);
+            PdfViewport.save(app,id,page,malformedType);
+            Bundle after=PdfViewport.load(app,id,page);
+            check(after!=null && after.getFloat("pdf_viewport_zoom")==2.5f
+                    && after.getFloat("pdf_center_x")==0.25f
+                    && after.getFloat("pdf_center_y")==0.75f
+                    && after.getInt("pdf_rotation")==90,
+                    "Wrong-typed Bundle overwrote the last known-good viewport");
+            Bundle incomplete=new Bundle(good);
+            incomplete.remove("pdf_center_y");
+            PdfViewport.save(app,id,page,incomplete);
+            after=PdfViewport.load(app,id,page);
+            check(after!=null && after.getFloat("pdf_viewport_zoom")==2.5f,
+                    "Incomplete Bundle overwrote the last known-good viewport");
+            Bundle invalidZoom=new Bundle(good);
+            invalidZoom.putFloat("pdf_viewport_zoom",65f);
+            PdfViewport.save(app,id,page,invalidZoom);
+            after=PdfViewport.load(app,id,page);
+            check(after!=null && after.getFloat("pdf_viewport_zoom")==2.5f,
+                    "Out-of-range zoom overwrote the last known-good viewport");
+            Bundle invalidRotation=new Bundle(good);
+            invalidRotation.putInt("pdf_rotation",45);
+            PdfViewport.save(app,id,page,invalidRotation);
+            after=PdfViewport.load(app,id,page);
+            check(after!=null && after.getInt("pdf_rotation")==90,
+                    "Invalid rotation overwrote the last known-good viewport");
+        } finally {
+            prefs.edit().remove(key).commit();
+            PdfReaderSettings.setRememberPage(app,remember);
+        }
     }
 
     private void testCopies(File folder,File original) throws Exception {
