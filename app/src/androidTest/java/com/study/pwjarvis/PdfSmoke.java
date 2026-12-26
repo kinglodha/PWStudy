@@ -405,11 +405,9 @@ public final class PdfSmoke extends Instrumentation {
         application.registerActivityLifecycleCallbacks(lifecycle);
         try {
             controls.edit().remove("rotate_alpha").commit();
-            Intent intent = new Intent(app, SettingsActivity.class)
-                    .putExtra("section", "video")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            android.util.Log.i("PDF_CHECK", "Video settings: launch");
-            app.startActivity(intent);
+            android.util.Log.i("PDF_CHECK", "Video settings: navigate from dashboard");
+            waitForAccessibilityText("Search TWEAK settings", 15000L);
+            clickAccessibilityNode("Video player", 10000L);
             waitForAccessibilityText("62% · Balanced", 15000L);
             AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
             check(root != null && app.getPackageName().equals(String.valueOf(root.getPackageName())),
@@ -465,6 +463,33 @@ public final class PdfSmoke extends Instrumentation {
             SystemClock.sleep(50L);
         }
         return null;
+    }
+
+    private void clickAccessibilityNode(String expected, long timeoutMs) {
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+        do {
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            if (root != null) {
+                boolean inApp = app.getPackageName().equals(String.valueOf(root.getPackageName()));
+                if (inApp) {
+                    java.util.List<AccessibilityNodeInfo> matches =
+                            root.findAccessibilityNodeInfosByText(expected);
+                    boolean clicked = false;
+                    for (AccessibilityNodeInfo node : matches) {
+                        if (!clicked && node.isClickable()) {
+                            clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                        }
+                        node.recycle();
+                    }
+                    root.recycle();
+                    if (clicked) return;
+                } else {
+                    root.recycle();
+                }
+            }
+            SystemClock.sleep(100L);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        throw new AssertionError("Timed out clicking accessibility node: " + expected);
     }
 
     private void waitForAccessibilityText(String expected, long timeoutMs) {
