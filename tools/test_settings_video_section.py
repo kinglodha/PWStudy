@@ -57,7 +57,8 @@ class VideoSettingsRegressionTests(unittest.TestCase):
         )[0]
         self.assertIn("waitForAccessibilityText", method)
         self.assertNotIn("waitForIdleSync()", method)
-        self.assertIn("app.startActivity(intent)", method)
+        self.assertIn('clickAccessibilityNode("Video player", 10000L)', method)
+        self.assertIn("private void clickAccessibilityNode(String expected, long timeoutMs)", smoke)
         self.assertIn("Application.ActivityLifecycleCallbacks", method)
         self.assertIn("registerActivityLifecycleCallbacks(lifecycle)", method)
         self.assertIn("waitForResumedActivity(resumed, 5000L)", method)
