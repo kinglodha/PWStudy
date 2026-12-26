@@ -381,6 +381,20 @@ class PdfManagerPreferenceRecovery(unittest.TestCase):
         self.assertLess(fallback, timestamp)
         self.assertIn('android.util.Log.w("PdfManager","Could not read Recent PDF timestamps"', read)
 
+    def test_null_recent_timestamp_map_returns_before_iteration(self):
+        read = ACTIVITY_SOURCE.split("private void readRecents()", 1)[1].split(
+            "@Override protected void onPause()", 1
+        )[0]
+        null_guard = read.index("if(data==null)")
+        warning = read.index("Recent PDF timestamp preferences returned no data", null_guard)
+        fallback = read.index("return;", null_guard)
+        iteration = read.index('for(String id:recent)', fallback)
+        self.assertLess(null_guard, warning)
+        self.assertLess(warning, fallback)
+        self.assertLess(fallback, iteration)
+        self.assertIn("recent.addAll(PdfRecentHistory.ids(this))", read)
+        self.assertIn("opened.clear()", read)
+
 
 if __name__ == "__main__":
     unittest.main()
