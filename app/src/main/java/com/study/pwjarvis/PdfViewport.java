@@ -13,14 +13,17 @@ final class PdfViewport {
     private static String key(String id) { return "viewport:"+PdfCovers.digest(id); }
     static void save(Context c,String id,int page,Bundle b) {
         if(id==null || id.isEmpty() || page<0 || b==null
-                || !PdfReaderSettings.rememberPage(c) || !b.containsKey("pdf_center_x")) return;
+                || !PdfReaderSettings.rememberPage(c)
+                || !b.containsKey("pdf_viewport_zoom")
+                || !b.containsKey("pdf_center_x") || !b.containsKey("pdf_center_y")
+                || !b.containsKey("pdf_rotation") || !b.containsKey("pdf_fit_width")) return;
         try {
             float zoom=b.getFloat("pdf_viewport_zoom");
             float x=b.getFloat("pdf_center_x");
             float y=b.getFloat("pdf_center_y");
             int rotation=b.getInt("pdf_rotation");
             // Keep the last known-good viewport if a transient layout or gesture
-            // produces invalid state; load() applies these same bounds.
+            // produces incomplete or invalid state; load() applies these same bounds.
             if(!validZoom(zoom) || !validUnit(x) || !validUnit(y)
                     || rotation<0 || rotation>=360 || rotation%90!=0) return;
             JSONObject value=new JSONObject().put("page",page).put("rotation",rotation)
