@@ -145,6 +145,7 @@ public final class PdfSmoke extends Instrumentation {
                     close(library);
                 }
                 testRecentHistory(file);
+                testRecentHistoryReadFailure(file);
                 testSettingsRecovery();
                 testViewportPersistence();
                 testVideoSettings();
@@ -339,6 +340,29 @@ public final class PdfSmoke extends Instrumentation {
         check(!history.contains("recent:"+lateUri) && !history.contains("recent_name:"+lateUri),
                 "Late rename callback recreated forgotten metadata");
         check(original.isFile(),"Late rename callback changed the source PDF");
+    }
+
+
+    private void testRecentHistoryReadFailure(File original) {
+        Context unavailable = new android.content.ContextWrapper(app) {
+            @Override public SharedPreferences getSharedPreferences(String name, int mode) {
+                throw new IllegalStateException("simulated Recent PDF preference failure");
+            }
+        };
+        String path = original.getAbsolutePath();
+        check(PdfRecentHistory.ids(unavailable).isEmpty(),
+                "Unreadable Recent PDF preferences did not fail closed");
+        check(PdfRecentHistory.time(unavailable, path) == 0L,
+                "Unreadable Recent PDF timestamp did not use its safe default");
+        check("PDF".equals(PdfRecentHistory.name(unavailable, path)),
+                "Unreadable Recent PDF display name did not use its safe default");
+        PdfRecentHistory.record(unavailable, path, "Unavailable history");
+        PdfRecentHistory.rename(unavailable, path,
+                "content://com.study.tweek.dev.provider/document/unavailable-rename.pdf",
+                "Unavailable rename");
+        PdfRecentHistory.forget(unavailable, path);
+        check(original.isFile(),
+                "Unavailable Recent PDF preferences changed the user's source file");
     }
 
     private void testSettingsRecovery() {
