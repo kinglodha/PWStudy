@@ -2047,7 +2047,7 @@ public class PdfManagerActivity extends Activity {
         try {
             data=prefs().getAll();
         } catch(RuntimeException unavailable) {
-            Log.w("PdfManager","Could not read Recent PDF timestamps",unavailable);
+            android.util.Log.w("PdfManager","Could not read Recent PDF timestamps",unavailable);
             return;
         }
         for(String id:recent) if(data.get("recent:"+id) instanceof Number)
