@@ -443,13 +443,12 @@ public final class PdfSmoke extends Instrumentation {
     }
 
     private void shell(String command) {
-        android.os.ParcelFileDescriptor output = null;
-        try {
-            output = getUiAutomation().executeShellCommand(command);
+        try (android.os.ParcelFileDescriptor output = getUiAutomation().executeShellCommand(command);
+             java.io.InputStream stream = new android.os.ParcelFileDescriptor.AutoCloseInputStream(output)) {
+            byte[] buffer = new byte[512];
+            while (stream.read(buffer) != -1) { /* Drain command output so completion is observed. */ }
         } catch (java.io.IOException error) {
             throw new AssertionError("Could not execute emulator command: " + command, error);
-        } finally {
-            if (output != null) try { output.close(); } catch (java.io.IOException ignored) { }
         }
     }
 
