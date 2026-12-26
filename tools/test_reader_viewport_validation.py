@@ -84,6 +84,20 @@ class PdfViewportValidationTests(unittest.TestCase):
         ):
             self.assertIn(guard, restore)
 
+    def test_activity_restore_handles_wrong_bundle_value_types_without_crashing(self):
+        activity = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfActivity.java").read_text(
+            encoding="utf-8"
+        )
+        restore = activity.split("if (state != null", 1)[1].split(
+            "minimalReader=", 1
+        )[0]
+        self.assertLess(restore.index("try {"), restore.index('state.getFloat("pdf_viewport_zoom"'))
+        self.assertIn("catch (RuntimeException malformedViewportState)", restore)
+        self.assertIn("boolean candidateFitWidth = state.getBoolean", restore)
+        self.assertLess(restore.index("candidateFitWidth = state.getBoolean"),
+                        restore.index("rotation = candidateRotation"))
+        self.assertIn("fitWidth = savedFitSetting", restore)
+
 
 if __name__ == "__main__":
     unittest.main()
