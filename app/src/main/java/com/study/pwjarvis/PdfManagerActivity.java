@@ -2043,7 +2043,13 @@ public class PdfManagerActivity extends Activity {
         recent.clear();
         recent.addAll(PdfRecentHistory.ids(this));
         opened.clear();
-        Map<String,?> data=prefs().getAll();
+        final Map<String,?> data;
+        try {
+            data=prefs().getAll();
+        } catch(RuntimeException unavailable) {
+            Log.w("PdfManager","Could not read Recent PDF timestamps",unavailable);
+            return;
+        }
         for(String id:recent) if(data.get("recent:"+id) instanceof Number)
             opened.put(id,((Number)data.get("recent:"+id)).longValue());
     }
