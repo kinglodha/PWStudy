@@ -121,6 +121,14 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn("a.compareTo(b)", ids)
         self.assertNotIn("prefs(c).getLong", ids)
 
+    def test_recent_ids_null_snapshot_returns_without_mutating_history(self):
+        ids = SOURCE.split("public static List<String> ids(Context c)", 1)[1].split(
+            "private static long timestamp", 1)[0]
+        guard = ids.index("if (saved == null)")
+        self.assertLess(guard, ids.index('saved.get("recent")'))
+        self.assertIn("return new ArrayList<>();", ids[guard:])
+        self.assertNotIn(".edit()", ids)
+
     def test_recent_ids_read_failure_is_non_destructive(self):
         ids = SOURCE.split("public static List<String> ids(Context c)", 1)[1].split(
             "private static long timestamp", 1)[0]
