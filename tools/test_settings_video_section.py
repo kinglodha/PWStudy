@@ -44,7 +44,7 @@ class VideoSettingsRegressionTests(unittest.TestCase):
         )
         self.assertIn("testVideoSettings();", smoke)
         self.assertIn('putFloat("rotate_alpha"', SETTINGS)
-        self.assertIn("Video Settings Activity did not recreate", smoke)
+        self.assertIn("Video opacity was lost after process restart", smoke)
 
     def test_android_video_smoke_uses_bounded_accessibility_waits(self):
         smoke = (ROOT / "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text(
@@ -55,8 +55,10 @@ class VideoSettingsRegressionTests(unittest.TestCase):
         )[0]
         self.assertIn("waitForAccessibilityText", method)
         self.assertNotIn("waitForIdleSync()", method)
-        self.assertIn("launchWithoutIdle(", method)
-        self.assertIn("Video settings: recreation verified", method)
+        self.assertIn('shell("am force-stop " + pkg)', method)
+        self.assertIn("Video settings: process restart verified", method)
+        self.assertNotIn("startActivitySync(", method)
+        self.assertNotIn("launchWithoutIdle(", method)
 
     def test_video_page_keeps_access_to_offline_library(self):
         video = SETTINGS.split('if ("video".equals(section)) {', 1)[1].split(
