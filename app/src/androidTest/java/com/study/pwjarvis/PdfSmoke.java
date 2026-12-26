@@ -477,7 +477,7 @@ public final class PdfSmoke extends Instrumentation {
                     boolean clicked = false;
                     for (AccessibilityNodeInfo node : matches) {
                         if (!node.isVisibleToUser()) {
-                            node.performAction(AccessibilityNodeInfo.ACTION_SHOW_ON_SCREEN);
+                            node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId());
                         } else if (!clicked && node.isClickable()) {
                             clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
                         }
