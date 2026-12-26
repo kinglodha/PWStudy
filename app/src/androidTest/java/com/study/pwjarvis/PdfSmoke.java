@@ -385,22 +385,33 @@ public final class PdfSmoke extends Instrumentation {
     }
 
     private void testVideoSettings() {
-        // Use bounded accessibility polling: waitForIdleSync can wait indefinitely
-        // when a dialog animation or the emulator accessibility bridge never idles.
+        // Launch through the shell and inspect accessibility state. Instrumentation.startActivitySync()
+        // waits for Activity startup/idle and can hang on this Settings screen in the CI emulator.
         SharedPreferences controls = app.getSharedPreferences("tweak_player_controls_v1", Context.MODE_PRIVATE);
+        String pkg = app.getPackageName();
+        String component = pkg + "/com.study.pwjarvis.SettingsActivity";
         try {
-            android.util.Log.i("PDF_CHECK", "Video settings: launch");
             controls.edit().remove("rotate_alpha").commit();
-            Activity settings = launchWithoutIdle(new Intent(app, SettingsActivity.class).putExtra("section", "video"));
-            waitForPage(settings, "Video player");
-            View picker = find(settings.getWindow().getDecorView(), "Rotation button opacity: 62% · Balanced");
-            check(picker != null, "Video opacity picker did not show its default value");
-            runOnMainSync(picker::performClick);
-            android.util.Log.i("PDF_CHECK", "Video settings: picker opened");
-            waitForAccessibilityText("80% · More visible", 10000L);
+            android.util.Log.i("PDF_CHECK", "Video settings: shell launch");
+            shell("am force-stop " + pkg);
+            shell("am start -n " + component + " --es section video");
+            waitForAccessibilityText("Rotation button opacity: 62% · Balanced", 15000L);
             AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            check(root != null && pkg.equals(String.valueOf(root.getPackageName())),
+                    "Video Settings window is not active");
+            boolean opened = false;
+            for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(
+                    "Rotation button opacity: 62% · Balanced")) {
+                if (node.isClickable() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    opened = true;
+                    break;
+                }
+            }
+            check(opened, "Could not open video opacity picker");
+            waitForAccessibilityText("80% · More visible", 10000L);
+            root = getUiAutomation().getRootInActiveWindow();
             boolean selected = false;
-            if (root != null && app.getPackageName().equals(String.valueOf(root.getPackageName()))) {
+            if (root != null && pkg.equals(String.valueOf(root.getPackageName()))) {
                 for (AccessibilityNodeInfo option : root.findAccessibilityNodeInfosByText("80% · More visible")) {
                     if (option.isClickable() && option.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                         selected = true;
@@ -409,23 +420,36 @@ public final class PdfSmoke extends Instrumentation {
                 }
             }
             check(selected, "Could not select the 80 percent opacity option");
-            long persistedDeadline = SystemClock.elapsedRealtime() + 3000L;
+            long deadline = SystemClock.elapsedRealtime() + 3000L;
             while (Math.abs(controls.getFloat("rotate_alpha", -1f) - .80f) >= .001f
-                    && SystemClock.elapsedRealtime() < persistedDeadline) {
-                SystemClock.sleep(50L);
-            }
+                    && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50L);
             check(Math.abs(controls.getFloat("rotate_alpha", -1f) - .80f) < .001f,
                     "Video opacity selection was not persisted");
             android.util.Log.i("PDF_CHECK", "Video settings: preference persisted");
 
-            runOnMainSync(settings::recreate);
-            check(settings.isDestroyed(), "Video Settings Activity did not recreate");
-            waitForAccessibilityText("Rotation button opacity: 80% · More visible", 10000L);
-            runOnMainSync(settings::finish);
-            android.util.Log.i("PDF_CHECK", "Video settings: recreation verified");
+            // A full app-process restart is stronger than Activity.recreate(): it proves the
+            // preference survives process death without retaining the old Activity instance.
+            shell("am force-stop " + pkg);
+            shell("am start -n " + component + " --es section video");
+            waitForAccessibilityText("Rotation button opacity: 80% · More visible", 15000L);
+            check(Math.abs(controls.getFloat("rotate_alpha", -1f) - .80f) < .001f,
+                    "Video opacity was lost after process restart");
+            android.util.Log.i("PDF_CHECK", "Video settings: process restart verified");
         } finally {
-            // The instrumentation package is disposable; remove only its test key.
+            shell("am force-stop " + pkg);
+            // Only the isolated instrumentation package's test preference is removed.
             controls.edit().remove("rotate_alpha").commit();
+        }
+    }
+
+    private void shell(String command) {
+        android.os.ParcelFileDescriptor output = null;
+        try {
+            output = getUiAutomation().executeShellCommand(command);
+        } catch (java.io.IOException error) {
+            throw new AssertionError("Could not execute emulator command: " + command, error);
+        } finally {
+            if (output != null) try { output.close(); } catch (java.io.IOException ignored) { }
         }
     }
 
@@ -434,9 +458,7 @@ public final class PdfSmoke extends Instrumentation {
         do {
             AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
             if (root != null && app.getPackageName().equals(String.valueOf(root.getPackageName()))
-                    && !root.findAccessibilityNodeInfosByText(text).isEmpty()) {
-                return;
-            }
+                    && !root.findAccessibilityNodeInfosByText(text).isEmpty()) return;
             SystemClock.sleep(100L);
         } while (SystemClock.elapsedRealtime() < deadline);
         throw new AssertionError("Timed out waiting for accessible text: " + text);
