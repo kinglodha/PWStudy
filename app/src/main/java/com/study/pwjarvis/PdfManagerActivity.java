@@ -60,10 +60,10 @@ public class PdfManagerActivity extends Activity {
     private final Set<String> favorites=new HashSet<>(), read=new HashSet<>(), recent=new LinkedHashSet<>();
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private android.content.SharedPreferences prefs(){return getSharedPreferences("pdf_manager",MODE_PRIVATE);}
-    private Set<String> stored(String key){try{return new HashSet<>(prefs().getStringSet(key,Collections.emptySet()));}catch(ClassCastException e){return new HashSet<>();}}
-    private boolean safeBoolean(String key,boolean fallback){try{return prefs().getBoolean(key,fallback);}catch(ClassCastException e){return fallback;}}
-    private String safeString(String key,String fallback){try{String value=prefs().getString(key,fallback);return value==null?fallback:value;}catch(ClassCastException e){return fallback;}}
-    private void save(String key,Set<String> set){prefs().edit().putStringSet(key,new HashSet<>(set)).apply();}
+    private Set<String> stored(String key){try{Set<String> value=prefs().getStringSet(key,Collections.emptySet());return value==null?new HashSet<>():new HashSet<>(value);}catch(RuntimeException e){android.util.Log.w("TweakPdfManager","Could not read PDF manager set: "+key,e);return new HashSet<>();}}
+    private boolean safeBoolean(String key,boolean fallback){try{return prefs().getBoolean(key,fallback);}catch(RuntimeException e){android.util.Log.w("TweakPdfManager","Could not read PDF manager flag: "+key,e);return fallback;}}
+    private String safeString(String key,String fallback){try{String value=prefs().getString(key,fallback);return value==null?fallback:value;}catch(RuntimeException e){android.util.Log.w("TweakPdfManager","Could not read PDF manager text: "+key,e);return fallback;}}
+    private void save(String key,Set<String> set){try{prefs().edit().putStringSet(key,new HashSet<>(set)).apply();}catch(RuntimeException e){android.util.Log.w("TweakPdfManager","Could not save PDF manager set: "+key,e);}}
     @Override public void onCreate(Bundle b){
         light=safeBoolean("light_library",false);
         setTheme(light?R.style.DocumentsLight:R.style.DocumentsDark);
@@ -201,7 +201,7 @@ public class PdfManagerActivity extends Activity {
     private final Runnable saveQuery=this::saveQuery;
 
     private int safeInt(String key,int fallback) {
-        try { return prefs().getInt(key,fallback); } catch(ClassCastException ex) { return fallback; }
+        try { return prefs().getInt(key,fallback); } catch(RuntimeException ex) { android.util.Log.w("TweakPdfManager","Could not read PDF manager number: "+key,ex); return fallback; }
     }
 
     private void initScreen() {
