@@ -1,5 +1,6 @@
 """Regression contracts for the dedicated TWEAK video settings page."""
 from pathlib import Path
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,8 +58,12 @@ class VideoSettingsRegressionTests(unittest.TestCase):
         self.assertNotIn("waitForIdleSync()", method)
         self.assertIn('shell("am force-stop " + pkg)', method)
         self.assertIn("Video settings: process restart verified", method)
-        self.assertNotIn("startActivitySync(", method)
-        self.assertNotIn("launchWithoutIdle(", method)
+        # Ignore explanatory Java comments: the retired API name may be mentioned
+        # in comments without being called by the test implementation.
+        executable = re.sub(r"/\*.*?\*/|//[^\n]*", "", method, flags=re.S)
+        self.assertIn('shell("am start -n " + component + " --es section video")', executable)
+        self.assertNotIn("startActivitySync(", executable)
+        self.assertNotIn("launchWithoutIdle(", executable)
 
     def test_video_page_keeps_access_to_offline_library(self):
         video = SETTINGS.split('if ("video".equals(section)) {', 1)[1].split(
