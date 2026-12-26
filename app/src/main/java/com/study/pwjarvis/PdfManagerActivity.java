@@ -2050,6 +2050,10 @@ public class PdfManagerActivity extends Activity {
             android.util.Log.w("PdfManager","Could not read Recent PDF timestamps",unavailable);
             return;
         }
+        if(data==null) {
+            android.util.Log.w("PdfManager","Recent PDF timestamp preferences returned no data");
+            return;
+        }
         for(String id:recent) if(data.get("recent:"+id) instanceof Number)
             opened.put(id,((Number)data.get("recent:"+id)).longValue());
     }
