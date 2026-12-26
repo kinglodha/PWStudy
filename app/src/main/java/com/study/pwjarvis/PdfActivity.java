@@ -109,31 +109,43 @@ public class PdfActivity extends Activity {
         savedFitSetting = PdfReaderSettings.fitWidth(this);
         fitWidth = savedFitSetting;
         themeMode = PdfReaderSettings.theme(this);
-        if (state != null
-                && state.containsKey("pdf_viewport_zoom")
-                && state.containsKey("pdf_center_x")
-                && state.containsKey("pdf_center_y")
-                && state.containsKey("pdf_rotation")
-                && state.containsKey("pdf_fit_width")) {
-            float candidateZoom = state.getFloat("pdf_viewport_zoom", Float.NaN);
-            float candidateX = state.getFloat("pdf_center_x", Float.NaN);
-            float candidateY = state.getFloat("pdf_center_y", Float.NaN);
-            int candidateRotation = state.getInt("pdf_rotation", -1);
-            boolean validViewport = !Float.isNaN(candidateZoom) && !Float.isInfinite(candidateZoom)
-                    && candidateZoom >= 0.5f && candidateZoom <= 64f
-                    && !Float.isNaN(candidateX) && !Float.isInfinite(candidateX)
-                    && candidateX >= 0f && candidateX <= 1f
-                    && !Float.isNaN(candidateY) && !Float.isInfinite(candidateY)
-                    && candidateY >= 0f && candidateY <= 1f
-                    && candidateRotation >= 0 && candidateRotation < 360
-                    && candidateRotation % 90 == 0;
-            if (validViewport) {
-                rotation = candidateRotation;
-                fitWidth = state.getBoolean("pdf_fit_width", fitWidth);
-                restoreZoom = candidateZoom;
-                restoreCenterX = candidateX;
-                restoreCenterY = candidateY;
-                restoreViewport = true;
+        if (state != null) {
+            try {
+                if (state.containsKey("pdf_viewport_zoom")
+                        && state.containsKey("pdf_center_x")
+                        && state.containsKey("pdf_center_y")
+                        && state.containsKey("pdf_rotation")
+                        && state.containsKey("pdf_fit_width")) {
+                    float candidateZoom = state.getFloat("pdf_viewport_zoom", Float.NaN);
+                    float candidateX = state.getFloat("pdf_center_x", Float.NaN);
+                    float candidateY = state.getFloat("pdf_center_y", Float.NaN);
+                    int candidateRotation = state.getInt("pdf_rotation", -1);
+                    boolean candidateFitWidth = state.getBoolean("pdf_fit_width", fitWidth);
+                    boolean validViewport = !Float.isNaN(candidateZoom) && !Float.isInfinite(candidateZoom)
+                            && candidateZoom >= 0.5f && candidateZoom <= 64f
+                            && !Float.isNaN(candidateX) && !Float.isInfinite(candidateX)
+                            && candidateX >= 0f && candidateX <= 1f
+                            && !Float.isNaN(candidateY) && !Float.isInfinite(candidateY)
+                            && candidateY >= 0f && candidateY <= 1f
+                            && candidateRotation >= 0 && candidateRotation < 360
+                            && candidateRotation % 90 == 0;
+                    if (validViewport) {
+                        rotation = candidateRotation;
+                        fitWidth = candidateFitWidth;
+                        restoreZoom = candidateZoom;
+                        restoreCenterX = candidateX;
+                        restoreCenterY = candidateY;
+                        restoreViewport = true;
+                    }
+                }
+            } catch (RuntimeException malformedViewportState) {
+                // Ignore malformed saved state and keep the reader's safe defaults.
+                restoreViewport = false;
+                rotation = 0;
+                fitWidth = savedFitSetting;
+                restoreZoom = 1f;
+                restoreCenterX = 0.5f;
+                restoreCenterY = 0.5f;
             }
         }
         minimalReader=getPreferences(MODE_PRIVATE).getBoolean("minimal_reader",true);
