@@ -99,6 +99,10 @@ public final class PdfRecentHistory {
             Log.w("TweakRecentPdf", "Could not read PDF history", error);
             return new ArrayList<>();
         }
+        if (saved == null) {
+            Log.w("TweakRecentPdf", "PDF history preferences returned no data");
+            return new ArrayList<>();
+        }
         // An identifier may appear in both the normal and recovery sets after
         // a legacy preference repair. Display it once, keeping its timestamp.
         Set<String> uniqueIds = new LinkedHashSet<>();
