@@ -5,6 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfFileOps.java").read_text()
 MERGE_SOURCE = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfMerge.java").read_text()
+MANAGER_SOURCE = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfManagerActivity.java").read_text()
 TRANSFER = SOURCE.split("String transfer(Item file,DocumentFile folder,boolean move)", 1)[1].split(
     "List<List<Item>> duplicates", 1)[0]
 IDENTITY = MERGE_SOURCE.split("static String identity(Uri uri)", 1)[1].split(
@@ -201,6 +202,24 @@ class PdfRenameUriSafety(unittest.TestCase):
         rename = RENAME.index("moveMetadata(file,newId,newName)")
         refresh = RENAME.index("readRecents(); resumeCards(); refresh();", rename)
         self.assertLess(rename, refresh)
+
+class PdfManagerPreferenceRecovery(unittest.TestCase):
+    def test_integer_preference_catches_runtime_failures_and_logs_fallback(self):
+        method = MANAGER_SOURCE.split("private int safeInt(", 1)[1].split(
+            "private void initScreen()", 1
+        )[0]
+        self.assertIn("catch(RuntimeException ex)", method)
+        self.assertIn("Could not read PDF manager number: \"+key", method)
+        self.assertIn("return fallback;", method)
+        self.assertNotIn("catch(ClassCastException", method)
+
+    def test_integer_preference_failure_does_not_write_or_reset_preferences(self):
+        method = MANAGER_SOURCE.split("private int safeInt(", 1)[1].split(
+            "private void initScreen()", 1
+        )[0]
+        self.assertNotIn(".edit()", method)
+        self.assertNotIn(".clear()", method)
+
 
 if __name__ == "__main__":
     unittest.main()
