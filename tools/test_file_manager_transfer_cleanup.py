@@ -318,3 +318,31 @@ class PdfMoveMetadataReporting(unittest.TestCase):
         self.assertIn("metadataFailureCount>0", transfer[callback:])
         self.assertNotIn("metadataFailures>0", transfer[callback:])
 
+
+
+
+class PdfManagerPreferenceRecovery(unittest.TestCase):
+    def test_saved_sets_handle_null_and_runtime_read_failures(self):
+        stored = ACTIVITY_SOURCE.split("private Set<String> stored(String key)", 1)[1].split(
+            "private boolean safeBoolean", 1
+        )[0]
+        self.assertIn("value==null?new HashSet<>():new HashSet<>(value)", stored)
+        self.assertIn("catch(RuntimeException e)", stored)
+        self.assertIn("return new HashSet<>()", stored)
+
+    def test_scalar_preferences_fall_back_on_runtime_read_failures(self):
+        for method, next_method, fallback in (
+            ("private boolean safeBoolean", "private String safeString", "return fallback"),
+            ("private String safeString", "private void save", "return fallback"),
+            ("private int safeInt", "private void initScreen", "return fallback"),
+        ):
+            section = ACTIVITY_SOURCE.split(method, 1)[1].split(next_method, 1)[0]
+            self.assertIn("catch(RuntimeException", section)
+            self.assertIn(fallback, section)
+
+    def test_preference_write_failure_does_not_escape_file_manager(self):
+        save = ACTIVITY_SOURCE.split("private void save(", 1)[1].split(
+            "@Override public void onCreate", 1
+        )[0]
+        self.assertIn("catch(RuntimeException", save)
+        self.assertIn("TweakPdfManager", save)
