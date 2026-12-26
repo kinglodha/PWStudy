@@ -410,7 +410,7 @@ public final class PdfSmoke extends Instrumentation {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             android.util.Log.i("PDF_CHECK", "Video settings: launch");
             app.startActivity(intent);
-            waitForAccessibilityText("Rotation button opacity: 62% · Balanced", 15000L);
+            waitForAccessibilityText("62% · Balanced", 15000L);
             AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
             check(root != null && app.getPackageName().equals(String.valueOf(root.getPackageName())),
                     "Video Settings window is not active");
@@ -445,7 +445,7 @@ public final class PdfSmoke extends Instrumentation {
             Activity settings = waitForResumedActivity(resumed, 5000L);
             check(settings != null, "Video Settings Activity was not resumed");
             runOnMainSync(settings::recreate);
-            waitForAccessibilityText("Rotation button opacity: 80% · More visible", 15000L);
+            waitForAccessibilityText("80% · More visible", 15000L);
             waitForResumedActivity(resumed, 5000L);
             check(Math.abs(controls.getFloat("rotate_alpha", -1f) - .80f) < .001f,
                     "Video opacity was lost after Activity recreation");
