@@ -17,6 +17,19 @@ class PdfViewportValidationTests(unittest.TestCase):
         self.assertIn('id==null || id.isEmpty() || page<0 || b==null', save)
         self.assertIn('!b.containsKey("pdf_center_x")', save)
 
+    def test_save_requires_every_viewport_field_before_persisting(self):
+        save = SOURCE.split("static void save(", 1)[1].split(
+            "static Bundle load(", 1
+        )[0]
+        write = save.index("prefs(c).edit().putString")
+        for key in (
+            "pdf_viewport_zoom", "pdf_center_x", "pdf_center_y",
+            "pdf_rotation", "pdf_fit_width",
+        ):
+            guard = f'!b.containsKey("{key}")'
+            self.assertIn(guard, save)
+            self.assertLess(save.index(guard), write)
+
     def test_save_validates_all_persisted_values_before_writing(self):
         save = SOURCE.split("static void save(", 1)[1].split(
             "static Bundle load(", 1
