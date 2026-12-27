@@ -143,8 +143,12 @@ public final class PdfRecentHistory {
 
     public static long time(Context c, String id) {
         if (id == null) return 0L;
-        try { return timestamp(prefs(c).getAll().get("recent:" + id)); }
-        catch (RuntimeException error) { return 0L; }
+        try {
+            Map<String, ?> snapshot = prefs(c).getAll();
+            return snapshot == null ? 0L : timestamp(snapshot.get("recent:" + id));
+        } catch (RuntimeException error) {
+            return 0L;
+        }
     }
 
     public static String name(Context c, String id) {
@@ -171,6 +175,10 @@ public final class PdfRecentHistory {
             // list on read errors; using that fallback here could silently replace
             // the user's entire Recent PDFs history after a transient failure.
             Map<String, ?> snapshot = p.getAll();
+            if (snapshot == null) {
+                Log.w("TweakRecentPdf", "Could not record PDF history: preference snapshot unavailable");
+                return;
+            }
             Object raw = snapshot.get("recent");
             // An incompatible preference type must not prevent newly opened PDFs
             // from appearing, or be overwritten while attempting recovery.
