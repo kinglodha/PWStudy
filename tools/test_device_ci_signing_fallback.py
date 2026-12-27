@@ -38,6 +38,15 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
         ):
             self.assertIn(variable, step)
 
+    def test_persistent_dev_certificate_must_match_the_pinned_fingerprint(self):
+        step = WORKFLOW.split(
+            "- name: Load or create an isolated Tweak Dev test signing key", 1
+        )[1].split("- uses: actions/setup-java", 1)[0]
+        self.assertIn("TWEAK_DEV_SIGNING_CERT_SHA256", step)
+        self.assertIn("Missing or invalid TWEAK_DEV_SIGNING_CERT_SHA256", step)
+        self.assertIn("Dev keystore certificate does not match", step)
+        self.assertIn('[[ "$actual" == "$pin" ]]', step)
+
     def test_disposable_key_cannot_publish_an_installable_artifact(self):
         upload = WORKFLOW.split("- name: Upload the tested Tweak Dev APK", 1)[1].split(
             "- name: Report emulator-only signing fallback", 1
