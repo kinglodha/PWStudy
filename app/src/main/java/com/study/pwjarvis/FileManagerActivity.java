@@ -72,6 +72,19 @@ public final class FileManagerActivity extends Activity {
         }
     }
 
+    // ListView row identity must follow the document, not its transient sorted
+    // position. This keeps selection and recycled-row state attached to the same
+    // SAF document when a search or refresh changes the visible ordering.
+    private static long stableItemId(Uri uri) {
+        String value = uri == null ? "" : uri.toString();
+        long hash = 0xcbf29ce484222325L;
+        for (int i = 0; i < value.length(); i++) {
+            hash ^= value.charAt(i);
+            hash *= 0x100000001b3L;
+        }
+        return hash == -1L ? Long.MIN_VALUE : hash;
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout page = new LinearLayout(this);
@@ -124,7 +137,10 @@ public final class FileManagerActivity extends Activity {
         adapter = new BaseAdapter() {
             public int getCount() { return visible.size(); }
             public Entry getItem(int position) { return visible.get(position); }
-            public long getItemId(int position) { return position; }
+            public boolean hasStableIds() { return true; }
+            public long getItemId(int position) {
+                return stableItemId(getItem(position).doc.getUri());
+            }
             @Override public View getView(int position, View old, android.view.ViewGroup parent) {
                 Entry e = getItem(position);
                 boolean image = !e.directory && isImage(e.name, e.mime);
