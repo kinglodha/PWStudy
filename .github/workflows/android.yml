@@ -398,6 +398,7 @@ jobs:
           DEV_KEYSTORE_PASSWORD: ${{ secrets.TWEAK_DEV_KEYSTORE_PASSWORD }}
           DEV_KEY_ALIAS: ${{ secrets.TWEAK_DEV_KEY_ALIAS }}
           DEV_KEY_PASSWORD: ${{ secrets.TWEAK_DEV_KEY_PASSWORD }}
+          DEV_CERT_SHA256: ${{ vars.TWEAK_DEV_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
           names=(DEV_KEYSTORE_B64 DEV_KEYSTORE_PASSWORD DEV_KEY_ALIAS DEV_KEY_PASSWORD)
@@ -428,6 +429,11 @@ jobs:
             printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$keyfile"
             test -s "$keyfile"
             chmod 600 "$keyfile"
+            pin=$(printf '%s' "${DEV_CERT_SHA256:-}" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+            [[ "$pin" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Missing or invalid TWEAK_DEV_SIGNING_CERT_SHA256 variable."; exit 1; }
+            actual=$(keytool -exportcert -keystore "$keyfile" -storepass "$DEV_KEYSTORE_PASSWORD" -alias "$DEV_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+            [[ "$actual" == "$pin" ]] || { echo "::error::Dev keystore certificate does not match the pinned SHA-256 variable."; exit 1; }
+            echo "Verified pinned Tweak Dev certificate $actual"
             {
               echo "TWEAK_DEV_KEYSTORE_PATH=$keyfile"
               echo "TWEAK_DEV_KEYSTORE_PASSWORD=$DEV_KEYSTORE_PASSWORD"
