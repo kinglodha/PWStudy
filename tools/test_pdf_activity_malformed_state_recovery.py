@@ -11,7 +11,7 @@ SOURCE = (Path(__file__).resolve().parents[1] /
 class PdfActivityMalformedStateRecovery(unittest.TestCase):
     def method(self, name):
         match = re.search(
-            rf"private (?:int|long|boolean) {name}\\([^)]*\\)\\s*\\{{(.*?)\\n    \\}}",
+            rf"private (?:int|long|boolean) {name}\([^)]*\)\s*\{{(.*?)\n    \}}",
             SOURCE, re.S)
         self.assertIsNotNone(match, f"Missing guarded reader: {name}")
         return match.group(1)
