@@ -153,5 +153,24 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
 
 
 
+
+
+    def test_forget_returns_on_null_snapshot_before_creating_editor(self):
+        method = SOURCE.split("static synchronized void forget", 1)[1].split(
+            "public static synchronized void rename", 1)[0]
+        guard = method.index("if (snapshot == null)")
+        self.assertLess(method.index("p.getAll()"), guard)
+        self.assertLess(guard, method.index("p.edit()"))
+        self.assertIn("return;", method[guard:method.index("p.edit()")])
+        self.assertIn("catch (RuntimeException error)", method)
+
+    def test_rename_returns_on_null_snapshot_before_any_history_write(self):
+        method = SOURCE.split("public static synchronized void rename", 1)[1]
+        guard = method.index("if (snapshot == null)")
+        self.assertLess(method.index("p.getAll()"), guard)
+        self.assertLess(guard, method.index("p.edit()"))
+        self.assertIn("return;", method[guard:method.index("p.edit()")])
+        self.assertIn("catch (RuntimeException error)", method)
+
 if __name__ == "__main__":
     unittest.main()
