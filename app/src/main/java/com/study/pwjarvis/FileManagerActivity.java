@@ -638,7 +638,15 @@ public final class FileManagerActivity extends Activity {
             if (a.directory != b.directory) return a.directory ? -1 : 1;
             int cmp = sort == 1 ? Long.compare(b.modified,a.modified)
                 : sort == 2 ? Long.compare(b.size,a.size) : 0;
-            return cmp != 0 ? cmp : a.name.compareToIgnoreCase(b.name);
+            if (cmp != 0) return cmp;
+            // Keep equal display names in a deterministic order across refreshes.
+            // Different folders can contain the same name; position-based row IDs
+            // should not appear to jump between otherwise identical sort results.
+            int folded = a.name.compareToIgnoreCase(b.name);
+            if (folded != 0) return folded;
+            int exact = a.name.compareTo(b.name);
+            if (exact != 0) return exact;
+            return String.valueOf(a.doc.getUri()).compareTo(String.valueOf(b.doc.getUri()));
         });
         adapter.notifyDataSetChanged();
     }
