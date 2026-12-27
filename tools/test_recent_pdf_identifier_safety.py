@@ -198,10 +198,10 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
     def test_name_rejects_invalid_identifier_before_preference_access(self):
         method = SOURCE.split("public static String name", 1)[1].split(
             "public static synchronized void record", 1)[0]
-        self.assertIn("if (!validId(id)) return \\"PDF\\";", method)
+        self.assertIn('if (!validId(id)) return "PDF";', method)
         self.assertLess(method.index("if (!validId(id))"),
                         method.index("prefs(c).getAll()"))
-        self.assertIn("if (snapshot == null) return \\"PDF\\";", method)
+        self.assertIn('if (snapshot == null) return "PDF";', method)
         self.assertIn('snapshot.get("recent_name:" + id)', method)
 
 if __name__ == "__main__":
