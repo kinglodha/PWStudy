@@ -152,6 +152,13 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn("snapshot == null ? 0L", method)
         self.assertIn("catch (RuntimeException error)", method)
 
+    def test_time_rejects_invalid_identifier_before_preference_access(self):
+        method = SOURCE.split("public static long time", 1)[1].split(
+            "public static String name", 1)[0]
+        self.assertIn("if (!validId(id)) return 0L;", method)
+        self.assertLess(method.index("if (!validId(id))"),
+                        method.index("prefs(c).getAll()"))
+
     def test_forget_removes_history_metadata_without_deleting_pdf(self):
         method = SMOKE.split("private void testRecentHistory(File original)", 1)[1].split(
             "private void testSettingsRecovery()", 1)[0]
