@@ -137,6 +137,21 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertNotIn(".edit()", ids)
 
 
+    def test_record_returns_on_null_snapshot_before_reading_history(self):
+        record = SOURCE.split("public static synchronized void record", 1)[1].split(
+            "/** Remove only this document", 1)[0]
+        guard = record.index("if (snapshot == null)")
+        self.assertLess(record.index("p.getAll()"), guard)
+        self.assertLess(guard, record.index('snapshot.get("recent")'))
+        self.assertIn("return;", record[guard:record.index('snapshot.get("recent")')])
+
+    def test_time_returns_zero_for_null_snapshot(self):
+        method = SOURCE.split("public static long time", 1)[1].split(
+            "public static String name", 1)[0]
+        self.assertIn("Map<String, ?> snapshot = prefs(c).getAll();", method)
+        self.assertIn("snapshot == null ? 0L", method)
+        self.assertIn("catch (RuntimeException error)", method)
+
     def test_forget_removes_history_metadata_without_deleting_pdf(self):
         method = SMOKE.split("private void testRecentHistory(File original)", 1)[1].split(
             "private void testSettingsRecovery()", 1)[0]
