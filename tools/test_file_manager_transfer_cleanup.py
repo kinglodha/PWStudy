@@ -396,5 +396,30 @@ class PdfManagerPreferenceRecovery(unittest.TestCase):
         self.assertIn("opened.clear()", read)
 
 
+
+
+class PdfManagerLifecycleSafety(unittest.TestCase):
+    def test_destroy_invalidates_pending_scan_and_index_generations(self):
+        destroy = ACTIVITY_SOURCE.split("@Override protected void onDestroy()", 1)[1]
+        self.assertLess(destroy.index("closed = true;"), destroy.index("scanGeneration++;"))
+        self.assertLess(destroy.index("scanGeneration++;"), destroy.index("indexGeneration++;"))
+        self.assertIn("indexGeneration++;", destroy)
+
+    def test_destroy_cancels_worker_queues_and_closes_scan_scope(self):
+        destroy = ACTIVITY_SOURCE.split("@Override protected void onDestroy()", 1)[1]
+        for cleanup in ("results.shutdownNow();", "indexing.shutdownNow();",
+                        "io.close();", "actionsIo.shutdown();"):
+            self.assertIn(cleanup, destroy)
+        self.assertLess(destroy.index("closed = true;"), destroy.index("results.shutdownNow();"))
+        self.assertLess(destroy.index("io.close();"), destroy.index("super.onDestroy();"))
+
+    def test_destroy_removes_pending_search_callbacks(self):
+        destroy = ACTIVITY_SOURCE.split("@Override protected void onDestroy()", 1)[1]
+        self.assertIn("search.removeCallbacks(debounce)", destroy)
+        self.assertIn("search.removeCallbacks(saveQuery)", destroy)
+        self.assertLess(destroy.index("search.removeCallbacks(debounce)"),
+                        destroy.index("super.onDestroy();"))
+
+
 if __name__ == "__main__":
     unittest.main()
