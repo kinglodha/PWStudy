@@ -101,6 +101,31 @@ public class PdfActivity extends Activity {
     private boolean gesturePannedX;
     private boolean gesturePannedY;
     private int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
+    private int safeSavedInt(Bundle state, String key, int fallback) {
+        if (state == null) return fallback;
+        try { return state.getInt(key, fallback); }
+        catch (RuntimeException malformed) {
+            android.util.Log.w("TweakPdfReader", "Ignoring malformed saved integer: " + key, malformed);
+            return fallback;
+        }
+    }
+
+    private long safeSavedLong(Bundle state, String key, long fallback) {
+        if (state == null) return fallback;
+        try { return state.getLong(key, fallback); }
+        catch (RuntimeException malformed) {
+            android.util.Log.w("TweakPdfReader", "Ignoring malformed saved duration: " + key, malformed);
+            return fallback;
+        }
+    }
+
+    private boolean safeMinimalReaderPreference() {
+        try { return getPreferences(MODE_PRIVATE).getBoolean("minimal_reader", true); }
+        catch (RuntimeException malformed) {
+            android.util.Log.w("TweakPdfReader", "Ignoring malformed reader preference: minimal_reader", malformed);
+            return true;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -148,7 +173,7 @@ public class PdfActivity extends Activity {
                 restoreCenterY = 0.5f;
             }
         }
-        minimalReader=getPreferences(MODE_PRIVATE).getBoolean("minimal_reader",true);
+        minimalReader=safeMinimalReaderPreference();
         updateScreenAwake();
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -213,7 +238,7 @@ public class PdfActivity extends Activity {
         timer.setTextSize(14);
         timer.setVisibility(View.GONE);
         timer.setContentDescription("Time spent reading this session");
-        if(state!=null) elapsed=state.getLong("active_reading_ms",0);
+        if(state!=null) elapsed=safeSavedLong(state,"active_reading_ms",0L);
         fixedHeader.addView(timer,new LinearLayout.LayoutParams(-2,dp(48)));
         fixedHeader.addView(documentTitle,new LinearLayout.LayoutParams(0,dp(46),1));
         fixedHeader.addView(topScroll,new LinearLayout.LayoutParams(dp(120),dp(48)));
@@ -478,7 +503,7 @@ public class PdfActivity extends Activity {
             int initialPage = state == null
                     ? (PdfReaderSettings.rememberPage(this)
                         ? PdfReaderSettings.lastPage(this, documentId) : 0)
-                    : state.getInt("page", 0);
+                    : safeSavedInt(state, "page", 0);
             if(state==null&&getIntent().hasExtra("initial_page"))initialPage=getIntent().getIntExtra("initial_page",initialPage);
             if(state==null && !getIntent().hasExtra("initial_page") && PdfReaderSettings.rememberPage(this)) {
                 Bundle viewport=PdfViewport.load(this,documentId,initialPage);
