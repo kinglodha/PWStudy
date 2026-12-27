@@ -1,0 +1,32 @@
+"""Regression checks for stable File Manager ListView identity."""
+from pathlib import Path
+import unittest
+
+SOURCE = (Path(__file__).resolve().parents[1] /
+          "app/src/main/java/com/study/pwjarvis/FileManagerActivity.java").read_text()
+
+
+class FileManagerStableRowIds(unittest.TestCase):
+    def test_adapter_declares_stable_ids(self):
+        self.assertIn("public boolean hasStableIds() { return true; }", SOURCE)
+
+    def test_row_identity_comes_from_document_uri_not_position(self):
+        self.assertIn(
+            "return stableItemId(getItem(position).doc.getUri());", SOURCE
+        )
+        self.assertNotIn("public long getItemId(int position) { return position; }", SOURCE)
+
+    def test_uri_identity_uses_a_deterministic_64_bit_hash(self):
+        body = SOURCE.split("private static long stableItemId(Uri uri)", 1)[1].split(
+            "@Override protected void onCreate", 1
+        )[0]
+        self.assertIn("uri.toString()", body)
+        self.assertIn("0xcbf29ce484222325L", body)
+        self.assertIn("0x100000001b3L", body)
+
+    def test_invalid_listview_sentinel_is_not_returned(self):
+        self.assertIn("return hash == -1L ? Long.MIN_VALUE : hash;", SOURCE)
+
+
+if __name__ == "__main__":
+    unittest.main()
