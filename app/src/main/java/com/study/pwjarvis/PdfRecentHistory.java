@@ -142,7 +142,7 @@ public final class PdfRecentHistory {
     }
 
     public static long time(Context c, String id) {
-        if (id == null) return 0L;
+        if (!validId(id)) return 0L;
         try {
             Map<String, ?> snapshot = prefs(c).getAll();
             return snapshot == null ? 0L : timestamp(snapshot.get("recent:" + id));
