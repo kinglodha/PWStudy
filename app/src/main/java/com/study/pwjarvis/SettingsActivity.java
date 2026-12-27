@@ -1007,7 +1007,18 @@ public class SettingsActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null) return;
-        if(request==TweakUpdate.PICK) { TweakUpdate.inspect(this,data); return; }
+        if (request == TweakUpdate.PICK) {
+            // APK metadata inspection runs on a worker thread. If dispatch itself
+            // is rejected (for example by a constrained OEM process), keep Settings
+            // alive and report that the check did not start.
+            try {
+                TweakUpdate.inspect(this, data);
+            } catch (RuntimeException dispatchFailure) {
+                android.util.Log.e("TweakSettings", "Could not start APK inspection", dispatchFailure);
+                notifyUser("Could not start APK inspection. Settings is still available.");
+            }
+            return;
+        }
         if (request == PICK_GALLERY_SHORTCUT) { createGalleryShortcut(data); return; }
         // Backup providers can return malformed parcelables on some Android builds.
         // Resolve the URI once and keep the Settings screen alive on failure.
