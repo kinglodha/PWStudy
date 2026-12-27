@@ -18,7 +18,7 @@ class PersistentDevSigningTests(unittest.TestCase):
         self.assertIn("application-debuggable", SCRIPT)
 
     def test_both_upgrade_versions_use_the_same_dev_signer_when_configured(self):
-        self.assertGreaterEqual(DEVICE.count("sign_dev_apk.sh"), 2)
+        self.assertGreaterEqual(DEVICE.count("sign_dev_if_configured"), 3)
         self.assertIn("install_test seed", DEVICE)
         self.assertIn("install_test verify", DEVICE)
 
