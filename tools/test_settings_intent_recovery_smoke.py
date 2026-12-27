@@ -54,5 +54,16 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn("showDashboardSafely();", back)
 
 
+    def test_update_apk_inspection_dispatch_failure_does_not_crash_settings(self):
+        dispatch = SETTINGS.split(
+            "if (request == TweakUpdate.PICK)", 1
+        )[1].split("if (request == PICK_GALLERY_SHORTCUT)", 1)[0]
+        self.assertIn("try:", dispatch)
+        self.assertIn("TweakUpdate.inspect(this, data);", dispatch)
+        self.assertIn("catch (RuntimeException dispatchFailure)", dispatch)
+        self.assertIn('"Could not start APK inspection"', dispatch)
+        self.assertIn('"Settings is still available."', dispatch)
+
+
 if __name__ == "__main__":
     unittest.main()
