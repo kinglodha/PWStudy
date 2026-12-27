@@ -29,6 +29,16 @@ Settings -> Secrets and variables -> Actions:
 - `TWEAK_DEV_KEY_ALIAS`: `tweak-dev`
 - `TWEAK_DEV_KEY_PASSWORD`: password for the `tweak-dev` key
 
+Also set the Actions variable `TWEAK_DEV_SIGNING_CERT_SHA256` to the SHA-256
+fingerprint of the certificate exported from that same keystore:
+
+```sh
+keytool -exportcert -keystore tweak-dev-signing.jks -alias tweak-dev | sha256sum
+```
+
+The workflow checks this pin before using the persistent key. A changed or
+mismatched keystore is rejected before the emulator upgrade test or APK upload.
+
 Delete the temporary base64 file after the secret has been saved securely.
 The Android workflow refuses to publish a Dev APK if any secret is missing.
 The same key is used for both emulator seed/upgrade installs and every later
