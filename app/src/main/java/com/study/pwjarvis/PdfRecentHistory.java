@@ -238,6 +238,10 @@ public final class PdfRecentHistory {
         try {
             SharedPreferences p = prefs(c);
             Map<String, ?> snapshot = p.getAll();
+            if (snapshot == null) {
+                Log.w("TweakRecentPdf", "Could not remove history item: preference snapshot unavailable");
+                return;
+            }
             SharedPreferences.Editor edit = p.edit();
             for (String key : new String[]{"recent", "recent_recovery"}) {
                 Object raw = snapshot.get(key);
@@ -262,6 +266,10 @@ public final class PdfRecentHistory {
         // Read the stored set directly: ids(c) returns an empty list on a
         // preferences read failure, which must never become a destructive write.
         Map<String, ?> snapshot = p.getAll();
+        if (snapshot == null) {
+            Log.w("TweakRecentPdf", "Could not rename history: preference snapshot unavailable");
+            return;
+        }
         Object raw = snapshot.get("recent");
         Object recoveryValue = snapshot.get("recent_recovery");
         // Select the set containing the source before validating its contents.
