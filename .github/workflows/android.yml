@@ -47,6 +47,8 @@ jobs:
 
       - name: Check signing setup protections
         run: python3 -m unittest discover -s tools -p 'test_signing.py' -v
+      - name: Check persistent Dev signing contract
+        run: python3 -m unittest discover -s tools -p 'test_persistent_dev_signing.py' -v
 
       - name: Check Dev APK verification and packaging
         run: python3 -m unittest discover -s tools -p 'test_device_apk.py' -v
@@ -399,7 +401,30 @@ jobs:
       - name: Allow the runner to use hardware virtualization
         run: sudo chown "$(id -un)" /dev/kvm
       - name: Exercise version upgrade, reader, FileProvider, and library themes
-        run: bash tools/device_check.sh
+        env:
+          TWEAK_DEV_KEYSTORE_BASE64: ${{ secrets.TWEAK_DEV_KEYSTORE_BASE64 }}
+          TWEAK_DEV_KEYSTORE_PASSWORD: ${{ secrets.TWEAK_DEV_KEYSTORE_PASSWORD }}
+          TWEAK_DEV_KEY_ALIAS: ${{ secrets.TWEAK_DEV_KEY_ALIAS }}
+          TWEAK_DEV_KEY_PASSWORD: ${{ secrets.TWEAK_DEV_KEY_PASSWORD }}
+          TWEAK_DEV_SIGNING_CERT_SHA256: ${{ vars.TWEAK_DEV_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          values="${TWEAK_DEV_KEYSTORE_BASE64:-}${TWEAK_DEV_KEYSTORE_PASSWORD:-}${TWEAK_DEV_KEY_ALIAS:-}${TWEAK_DEV_KEY_PASSWORD:-}${TWEAK_DEV_SIGNING_CERT_SHA256:-}"
+          if [[ -n "$values" ]]; then
+            for name in TWEAK_DEV_KEYSTORE_BASE64 TWEAK_DEV_KEYSTORE_PASSWORD TWEAK_DEV_KEY_ALIAS TWEAK_DEV_KEY_PASSWORD TWEAK_DEV_SIGNING_CERT_SHA256; do
+              [[ -n "${!name:-}" ]] || { echo "::error::Incomplete persistent Dev signing configuration: $name"; exit 1; }
+            done
+            umask 077
+            keyfile="$(mktemp "$RUNNER_TEMP/tweak-dev-key-XXXXXX")"
+            trap 'rm -f "$keyfile"' EXIT
+            printf '%s' "$TWEAK_DEV_KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+            unset TWEAK_DEV_KEYSTORE_BASE64
+            export TWEAK_DEV_KEYSTORE_PATH="$keyfile"
+            export TWEAK_DEV_CERT_SHA256="$TWEAK_DEV_SIGNING_CERT_SHA256"
+          else
+            echo "::warning::Persistent Dev signing is not configured; this run will use a temporary key and will not support cross-run in-place updates."
+          fi
+          bash tools/device_check.sh
       - name: Upload the tested Tweak Dev APK
         id: dev_apk
         if: success() && needs.build.result == 'success' && needs.build.outputs.release_ready != 'true'
@@ -420,7 +445,11 @@ jobs:
             echo
             echo "Extract **$(basename "$apk")** ($(du -h --apparent-size "$apk" | cut -f1)) from the ZIP."
             echo 'Tweak Dev (com.study.tweek.dev) installs separately. Keep your existing app and data.'
-            echo 'This test build uses a temporary signing key. A different run may be unable to update it in place.'
+            if [[ -n "${TWEAK_DEV_KEYSTORE_PATH:-}" ]]; then
+              echo 'This Dev APK uses the repository-configured pinned Dev signing identity and supports in-place updates across runs.'
+            else
+              echo 'This test build uses a temporary signing key. A different run may be unable to update it in place.'
+            fi
             echo
             echo "APK SHA-256 \`$(sha256sum "$apk" | cut -d' ' -f1)\`"
             echo
