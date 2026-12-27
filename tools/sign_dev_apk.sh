@@ -2,12 +2,13 @@
 # Sign the disposable Dev package with a dedicated, stable Dev identity.
 set -euo pipefail
 apk=${1:?unsigned Dev APK required}
+version=${2:?expected Dev version code required}
 : "${TWEAK_DEV_KEYSTORE_PATH:?}" "${TWEAK_DEV_KEY_ALIAS:?}"
 : "${TWEAK_DEV_KEYSTORE_PASSWORD:?}" "${TWEAK_DEV_KEY_PASSWORD:?}"
-: "${TWEAK_DEV_CERT_SHA256:?}" "${TWEAK_VERSION_CODE:?}" "${ANDROID_HOME:?}"
+: "${TWEAK_DEV_CERT_SHA256:?}" "${ANDROID_HOME:?}"
 pin=$(printf '%s' "$TWEAK_DEV_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
 [[ "$pin" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid Dev certificate SHA-256 pin' >&2; exit 1; }
-[[ "$TWEAK_VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || exit 1
+[[ "$version" =~ ^[1-9][0-9]*$ ]] || exit 1
 signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
 aapt="$(dirname "$signer")/aapt"
 test -x "$signer" && test -x "$aapt" || exit 1
@@ -22,7 +23,7 @@ trap 'rm -f "$stage"' EXIT
 actual=$(python3 "$(dirname "$0")/apk_signer_digest.py" < "$stage.cert")
 [[ "$actual" == "$pin" ]] || { echo 'Signed Dev APK certificate mismatch' >&2; exit 1; }
 "$aapt" dump badging "$stage" > "$stage.badging"
-grep -F "package: name='com.study.tweek.dev' versionCode='$TWEAK_VERSION_CODE'" "$stage.badging"
+grep -F "package: name='com.study.tweek.dev' versionCode='$version'" "$stage.badging"
 grep -Fx "application-label:'Tweak Dev'" "$stage.badging"
 grep -q '^application-debuggable' "$stage.badging" || { echo 'Dev APK must remain debuggable' >&2; exit 1; }
 mv "$stage" "$apk"
