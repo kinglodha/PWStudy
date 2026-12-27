@@ -14,11 +14,11 @@ class FileManagerIntegerPreferenceRecoveryTest(unittest.TestCase):
 
     def test_integer_preferences_use_the_guarded_reader(self):
         guarded = re.search(
-            r"private int safeInt\\(String key,int fallback\\)\\s*\\{(.*?)\\n    \\}",
+            r"private int safeInt\(String key,int fallback\)\s*\{(.*?)\n    \}",
             self.source, re.S)
         self.assertIsNotNone(guarded, "The guarded reader must exist.")
         without_guard = self.source[:guarded.start()] + self.source[guarded.end():]
-        direct_reads = re.findall(r"prefs\\(\\)\\.getInt\\s*\\(", without_guard)
+        direct_reads = re.findall(r"prefs\(\)\.getInt\s*\(", without_guard)
         self.assertEqual([], direct_reads,
                          "All integer preference reads outside safeInt must use the guarded reader.")
 
