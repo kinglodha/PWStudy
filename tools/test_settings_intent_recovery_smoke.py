@@ -61,7 +61,7 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn("TweakUpdate.inspect(this, data);", dispatch)
         self.assertIn("catch (RuntimeException dispatchFailure)", dispatch)
         self.assertIn('"Could not start APK inspection"', dispatch)
-        self.assertIn('"Settings is still available."', dispatch)
+        self.assertIn('notifyUser("Could not start APK inspection. Settings is still available.");', dispatch)
 
 
 if __name__ == "__main__":
