@@ -14,7 +14,7 @@ class FileManagerIntegerPreferenceRecoveryTest(unittest.TestCase):
 
     def test_integer_preferences_use_the_guarded_reader(self):
         guarded = re.search(
-            r"private int safeInt\(String key,int fallback\)\s*\{(.*?)\n    \}",
+            r"private int safeInt\(String key,int fallback\)\s*\{([^\n]*)\}",
             self.source, re.S)
         self.assertIsNotNone(guarded, "The guarded reader must exist.")
         without_guard = self.source[:guarded.start()] + self.source[guarded.end():]
@@ -24,7 +24,7 @@ class FileManagerIntegerPreferenceRecoveryTest(unittest.TestCase):
 
     def test_guarded_reader_catches_runtime_type_mismatches(self):
         match = re.search(
-            r"private int safeInt\(String key,int fallback\)\s*\{(.*?)\n    \}",
+            r"private int safeInt\(String key,int fallback\)\s*\{([^\n]*)\}",
             self.source, re.S)
         self.assertIsNotNone(match, "The file manager must retain its safe integer preference reader.")
         body = match.group(1)
@@ -34,7 +34,7 @@ class FileManagerIntegerPreferenceRecoveryTest(unittest.TestCase):
 
     def test_integer_preference_failure_is_logged_with_key_context(self):
         match = re.search(
-            r"private int safeInt\(String key,int fallback\)\s*\{(.*?)\n    \}",
+            r"private int safeInt\(String key,int fallback\)\s*\{([^\n]*)\}",
             self.source, re.S)
         self.assertIsNotNone(match)
         self.assertIn("TweakPdfManager", match.group(1))
