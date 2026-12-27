@@ -23,7 +23,7 @@ class FileManagerPreferenceRecoveryTest(unittest.TestCase):
         body = self.method_body("private Set<String> stored(String key)")
         self.assertIn("prefs().getStringSet(key,Collections.emptySet())", body)
         self.assertIn("catch(RuntimeException e)", body)
-        self.assertIn("return new HashSet<>()", body)
+        self.assertIn("value==null?new HashSet<>():new HashSet<>(value)", body)
 
     def test_boolean_reader_returns_caller_fallback_on_mismatch(self):
         body = self.method_body("private boolean safeBoolean(String key,boolean fallback)")
