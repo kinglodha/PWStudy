@@ -7,39 +7,39 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "app/src/main/java/com/study/pwjarvis/PdfManagerActivity.java"
 
 
-class FileManagerIntegerPreferenceRecoveryTest(unittest.TestCase):
+class FileManagerPreferenceRecoveryTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = SOURCE.read_text(encoding="utf-8")
 
-    def test_integer_preferences_use_the_guarded_reader(self):
-        guarded = re.search(
-            r"private int safeInt\(String key,int fallback\)\s*\{([^\n]*)\}",
-            self.source, re.S)
-        self.assertIsNotNone(guarded, "The guarded reader must exist.")
-        without_guard = self.source[:guarded.start()] + self.source[guarded.end():]
-        direct_reads = re.findall(r"prefs\(\)\.getInt\s*\(", without_guard)
-        self.assertEqual([], direct_reads,
-                         "All integer preference reads outside safeInt must use the guarded reader.")
-
-    def test_guarded_reader_catches_runtime_type_mismatches(self):
+    def method_body(self, signature):
         match = re.search(
-            r"private int safeInt\(String key,int fallback\)\s*\{([^\n]*)\}",
-            self.source, re.S)
-        self.assertIsNotNone(match, "The file manager must retain its safe integer preference reader.")
-        body = match.group(1)
-        self.assertRegex(body, r"prefs\(\)\.getInt\(key,fallback\)")
-        self.assertRegex(body, r"catch\s*\(RuntimeException\s+\w+\)")
-        self.assertRegex(body, r"return fallback\s*;")
+            re.escape(signature) + r"\s*\{([^\n]*)\}",
+            self.source)
+        self.assertIsNotNone(match, "Expected guarded preference helper: " + signature)
+        return match.group(1)
 
-    def test_integer_preference_failure_is_logged_with_key_context(self):
-        match = re.search(
-            r"private int safeInt\(String key,int fallback\)\s*\{([^\n]*)\}",
-            self.source, re.S)
-        self.assertIsNotNone(match)
-        self.assertIn("TweakPdfManager", match.group(1))
-        self.assertIn("Could not read PDF manager number:", match.group(1))
-        self.assertIn("+key", match.group(1))
+    def test_string_set_reader_recovers_from_runtime_type_mismatch(self):
+        body = self.method_body("private Set<String> stored(String key)")
+        self.assertIn("prefs().getStringSet(key,Collections.emptySet())", body)
+        self.assertIn("catch(RuntimeException e)", body)
+        self.assertIn("return new HashSet<>()", body)
+
+    def test_boolean_reader_returns_caller_fallback_on_mismatch(self):
+        body = self.method_body("private boolean safeBoolean(String key,boolean fallback)")
+        self.assertIn("prefs().getBoolean(key,fallback)", body)
+        self.assertIn("catch(RuntimeException e)", body)
+        self.assertIn("return fallback", body)
+
+    def test_string_reader_handles_wrong_type_and_null_values(self):
+        body = self.method_body("private String safeString(String key,String fallback)")
+        self.assertIn("prefs().getString(key,fallback)", body)
+        self.assertIn("value==null?fallback:value", body)
+        self.assertIn("catch(RuntimeException e)", body)
+        self.assertIn("return fallback", body)
+
+    def test_file_manager_does_not_use_unhandled_integer_preference_reads(self):
+        self.assertNotRegex(self.source, r"prefs\(\)\.getInt\s*\(")
 
 
 if __name__ == "__main__":
