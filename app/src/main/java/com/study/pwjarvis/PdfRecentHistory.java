@@ -152,9 +152,11 @@ public final class PdfRecentHistory {
     }
 
     public static String name(Context c, String id) {
-        if (id == null || id.isEmpty()) return "PDF";
+        if (!validId(id)) return "PDF";
         try {
-            Object value = prefs(c).getString("recent_name:" + id, null);
+            Map<String, ?> snapshot = prefs(c).getAll();
+            if (snapshot == null) return "PDF";
+            Object value = snapshot.get("recent_name:" + id);
             if (value instanceof String && !((String) value).isEmpty()) return (String) value;
             String part = Uri.parse(id).getLastPathSegment();
             if (part == null || part.isEmpty()) return "PDF";
