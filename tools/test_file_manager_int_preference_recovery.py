@@ -38,8 +38,25 @@ class FileManagerPreferenceRecoveryTest(unittest.TestCase):
         self.assertIn("catch(RuntimeException e)", body)
         self.assertIn("return fallback", body)
 
-    def test_file_manager_does_not_use_unhandled_integer_preference_reads(self):
-        self.assertNotRegex(self.source, r"prefs\(\)\.getInt\s*\(")
+    def safe_int_method(self):
+        match = re.search(
+            r"private int safeInt\(String key,int fallback\)\s*\{\s*"
+            r"try\s*\{(.*?)\}\s*catch\(RuntimeException ex\)\s*\{(.*?)\}",
+            self.source,
+            re.DOTALL)
+        self.assertIsNotNone(match, "Expected guarded integer preference reader")
+        return match.group(1), match.group(2), match.span()
+
+    def test_integer_reader_returns_fallback_on_runtime_type_mismatch(self):
+        read_body, recovery_body, _ = self.safe_int_method()
+        self.assertIn("prefs().getInt(key,fallback)", read_body)
+        self.assertIn("return fallback", recovery_body)
+        self.assertIn("Log.w", recovery_body)
+
+    def test_integer_preference_reads_are_confined_to_guarded_reader(self):
+        _, _, span = self.safe_int_method()
+        source_without_guarded_reader = self.source[:span[0]] + self.source[span[1]:]
+        self.assertNotRegex(source_without_guarded_reader, r"prefs\(\)\.getInt\s*\(")
 
 
 if __name__ == "__main__":
