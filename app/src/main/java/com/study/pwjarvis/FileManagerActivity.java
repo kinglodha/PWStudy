@@ -542,6 +542,7 @@ public final class FileManagerActivity extends Activity {
                     label += listGrantedFolder(folder, scanAll, images, ticket, result);
                 } else if (scanAll) {
                     ArrayDeque<File> queue = new ArrayDeque<>();
+                    Set<String> visitedDirectories = new HashSet<>();
                     queue.add(new File(folder.getUri().getPath()));
                     int visited = 0, unreadable = 0;
                     while (!queue.isEmpty() && result.size() < MAX_DOCUMENTS && visited < MAX_VISITED && ticket == generation && !Thread.currentThread().isInterrupted()) {
@@ -550,6 +551,13 @@ public final class FileManagerActivity extends Activity {
                         if (!directory && !(images ? isImage(next.getName(), null) : documentName(next.getName()))) continue;
                         if (isProtected(next)) continue;
                         if (directory) {
+                            // Canonical paths collapse symlink aliases. Without this guard,
+                            // a directory symlink can send recursive discovery back to an
+                            // ancestor and consume the scan budget repeatedly.
+                            String canonical;
+                            try { canonical = next.getCanonicalPath(); }
+                            catch (IOException inaccessible) { unreadable++; continue; }
+                            if (!visitedDirectories.add(canonical)) continue;
                             File[] children = next.listFiles();
                             if (children == null) { unreadable++; continue; }
                             for (File child : children) { if (queue.size() + visited >= MAX_VISITED) { unreadable++; break; } queue.addLast(child); }
