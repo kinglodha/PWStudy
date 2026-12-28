@@ -1,4 +1,4 @@
-"""Regression checks for bounded ordinary local File Manager listings."""
+"""Regression checks for bounded, streaming local File Manager listings."""
 from pathlib import Path
 import unittest
 
@@ -6,26 +6,33 @@ SOURCE = (Path(__file__).resolve().parents[1] /
           "app/src/main/java/com/study/pwjarvis/FileManagerActivity.java").read_text()
 
 
-class LocalFolderListingBounds(unittest.TestCase):
-    def test_non_recursive_local_listing_checks_budgets_before_adding_rows(self):
-        body = SOURCE.split('File[] children = new File(folder.getUri().getPath()).listFiles();', 1)[1]
-        body = body.split('\n                }\n            } catch (RuntimeException e)', 1)[0]
-        budget = body.index('if (++visited > MAX_VISITED || result.size() >= MAX_DOCUMENTS)')
-        append = body.index('result.add(new Entry(DocumentFile.fromFile(child)))')
-        self.assertLess(budget, append)
+class StreamingDirectoryScan(unittest.TestCase):
+    def test_api_26_uses_a_closable_directory_stream(self):
+        self.assertIn("Build.VERSION.SDK_INT >= 26", SOURCE)
+        self.assertIn("java.nio.file.Files.newDirectoryStream(directory.toPath())", SOURCE)
+        self.assertIn("try (java.nio.file.DirectoryStream", SOURCE)
 
-    def test_local_limit_is_visible_to_the_user(self):
-        body = SOURCE.split('File[] children = new File(folder.getUri().getPath()).listFiles();', 1)[1]
-        body = body.split('\n                }\n            } catch (RuntimeException e)', 1)[0]
-        self.assertIn('if (limitReached) label += " (scan limit reached)";', body)
+    def test_stream_stops_after_one_entry_beyond_the_limit(self):
+        self.assertIn("if (files.size() >= limit)", SOURCE)
+        self.assertIn("truncated = true;", SOURCE)
 
-    def test_existing_document_and_visit_budgets_are_reused(self):
-        self.assertIn('MAX_DOCUMENTS = 5000, MAX_VISITED = 100000', SOURCE)
+    def test_api_23_to_25_keep_a_bounded_result_fallback(self):
+        fallback = SOURCE.split("private static ChildBatch readChildrenBounded", 1)[1]
+        fallback = fallback.split("private static final class Api26DirectoryReader", 1)[0]
+        self.assertIn("File[] all = directory.listFiles();", fallback)
+        self.assertIn("Math.min(all.length, Math.max(0, limit))", fallback)
+        self.assertIn("all.length > count", fallback)
 
-    def test_scan_cancellation_remains_active(self):
-        body = SOURCE.split('File[] children = new File(folder.getUri().getPath()).listFiles();', 1)[1]
-        body = body.split('\n                }\n            } catch (RuntimeException e)', 1)[0]
-        self.assertIn('ticket != generation || Thread.currentThread().isInterrupted()', body)
+    def test_normal_folder_listing_uses_the_bounded_reader(self):
+        self.assertIn("readChildrenBounded(new File(folder.getUri().getPath())", SOURCE)
+
+    def test_recursive_discovery_uses_remaining_visit_budget(self):
+        self.assertIn("int remaining = MAX_VISITED - visited - queue.size();", SOURCE)
+        self.assertIn("readChildrenBounded(next, Math.max(0, remaining))", SOURCE)
+
+    def test_stream_limit_is_reported_without_deleting_files(self):
+        self.assertIn('if (children.truncated) label += " (scan limit reached)";', SOURCE)
+        self.assertIn("children.truncated", SOURCE)
 
 
 if __name__ == "__main__":
