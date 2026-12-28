@@ -593,7 +593,13 @@ public final class FileManagerActivity extends Activity {
     private String listGrantedFolder(DocumentFile folder, boolean recursive, boolean images, int ticket, List<Entry> result) {
         Uri tree = folder.getUri();
         String rootId = DocumentsContract.getDocumentId(tree);
+        if (rootId == null || rootId.isEmpty()) {
+            throw new IllegalArgumentException("Selected folder has no document identifier");
+        }
         ArrayDeque<String> pending = new ArrayDeque<>();
+        // Track every provider document ID, not only directories. A faulty SAF
+        // provider can repeat a file row; duplicate ListView IDs violate the
+        // stable-row contract and can attach recycled state to the wrong item.
         Set<String> seen = new HashSet<>();
         pending.add(rootId);
         seen.add(rootId);
@@ -609,10 +615,13 @@ public final class FileManagerActivity extends Activity {
                 while (ticket == generation && !Thread.currentThread().isInterrupted() && rows.moveToNext()) {
                     if (recursive && (++visited > MAX_VISITED || result.size() >= MAX_DOCUMENTS)) return " (scan limit reached)";
                     String id = rows.getString(0), name = rows.getString(1), mime = rows.getString(2);
-                    if (id == null) continue;
+                    // Reject null, empty and repeated IDs before creating a row.
+                    // The same ID must never appear twice in one scan, whether
+                    // the provider duplicated a file or a directory entry.
+                    if (id == null || id.isEmpty() || !seen.add(id)) continue;
                     if (name == null) name = "Unnamed";
                     if (recursive && DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                        if (seen.add(id)) pending.addLast(id);
+                        pending.addLast(id);
                         continue;
                     }
                     if (recursive && (images ? !isImage(name, mime) : !documentName(name) && !"application/pdf".equals(mime))) continue;
