@@ -38,15 +38,26 @@ final class PdfViewport {
     private static boolean validUnit(float value) {
         return !Float.isNaN(value) && !Float.isInfinite(value) && value>=0f && value<=1f;
     }
+    private static int exactInt(JSONObject value,String field) throws Exception {
+        Object raw=value.get(field);
+        if(!(raw instanceof Number)) throw new IllegalArgumentException("Expected integer: "+field);
+        double number=((Number)raw).doubleValue();
+        if(Double.isNaN(number) || Double.isInfinite(number)
+                || number<Integer.MIN_VALUE || number>Integer.MAX_VALUE
+                || number!=Math.rint(number)) {
+            throw new IllegalArgumentException("Expected exact integer: "+field);
+        }
+        return (int)number;
+    }
     static Bundle load(Context c,String id,int page) {
         if (!PdfRecentHistory.isValidId(id) || page < 0) return null;
         try {
             String json=prefs(c).getString(key(id),null);
             if(json==null) return null;
             JSONObject value=new JSONObject(json);
-            if(value.getInt("page")!=page) return null;
+            if(exactInt(value,"page")!=page) return null;
             float zoom=(float)value.getDouble("zoom"),x=(float)value.getDouble("x"),y=(float)value.getDouble("y");
-            int rotation=value.getInt("rotation");
+            int rotation=exactInt(value,"rotation");
             if(!validZoom(zoom) || !validUnit(x) || !validUnit(y)
                     || rotation<0 || rotation>=360 || rotation%90!=0) return null;
             Bundle b=new Bundle();
