@@ -17,10 +17,10 @@ class FileManagerSymlinkScanGuard(unittest.TestCase):
 
     def test_canonical_path_is_checked_before_listing_children(self):
         scan = SOURCE.split("} else if (scanAll) {", 1)[1].split(
-            "} else {\n                    File[] children", 1
+            "} else {\n                    ChildBatch children", 1
         )[0]
         self.assertLess(scan.index("visitedDirectories.add(canonical)"),
-                        scan.index("next.listFiles()"))
+                        scan.index("readChildrenBounded(next"))
 
     def test_unresolvable_paths_are_counted_as_inaccessible(self):
         self.assertIn(
