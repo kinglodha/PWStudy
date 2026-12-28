@@ -302,9 +302,10 @@ public class SettingsActivity extends Activity {
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             public void onTextChanged(CharSequence value, int start, int before, int count) {
-                String[] tokens = value.toString().trim().toLowerCase(Locale.ROOT).split("\\s+");
+                String query = normalizeSearchText(value.toString());
+                String[] tokens = query.isEmpty() ? new String[0] : query.split(" ");
                 for (View row : searchRows) {
-                    String terms = String.valueOf(row.getTag()).toLowerCase(Locale.ROOT);
+                    String terms = normalizeSearchText(String.valueOf(row.getTag()));
                     boolean matches = true;
                     for (String token : tokens) if (!terms.contains(token)) { matches = false; break; }
                     row.setVisibility(matches ? View.VISIBLE : View.GONE);
