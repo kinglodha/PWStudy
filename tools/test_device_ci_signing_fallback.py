@@ -75,6 +75,25 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
         self.assertIn("install_test seed", device)
         self.assertIn("install_test verify", device)
 
+    def test_persistent_signing_requires_an_independent_certificate_pin(self):
+        step = WORKFLOW.split(
+            "- name: Load or create an isolated Tweak Dev test signing key", 1
+        )[1].split("- uses: actions/setup-java", 1)[0]
+        self.assertIn("DEV_CERT_SHA256: ${{ vars.TWEAK_DEV_SIGNING_CERT_SHA256 }}", WORKFLOW)
+        self.assertIn("independent Dev certificate pin", WORKFLOW)
+        self.assertIn("TWEAK_DEV_SIGNING_PERSISTENT=true", step)
+        self.assertIn("TWEAK_DEV_CERT_SHA256=$DEV_CERT_SHA256", step)
+        device = (ROOT / "tools" / "device_check.sh").read_text(encoding="utf-8")
+        persistent = device.split('if [[ "${TWEAK_DEV_SIGNING_PERSISTENT:-false}" == true ]]', 1)[1]
+        self.assertIn("TWEAK_DEV_CERT_SHA256:?Independent persistent Dev certificate pin is required", persistent)
+        self.assertNotIn("keytool -exportcert", persistent.split("else", 1)[0])
+
+    def test_ephemeral_fallback_derives_only_its_one_run_certificate(self):
+        device = (ROOT / "tools" / "device_check.sh").read_text(encoding="utf-8")
+        fallback = device.split("else", 1)[1].split("fi", 1)[0]
+        self.assertIn("keytool -exportcert", fallback)
+        self.assertIn("TWEAK_DEV_SIGNING_PERSISTENT", device)
+
     def test_signer_never_uses_the_production_release_keystore(self):
         script = (ROOT / "tools" / "sign_dev_apk.sh").read_text(encoding="utf-8")
         self.assertIn("TWEAK_DEV_KEYSTORE_PATH", script)
