@@ -42,6 +42,10 @@ public final class FileManagerActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ArrayList<DocumentFile> folders = new ArrayList<>();
     private final ArrayList<Entry> entries = new ArrayList<>(), visible = new ArrayList<>();
+    // Retain URI-to-ID assignments for this adapter lifetime and resolve the rare
+    // 64-bit hash collision so ListView's stable-ID contract remains unique.
+    private final Map<String, Long> stableIds = new HashMap<>();
+    private final Map<Long, String> stableIdOwners = new HashMap<>();
     private BaseAdapter adapter;
     private boolean imagesOnly;
     private static final int DELETE_IMAGE = 6106;
@@ -75,14 +79,27 @@ public final class FileManagerActivity extends Activity {
     // ListView row identity must follow the document, not its transient sorted
     // position. This keeps selection and recycled-row state attached to the same
     // SAF document when a search or refresh changes the visible ordering.
-    private static long stableItemId(Uri uri) {
+    private long stableItemId(Uri uri) {
         String value = uri == null ? "" : uri.toString();
-        long hash = 0xcbf29ce484222325L;
+        Long assigned = stableIds.get(value);
+        if (assigned != null) return assigned;
+        long candidate = 0xcbf29ce484222325L;
         for (int i = 0; i < value.length(); i++) {
-            hash ^= value.charAt(i);
-            hash *= 0x100000001b3L;
+            candidate ^= value.charAt(i);
+            candidate *= 0x100000001b3L;
         }
-        return hash == -1L ? Long.MIN_VALUE : hash;
+        if (candidate == -1L) candidate = Long.MIN_VALUE;
+        String owner = stableIdOwners.get(candidate);
+        // Hashes are not unique identifiers. Probe deterministically until this
+        // URI owns an unused ID; skip ListView's INVALID_ROW_ID sentinel (-1).
+        while (candidate == -1L || (owner != null && !owner.equals(value))) {
+            candidate++;
+            if (candidate == -1L) candidate++;
+            owner = stableIdOwners.get(candidate);
+        }
+        stableIds.put(value, candidate);
+        stableIdOwners.put(candidate, value);
+        return candidate;
     }
 
     @Override protected void onCreate(Bundle state) {
