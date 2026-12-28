@@ -249,11 +249,14 @@ public final class PdfSmoke extends Instrumentation {
         String provider=FileProvider.getUriForFile(app,app.getPackageName()+".provider",original).toString();
         String contentDirectory="content://"+app.getPackageName()+".provider/document/folder%252F?view=1";
         String contentNestedDirectory="content://"+app.getPackageName()+".provider/document/folder%25252F?view=1";
+        StringBuilder oversizedBuilder = new StringBuilder("content://"+app.getPackageName()+".provider/document/");
+        for (int i = 0; i < 8193; i++) oversizedBuilder.append('x');
+        String oversizedId = oversizedBuilder.toString();
         String[] invalid={"/",folder+"/",folder+"%252F","file:///",uri+"/?view=1",
                 uri+"%2f#section",encodedDirectory,uri+"%2525252F#section",
                 "file://remote/notes.pdf",folder+"/%2500.pdf",
                 contentDirectory,contentNestedDirectory,
-                "content://"+app.getPackageName()+".provider/document/?view=1"};
+                "content://"+app.getPackageName()+".provider/document/?view=1", oversizedId};
         String path=original.getPath();
         String queried=Uri.fromFile(original)+"?return=/";
         String contentQueried=provider+"?return=/";
@@ -264,6 +267,10 @@ public final class PdfSmoke extends Instrumentation {
         for(String id:invalid) PdfRecentHistory.record(isolated,id,"Bad entry");
         PdfRecentHistory.rename(isolated,path,encodedDirectory,"Bad rename");
         check(valid.equals(history.getStringSet("recent",null)),"Invalid write or valid PDF lost");
+        check(!PdfRecentHistory.ids(isolated).contains(oversizedId), "Oversized Recent PDF identifier was accepted");
+        check(PdfViewport.load(isolated, oversizedId, 0) == null, "Oversized viewport identifier was read");
+        PdfViewport.move(isolated, path, oversizedId);
+        check(PdfRecentHistory.ids(isolated).contains(path), "Oversized viewport destination changed Recent PDF history");
         // Legacy entries must be filtered on read without rewriting either history set.
         java.util.Set<String> legacy=new java.util.HashSet<>(java.util.Arrays.asList(invalid));
         history.edit().putStringSet("recent_recovery",legacy).apply();
