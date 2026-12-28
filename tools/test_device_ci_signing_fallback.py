@@ -94,6 +94,14 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
         self.assertIn("keytool -exportcert", fallback)
         self.assertIn("TWEAK_DEV_SIGNING_PERSISTENT", device)
 
+    def test_signing_documentation_requires_independent_repository_pin(self):
+        doc = (ROOT / "docs" / "TWEAK_DEV_SIGNING.md").read_text(encoding="utf-8")
+        self.assertIn("TWEAK_DEV_SIGNING_CERT_SHA256", doc)
+        self.assertIn("independently", doc)
+        self.assertIn("four Dev secrets", doc)
+        self.assertIn("fails closed", doc)
+        self.assertNotIn("The device test derives the certificate SHA-256 fingerprint from this Dev keystore.", doc)
+
     def test_signer_never_uses_the_production_release_keystore(self):
         script = (ROOT / "tools" / "sign_dev_apk.sh").read_text(encoding="utf-8")
         self.assertIn("TWEAK_DEV_KEYSTORE_PATH", script)
