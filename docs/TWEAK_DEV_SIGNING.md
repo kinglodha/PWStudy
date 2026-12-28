@@ -31,8 +31,10 @@ Settings -> Secrets and variables -> Actions:
 
 Delete the temporary base64 file after the secret has been saved securely.
 The Android workflow refuses to publish a Dev APK if any secret is missing.
-The same key is used for both emulator seed/upgrade installs and every later
-Tweak Dev artifact. The production release signing path remains separate.
+The device test derives the certificate SHA-256 fingerprint from this Dev keystore.
+It signs both emulator seed/upgrade APKs with that key and verifies the resulting
+APK certificate, package ID, version and debuggable flag before staging. The
+production release signing path remains separate.
 
 ## One-time phone migration
 
