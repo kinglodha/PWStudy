@@ -4,12 +4,33 @@ import unittest
 
 SOURCE = (Path(__file__).resolve().parents[1] /
           "app/src/main/java/com/study/pwjarvis/PdfRecentHistory.java").read_text()
+VIEWPORT = (Path(__file__).resolve().parents[1] /
+            "app/src/main/java/com/study/pwjarvis/PdfViewport.java").read_text()
 
 SMOKE = (Path(__file__).resolve().parents[1] /
          "app/src/androidTest/java/com/study/pwjarvis/PdfSmoke.java").read_text()
 
 
 class RecentPdfIdentifierSafety(unittest.TestCase):
+    def test_identifier_length_is_bounded_before_uri_decoding(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Shared guard", 1)[0]
+        self.assertIn("MAX_ID_LENGTH = 8192", SOURCE)
+        self.assertIn("id.length() > MAX_ID_LENGTH", validator)
+        self.assertLess(validator.index("id.length() > MAX_ID_LENGTH"),
+                        validator.index("Uri.decode(decoded)"))
+
+    def test_viewport_metadata_reuses_recent_identifier_validation(self):
+        self.assertIn("PdfRecentHistory.isValidId(id)", VIEWPORT)
+        self.assertIn("PdfRecentHistory.isValidId(oldId)", VIEWPORT)
+        self.assertIn("PdfRecentHistory.isValidId(newId)", VIEWPORT)
+        self.assertIn("PdfRecentHistory.isValidId(id)", VIEWPORT.split("static void opened", 1)[1])
+
+    def test_device_smoke_covers_oversized_history_and_viewport_ids(self):
+        self.assertIn("String oversizedId = oversizedBuilder.toString();", SMOKE)
+        self.assertIn("Oversized Recent PDF identifier was accepted", SMOKE)
+        self.assertIn("Oversized viewport identifier was read", SMOKE)
+
     def test_rejects_control_characters_before_local_path_acceptance(self):
         validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
             "/** Ignore malformed historical entries", 1)[0]
