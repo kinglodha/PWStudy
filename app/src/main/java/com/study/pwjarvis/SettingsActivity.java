@@ -42,6 +42,14 @@ public class SettingsActivity extends Activity {
     private static final int EXPORT_READER = 401, IMPORT_READER = 402, PICK_GALLERY_SHORTCUT = 403;
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + .5f); }
 
+    /** Normalize search text consistently across the dashboard and detail pickers. */
+    private static String normalizeSearchText(CharSequence value) {
+        if (value == null) return "";
+        return value.toString().toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim().replaceAll("\\s+", " ");
+    }
+
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         // External or restored intents can contain an incorrectly typed section extra.
@@ -302,9 +310,9 @@ public class SettingsActivity extends Activity {
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             public void onTextChanged(CharSequence value, int start, int before, int count) {
-                String[] tokens = value.toString().trim().toLowerCase(Locale.ROOT).split("\\s+");
+                String[] tokens = normalizeSearchText(value).split(" ");
                 for (View row : searchRows) {
-                    String terms = String.valueOf(row.getTag()).toLowerCase(Locale.ROOT);
+                    String terms = normalizeSearchText(String.valueOf(row.getTag()));
                     boolean matches = true;
                     for (String token : tokens) if (!terms.contains(token)) { matches = false; break; }
                     row.setVisibility(matches ? View.VISIBLE : View.GONE);
@@ -449,13 +457,13 @@ public class SettingsActivity extends Activity {
         body.addView(empty);
         empty.setVisibility(View.GONE);
         Runnable apply = () -> {
-            String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            String q = normalizeSearchText(search.getText());
             clear.setVisibility(search.length() == 0 ? View.GONE : View.VISIBLE);
             for (View group : groups) group.setVisibility(q.isEmpty() ? View.VISIBLE : View.GONE);
             int matches = 0;
             for (View item : items) {
                 String[] terms = (String[]) item.getTag();
-                String haystack = (terms[0]+(deep.isChecked()?" "+terms[1]:"")).toLowerCase(Locale.ROOT);
+                String haystack = normalizeSearchText(terms[0]+(deep.isChecked()?" "+terms[1]:""));
                 boolean match = true;
                 for (String token : q.split("\\s+")) if (!haystack.contains(token)) { match=false; break; }
                 item.setVisibility(match?View.VISIBLE:View.GONE);
