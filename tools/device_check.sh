@@ -27,6 +27,17 @@ trap stop_emulator EXIT
 mkdir -p build/screens
 export TWEAK_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))
 TWEAK_VERSION_CODE=$((TWEAK_VERSION_CODE - 1)) bash tools/build_release.sh assembleDebug assembleDebugAndroidTest
+sign_dev_if_configured() {
+    if [[ -n "${TWEAK_DEV_KEYSTORE_PATH:-}" ]]; then
+        : "${TWEAK_DEV_KEYSTORE_PASSWORD:?}" "${TWEAK_DEV_KEY_ALIAS:?}"
+        export TWEAK_DEV_CERT_SHA256
+        TWEAK_DEV_CERT_SHA256=$(keytool -exportcert -keystore "$TWEAK_DEV_KEYSTORE_PATH" \
+            -storepass:env TWEAK_DEV_KEYSTORE_PASSWORD -alias "$TWEAK_DEV_KEY_ALIAS" |
+            sha256sum | cut -d' ' -f1)
+        bash tools/sign_dev_apk.sh app/build/outputs/apk/debug/app-debug.apk "$1"
+    fi
+}
+sign_dev_if_configured "$((TWEAK_VERSION_CODE - 1))"
 timeout 180 adb wait-for-device
 for i in {1..100}; do
     if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then break; fi
@@ -56,6 +67,7 @@ install_test() {
 apk=app/build/outputs/apk/debug/app-debug.apk
 install_test seed "$((TWEAK_VERSION_CODE - 1))"
 bash tools/build_release.sh assembleDebug assembleDebugAndroidTest
+sign_dev_if_configured "$TWEAK_VERSION_CODE"
 # Record which APK is installed. Never rebuild it or ship the instrumentation package.
 tested_hash=$(sha256sum "$apk" | cut -d' ' -f1)
 install_test verify "$TWEAK_VERSION_CODE"
