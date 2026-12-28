@@ -37,6 +37,28 @@ class FileManagerStableRowIds(unittest.TestCase):
         )
         self.assertIn("stableIdOwners.put(candidate, value);", SOURCE)
 
+    def test_provider_duplicate_document_ids_are_skipped_before_row_creation(self):
+        body = SOURCE.split("private String listGrantedFolder(", 1)[1].split(
+            "private void openPickedFile(", 1
+        )[0]
+        self.assertIn(
+            "if (id == null || id.isEmpty() || !seen.add(id)) continue;", body
+        )
+        self.assertIn("pending.addLast(id);", body)
+        self.assertNotIn("if (seen.add(id)) pending.addLast(id);", body)
+
+    def test_missing_tree_document_id_is_rejected_before_queue_insertion(self):
+        body = SOURCE.split("private String listGrantedFolder(", 1)[1].split(
+            "private void openPickedFile(", 1
+        )[0]
+        self.assertIn(
+            'if (rootId == null || rootId.isEmpty()) {', body
+        )
+        self.assertIn(
+            'throw new IllegalArgumentException("Selected folder has no document identifier");',
+            body,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
