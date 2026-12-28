@@ -9,13 +9,14 @@ import java.util.*;
 /** Device-local history shared by the reader, home and PDF library. */
 public final class PdfRecentHistory {
     private PdfRecentHistory() {}
+    private static final int MAX_ID_LENGTH = 8192;
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("pdf_manager", Context.MODE_PRIVATE);
     }
 
     /** Accept device-local paths and document URIs, never arbitrary URL schemes. */
     private static boolean validId(String id) {
-        if (id == null || id.isEmpty()) return false;
+        if (id == null || id.isEmpty() || id.length() > MAX_ID_LENGTH) return false;
         // Reject malformed identifiers before handing them to a document provider.
         // NUL/control characters can make file and URI operations fail later.
         for (int i = 0; i < id.length(); i++) {
@@ -89,6 +90,9 @@ public final class PdfRecentHistory {
             return false;
         }
     }
+
+    /** Shared guard for other PDF metadata stores keyed by the same document ID. */
+    static boolean isValidId(String id) { return validId(id); }
 
     /** Ignore malformed historical entries without discarding the saved history. */
     public static List<String> ids(Context c) {
