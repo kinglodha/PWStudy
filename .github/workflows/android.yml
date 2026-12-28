@@ -61,6 +61,9 @@ jobs:
       - name: Run legacy colour preference regression tests
         run: python3 -m unittest discover -s tools -p 'test_colour_legacy_string_recovery.py' -v
 
+      - name: Run safe folder deletion preflight regression tests
+        run: python3 -m unittest discover -s tools -p 'test_file_manager_safe_delete_bounds.py' -v
+
       - name: Run File Manager copy safety regression tests
         run: python3 -m unittest discover -s tools -p 'test_copy_*.py' -v
       - name: Run File Manager stable row identity regression tests
