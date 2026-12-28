@@ -80,7 +80,7 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
             "- name: Load or create an isolated Tweak Dev test signing key", 1
         )[1].split("- uses: actions/setup-java", 1)[0]
         self.assertIn("DEV_CERT_SHA256: ${{ vars.TWEAK_DEV_SIGNING_CERT_SHA256 }}", WORKFLOW)
-        self.assertIn("independent Dev certificate pin", WORKFLOW)
+        self.assertIn("TWEAK_DEV_SIGNING_CERT_SHA256 repository variable", WORKFLOW)
         self.assertIn("TWEAK_DEV_SIGNING_PERSISTENT=true", step)
         self.assertIn("TWEAK_DEV_CERT_SHA256=$DEV_CERT_SHA256", step)
         device = (ROOT / "tools" / "device_check.sh").read_text(encoding="utf-8")
