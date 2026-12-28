@@ -614,14 +614,20 @@ public final class FileManagerActivity extends Activity {
         String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, OpenableColumns.DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE, OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED};
         int visited = 0;
-        boolean partial = false;
-        while (!pending.isEmpty() && ticket == generation && !Thread.currentThread().isInterrupted()) {
+        boolean partial = false, limitReached = false;
+        while (!pending.isEmpty() && !limitReached && ticket == generation && !Thread.currentThread().isInterrupted()) {
             String parent = pending.removeFirst();
             Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent);
             try (Cursor rows = getContentResolver().query(children, columns, null, null, null)) {
                 if (rows == null) throw new IllegalStateException("Provider did not list folder");
                 while (ticket == generation && !Thread.currentThread().isInterrupted() && rows.moveToNext()) {
-                    if (recursive && (++visited > MAX_VISITED || result.size() >= MAX_DOCUMENTS)) return " (scan limit reached)";
+                    // Bound ordinary folder listings as well as recursive discovery.
+                    // A single provider directory can contain more entries than the
+                    // recursive scan budget and otherwise exhaust memory on refresh.
+                    if (++visited > MAX_VISITED || result.size() >= MAX_DOCUMENTS) {
+                        limitReached = true;
+                        break;
+                    }
                     String id = rows.getString(0), name = rows.getString(1), mime = rows.getString(2);
                     // Reject null, empty and repeated IDs before creating a row.
                     // The same ID must never appear twice in one scan, whether
@@ -643,7 +649,8 @@ public final class FileManagerActivity extends Activity {
                 partial = true;
             }
         }
-        return partial ? " (some folders unavailable, tap Refresh to retry)" : "";
+        return limitReached ? " (scan limit reached)" :
+                partial ? " (some folders unavailable, tap Refresh to retry)" : "";
     }
 
     private void openPickedFile(Uri uri) {
