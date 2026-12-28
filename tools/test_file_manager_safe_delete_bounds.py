@@ -36,6 +36,14 @@ class SafeDeleteStreamingPreflight(unittest.TestCase):
         self.assertIn("try (java.nio.file.DirectoryStream", reader)
         self.assertIn("children.truncated", SOURCE)
 
+    def test_mid_iteration_io_errors_are_normalized_and_fail_closed(self):
+        reader = SOURCE.split("private static final class Api26DirectoryReader", 1)[1].split(
+            "// ListView row identity", 1
+        )[0]
+        self.assertIn("catch (java.nio.file.DirectoryIteratorException error)", reader)
+        self.assertIn("cause instanceof IOException", reader)
+        self.assertIn('new IOException("Unable to enumerate directory", error)', reader)
+
 
 if __name__ == "__main__":
     unittest.main()
