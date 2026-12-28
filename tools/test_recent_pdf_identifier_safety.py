@@ -225,5 +225,14 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn('if (snapshot == null) return "PDF";', method)
         self.assertIn('snapshot.get("recent_name:" + id)', method)
 
+
+    def test_viewport_smoke_uses_an_identifier_accepted_by_recent_history(self):
+        self.assertIn(
+            'final String id="content://com.study.tweek.ci/document/ci-viewport-malformed-state.pdf";',
+            SMOKE,
+        )
+        self.assertNotIn('final String id="ci-viewport-malformed-state";', SMOKE)
+
+
 if __name__ == "__main__":
     unittest.main()
