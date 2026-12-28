@@ -28,7 +28,9 @@ class StreamingDirectoryScan(unittest.TestCase):
 
     def test_recursive_discovery_uses_remaining_visit_budget(self):
         self.assertIn("int remaining = MAX_VISITED - visited - queue.size();", SOURCE)
-        self.assertIn("readChildrenBounded(next, Math.max(0, remaining))", SOURCE)
+        # The activity scan supplies a cancellation predicate as the third argument.
+        self.assertIn("readChildrenBounded(next, Math.max(0, remaining),", SOURCE)
+        self.assertIn("() -> ticket != generation || Thread.currentThread().isInterrupted()", SOURCE)
 
     def test_stream_limit_is_reported_without_deleting_files(self):
         self.assertIn('if (children.truncated) label += " (scan limit reached)";', SOURCE)
