@@ -64,6 +64,15 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn('pickerSearchTerms(heading)', SETTINGS)
         self.assertNotIn(' : " toolbar timeout hide"', SETTINGS)
 
+    def test_settings_search_normalizes_punctuation_and_repeated_spacing(self):
+        self.assertIn("normalizeSearchText(search.getText().toString())", SETTINGS)
+        helper = SETTINGS.split("private static String normalizeSearchText", 1)[1].split(
+            "private String version()", 1
+        )[0]
+        self.assertIn('replaceAll("[^\\\\p{L}\\\\p{N}]+", " ")', helper)
+        self.assertIn('replaceAll("\\\\s+", " ")', helper)
+        self.assertIn("Locale.ROOT", helper)
+
     def test_update_apk_inspection_dispatch_failure_does_not_crash_settings(self):
         dispatch = SETTINGS.split(
             "if (request == TweakUpdate.PICK)", 1
