@@ -570,11 +570,21 @@ public final class FileManagerActivity extends Activity {
                 } else {
                     File[] children = new File(folder.getUri().getPath()).listFiles();
                     if (children == null) throw new SecurityException("Cannot list storage folder");
+                    int visited = 0;
+                    boolean limitReached = false;
                     for (File child : children) {
                         if (ticket != generation || Thread.currentThread().isInterrupted()) break;
+                        // Keep ordinary local-folder results bounded just like SAF and
+                        // recursive scans. The array is supplied by File.listFiles(),
+                        // but never retain or process an unbounded number of rows.
+                        if (++visited > MAX_VISITED || result.size() >= MAX_DOCUMENTS) {
+                            limitReached = true;
+                            break;
+                        }
                         try { if (!isProtected(child)) result.add(new Entry(DocumentFile.fromFile(child))); }
                         catch (RuntimeException ignored) {}
                     }
+                    if (limitReached) label += " (scan limit reached)";
                 }
             } catch (RuntimeException e) { error = "Folder unavailable. Select it again."; }
             final String name = label, failure = error;
