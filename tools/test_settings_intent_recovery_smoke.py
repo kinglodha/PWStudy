@@ -73,6 +73,15 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn('replaceAll("\\\\s+", " ")', helper)
         self.assertIn("Locale.ROOT", helper)
 
+    def test_detail_picker_search_uses_same_punctuation_normalization(self):
+        detail = SETTINGS.split("search.addTextChangedListener", 1)[1].split(
+            "screen.requestFocus();", 1
+        )[0]
+        self.assertIn("normalizeSearchText(value.toString())", detail)
+        self.assertIn("normalizeSearchText(String.valueOf(row.getTag()))", detail)
+        self.assertIn('query.split(" ")', detail)
+        self.assertNotIn("value.toString().trim().toLowerCase(Locale.ROOT)", detail)
+
     def test_update_apk_inspection_dispatch_failure_does_not_crash_settings(self):
         dispatch = SETTINGS.split(
             "if (request == TweakUpdate.PICK)", 1
