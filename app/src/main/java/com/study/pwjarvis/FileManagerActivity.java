@@ -121,6 +121,13 @@ public final class FileManagerActivity extends Activity {
                     }
                     files.add(path.toFile());
                 }
+            } catch (java.nio.file.DirectoryIteratorException error) {
+                // DirectoryStream iteration reports mid-scan I/O failures as an
+                // unchecked exception. Normalize it so the caller fails closed
+                // through the existing IOException path instead of crashing UI work.
+                Throwable cause = error.getCause();
+                if (cause instanceof IOException) throw (IOException) cause;
+                throw new IOException("Unable to enumerate directory", error);
             }
             return new ChildBatch(files, truncated);
         }
