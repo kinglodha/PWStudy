@@ -597,6 +597,14 @@ public class SettingsActivity extends Activity {
         r.setOnClickListener(v -> s.setChecked(!s.isChecked()));
     }
     private interface OnChoice { void choose(int position); }
+    private static String pickerSearchTerms(String heading) {
+        if ("Reading theme".equals(heading)) return " dark mode night eye comfort";
+        if ("Toolbar auto-hide".equals(heading)) return " toolbar timeout hide";
+        if ("Rotation button opacity".equals(heading)) return " transparency alpha";
+        if ("Telegram rotation button position".equals(heading)) return " landscape rotate placement";
+        return "";
+    }
+
     private void addPicker(LinearLayout parent, String heading, String[] choices, int selected, OnChoice action) {
         // An empty or unavailable option source must not index choices[0] while
         // Settings is being assembled. Keep the rest of the screen usable.
@@ -609,7 +617,7 @@ public class SettingsActivity extends Activity {
         }
         LinearLayout r = row(parent);
         r.setTag(heading + " " + android.text.TextUtils.join(" ", choices)
-            + ("Reading theme".equals(heading) ? " dark mode night eye comfort" : " toolbar timeout hide"));
+            + pickerSearchTerms(heading));
         LinearLayout column = textColumn(r, heading, null);
         final int[] current = {Math.max(0, Math.min(selected, choices.length - 1))};
         TextView active = title(choices[current[0]], 14, 0xFFE2E8F0);
