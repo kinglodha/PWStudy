@@ -76,6 +76,56 @@ public final class FileManagerActivity extends Activity {
         }
     }
 
+    private static final class ChildBatch {
+        final ArrayList<File> files;
+        final boolean truncated;
+        ChildBatch(ArrayList<File> files, boolean truncated) {
+            this.files = files;
+            this.truncated = truncated;
+        }
+    }
+
+    /**
+     * Read at most limit+1 directory entries. API 26+ uses a closable streaming
+     * directory iterator; API 23-25 retain the bounded-result listFiles fallback.
+     */
+    private static ChildBatch readChildrenBounded(File directory, int limit) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                return Api26DirectoryReader.read(directory, limit);
+            } catch (IOException | SecurityException error) {
+                return null;
+            }
+        }
+        File[] all = directory.listFiles();
+        if (all == null) return null;
+        int count = Math.min(all.length, Math.max(0, limit));
+        ArrayList<File> files = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) files.add(all[i]);
+        return new ChildBatch(files, all.length > count);
+    }
+
+    // Isolated so API 23-25 never need to load java.nio.file types.
+    private static final class Api26DirectoryReader {
+        static ChildBatch read(File directory, int limit) throws IOException {
+            ArrayList<File> files = new ArrayList<>(Math.min(Math.max(0, limit), 256));
+            boolean truncated = false;
+            try (java.nio.file.DirectoryStream<java.nio.file.Path> stream =
+                         java.nio.file.Files.newDirectoryStream(directory.toPath())) {
+                Iterator<java.nio.file.Path> iterator = stream.iterator();
+                while (iterator.hasNext()) {
+                    java.nio.file.Path path = iterator.next();
+                    if (files.size() >= limit) {
+                        truncated = true;
+                        break;
+                    }
+                    files.add(path.toFile());
+                }
+            }
+            return new ChildBatch(files, truncated);
+        }
+    }
+
     // ListView row identity must follow the document, not its transient sorted
     // position. This keeps selection and recycled-row state attached to the same
     // SAF document when a search or refresh changes the visible ordering.
@@ -545,6 +595,7 @@ public final class FileManagerActivity extends Activity {
                     Set<String> visitedDirectories = new HashSet<>();
                     queue.add(new File(folder.getUri().getPath()));
                     int visited = 0, unreadable = 0;
+                    boolean scanLimitReached = false;
                     while (!queue.isEmpty() && result.size() < MAX_DOCUMENTS && visited < MAX_VISITED && ticket == generation && !Thread.currentThread().isInterrupted()) {
                         File next = queue.removeFirst(); visited++;
                         boolean directory = next.isDirectory();
@@ -558,33 +609,27 @@ public final class FileManagerActivity extends Activity {
                             try { canonical = next.getCanonicalPath(); }
                             catch (IOException inaccessible) { unreadable++; continue; }
                             if (!visitedDirectories.add(canonical)) continue;
-                            File[] children = next.listFiles();
+                            int remaining = MAX_VISITED - visited - queue.size();
+                            ChildBatch children = readChildrenBounded(next, Math.max(0, remaining));
                             if (children == null) { unreadable++; continue; }
-                            for (File child : children) { if (queue.size() + visited >= MAX_VISITED) { unreadable++; break; } queue.addLast(child); }
+                            queue.addAll(children.files);
+                            if (children.truncated) { unreadable++; scanLimitReached = true; break; }
                         } else if (next.isFile()) {
                             result.add(new Entry(DocumentFile.fromFile(next)));
                         }
                     }
-                    if (!queue.isEmpty()) label += " (scan limit reached)";
+                    if (scanLimitReached || !queue.isEmpty()) label += " (scan limit reached)";
                     if (unreadable > 0) label += " (some folders inaccessible or limited)";
                 } else {
-                    File[] children = new File(folder.getUri().getPath()).listFiles();
+                    ChildBatch children = readChildrenBounded(new File(folder.getUri().getPath()),
+                            Math.min(MAX_VISITED, MAX_DOCUMENTS));
                     if (children == null) throw new SecurityException("Cannot list storage folder");
-                    int visited = 0;
-                    boolean limitReached = false;
-                    for (File child : children) {
+                    for (File child : children.files) {
                         if (ticket != generation || Thread.currentThread().isInterrupted()) break;
-                        // Keep ordinary local-folder results bounded just like SAF and
-                        // recursive scans. The array is supplied by File.listFiles(),
-                        // but never retain or process an unbounded number of rows.
-                        if (++visited > MAX_VISITED || result.size() >= MAX_DOCUMENTS) {
-                            limitReached = true;
-                            break;
-                        }
                         try { if (!isProtected(child)) result.add(new Entry(DocumentFile.fromFile(child))); }
                         catch (RuntimeException ignored) {}
                     }
-                    if (limitReached) label += " (scan limit reached)";
+                    if (children.truncated) label += " (scan limit reached)";
                 }
             } catch (RuntimeException e) { error = "Folder unavailable. Select it again."; }
             final String name = label, failure = error;
