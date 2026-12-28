@@ -64,5 +64,13 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn('notifyUser("Could not start APK inspection. Settings is still available.");', dispatch)
 
 
+    def test_dashboard_and_detail_search_share_unicode_punctuation_normalization(self):
+        self.assertIn("private static String normalizeSearchText(CharSequence value)", SETTINGS)
+        self.assertIn('replaceAll("[^\\\\p{L}\\\\p{N}]+", " ")', SETTINGS)
+        self.assertIn('normalizeSearchText(value).split(" ")', SETTINGS)
+        self.assertIn("String q = normalizeSearchText(search.getText());", SETTINGS)
+        self.assertIn("String haystack = normalizeSearchText(terms[0]+", SETTINGS)
+
+
 if __name__ == "__main__":
     unittest.main()
