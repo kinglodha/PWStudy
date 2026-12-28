@@ -34,6 +34,28 @@ class StreamingDirectoryScan(unittest.TestCase):
         self.assertIn('if (children.truncated) label += " (scan limit reached)";', SOURCE)
         self.assertIn("children.truncated", SOURCE)
 
+    def test_api_26_stream_checks_cancellation_between_entries(self):
+        reader = SOURCE.split("private static final class Api26DirectoryReader", 1)[1].split(
+            "// ListView row identity", 1
+        )[0]
+        self.assertIn("cancellation.isCancelled()", reader)
+        self.assertIn('new java.io.InterruptedIOException("Directory scan cancelled")', reader)
+
+    def test_refresh_scans_are_cancelled_when_generation_changes(self):
+        self.assertIn("() -> ticket != generation || Thread.currentThread().isInterrupted()", SOURCE)
+        self.assertIn("readChildrenBounded(next, Math.max(0, remaining),", SOURCE)
+        self.assertIn("Math.min(MAX_VISITED, MAX_DOCUMENTS),", SOURCE)
+
+    def test_api_23_fallback_checks_cancellation_while_collecting(self):
+        fallback = SOURCE.split("private static ChildBatch readChildrenBounded(", 1)[1].split(
+            "// Isolated so API 23-25", 1
+        )[0]
+        self.assertIn("if (cancellation.isCancelled()) return null;", fallback)
+        self.assertIn("File[] all = directory.listFiles();", fallback)
+
+    def test_safe_delete_uses_non_activity_cancellable_bounded_reader(self):
+        self.assertIn("ChildBatch children = readChildrenBounded(item, remaining);", SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()
