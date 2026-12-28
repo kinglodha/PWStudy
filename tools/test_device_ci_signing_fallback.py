@@ -62,6 +62,25 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
         self.assertNotIn("gh variable set", step)
         self.assertIn("No repository secrets or variables were changed", WORKFLOW)
 
+    def test_persistent_signer_checks_keystore_and_final_apk_identity(self):
+        script = (ROOT / "tools" / "sign_dev_apk.sh").read_text(encoding="utf-8")
+        device = (ROOT / "tools" / "device_check.sh").read_text(encoding="utf-8")
+        for token in ("TWEAK_DEV_KEYSTORE_PATH", "TWEAK_DEV_KEY_ALIAS",
+                      "TWEAK_DEV_KEYSTORE_PASSWORD", "TWEAK_DEV_KEY_PASSWORD",
+                      "TWEAK_DEV_CERT_SHA256", "com.study.tweek.dev"):
+            self.assertIn(token, script)
+        self.assertIn("Dev keystore certificate mismatch", script)
+        self.assertIn("application-debuggable", script)
+        self.assertGreaterEqual(device.count("sign_dev_if_configured"), 3)
+        self.assertIn("install_test seed", device)
+        self.assertIn("install_test verify", device)
+
+    def test_signer_never_uses_the_production_release_keystore(self):
+        script = (ROOT / "tools" / "sign_dev_apk.sh").read_text(encoding="utf-8")
+        self.assertIn("TWEAK_DEV_KEYSTORE_PATH", script)
+        self.assertNotIn("TWEAK_KEYSTORE_PATH", script)
+        self.assertIn("apk_signer_digest.py", script)
+
 
 if __name__ == "__main__":
     unittest.main()
