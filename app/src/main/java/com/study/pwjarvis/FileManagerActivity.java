@@ -979,9 +979,14 @@ public final class FileManagerActivity extends Activity {
                 return false;
             }
             if (item.isDirectory()) {
-                File[] children = item.listFiles();
-                if (children == null) return false;
-                for (File child : children) pending.addLast(child);
+                // Preflight deletion must obey the same bounded streaming policy as
+                // discovery. Never allocate an unbounded child array before the
+                // destructive operation; any truncated or unreadable tree fails closed.
+                int remaining = MAX_VISITED - visited - pending.size();
+                if (remaining < 0) return false;
+                ChildBatch children = readChildrenBounded(item, remaining);
+                if (children == null || children.truncated) return false;
+                pending.addAll(children.files);
             } else if (!item.isFile()) {
                 return false;
             }
