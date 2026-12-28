@@ -89,31 +89,50 @@ public final class FileManagerActivity extends Activity {
      * Read at most limit+1 directory entries. API 26+ uses a closable streaming
      * directory iterator; API 23-25 retain the bounded-result listFiles fallback.
      */
+    private interface ScanCancellation {
+        boolean isCancelled();
+    }
+
     private static ChildBatch readChildrenBounded(File directory, int limit) {
+        return readChildrenBounded(directory, limit,
+                () -> Thread.currentThread().isInterrupted());
+    }
+
+    private static ChildBatch readChildrenBounded(
+            File directory, int limit, ScanCancellation cancellation) {
+        if (cancellation == null || cancellation.isCancelled()) return null;
         if (Build.VERSION.SDK_INT >= 26) {
             try {
-                return Api26DirectoryReader.read(directory, limit);
+                return Api26DirectoryReader.read(directory, limit, cancellation);
             } catch (IOException | SecurityException error) {
                 return null;
             }
         }
         File[] all = directory.listFiles();
-        if (all == null) return null;
+        if (all == null || cancellation.isCancelled()) return null;
         int count = Math.min(all.length, Math.max(0, limit));
         ArrayList<File> files = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) files.add(all[i]);
+        for (int i = 0; i < count; i++) {
+            if (cancellation.isCancelled()) return null;
+            files.add(all[i]);
+        }
         return new ChildBatch(files, all.length > count);
     }
 
     // Isolated so API 23-25 never need to load java.nio.file types.
     private static final class Api26DirectoryReader {
-        static ChildBatch read(File directory, int limit) throws IOException {
+        static ChildBatch read(
+                File directory, int limit, ScanCancellation cancellation) throws IOException {
             ArrayList<File> files = new ArrayList<>(Math.min(Math.max(0, limit), 256));
             boolean truncated = false;
             try (java.nio.file.DirectoryStream<java.nio.file.Path> stream =
                          java.nio.file.Files.newDirectoryStream(directory.toPath())) {
                 Iterator<java.nio.file.Path> iterator = stream.iterator();
-                while (iterator.hasNext()) {
+                while (true) {
+                    if (cancellation.isCancelled()) {
+                        throw new java.io.InterruptedIOException("Directory scan cancelled");
+                    }
+                    if (!iterator.hasNext()) break;
                     java.nio.file.Path path = iterator.next();
                     if (files.size() >= limit) {
                         truncated = true;
@@ -617,7 +636,8 @@ public final class FileManagerActivity extends Activity {
                             catch (IOException inaccessible) { unreadable++; continue; }
                             if (!visitedDirectories.add(canonical)) continue;
                             int remaining = MAX_VISITED - visited - queue.size();
-                            ChildBatch children = readChildrenBounded(next, Math.max(0, remaining));
+                            ChildBatch children = readChildrenBounded(next, Math.max(0, remaining),
+                                    () -> ticket != generation || Thread.currentThread().isInterrupted());
                             if (children == null) { unreadable++; continue; }
                             queue.addAll(children.files);
                             if (children.truncated) { unreadable++; scanLimitReached = true; break; }
@@ -629,7 +649,8 @@ public final class FileManagerActivity extends Activity {
                     if (unreadable > 0) label += " (some folders inaccessible or limited)";
                 } else {
                     ChildBatch children = readChildrenBounded(new File(folder.getUri().getPath()),
-                            Math.min(MAX_VISITED, MAX_DOCUMENTS));
+                            Math.min(MAX_VISITED, MAX_DOCUMENTS),
+                            () -> ticket != generation || Thread.currentThread().isInterrupted());
                     if (children == null) throw new SecurityException("Cannot list storage folder");
                     for (File child : children.files) {
                         if (ticket != generation || Thread.currentThread().isInterrupted()) break;
