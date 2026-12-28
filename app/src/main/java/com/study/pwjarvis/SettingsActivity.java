@@ -247,7 +247,8 @@ public class SettingsActivity extends Activity {
         }
         if ("pdf".equals(section)) {
         LinearLayout pdfSection = new LinearLayout(this);
-        pdfSection.setOrientation(LinearLayout.VERTICAL);        root.addView(pdfSection);
+        pdfSection.setOrientation(LinearLayout.VERTICAL);
+        root.addView(pdfSection);
         addHeading(pdfSection, "PDF VIEWER");
         addSwitch(pdfSection, "Reading session timer", "Count active reading time in the reader toolbar",
                 safeBoolean("pwstudy_pdf_settings", "session_timer", false),
@@ -505,7 +506,8 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(42),dp(42));ip.rightMargin=dp(12);row.addView(icon,ip);
         LinearLayout labels = new LinearLayout(this);labels.setOrientation(1);row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         labels.addView(title(name,16,Color.WHITE));
-        TextView desc = new TextView(this);desc.setText(detail);desc.setTextSize(13);desc.setTextColor(0xFFBDBEC2);labels.addView(desc);        TextView arrow = title("›", 24, 0xFFADB8C8); arrow.setPadding(dp(10),0,0,0); row.addView(arrow);
+        TextView desc = new TextView(this);desc.setText(detail);desc.setTextSize(13);desc.setTextColor(0xFFBDBEC2);labels.addView(desc);
+        TextView arrow = title("›", 24, 0xFFADB8C8); arrow.setPadding(dp(10),0,0,0); row.addView(arrow);
         row.setTag(new String[]{name+" "+detail,keywords});items.add(row);
         row.setContentDescription(name+", "+detail);row.setFocusable(true);row.setOnClickListener(v->{try{action.run();}catch(RuntimeException e){android.util.Log.e("TweakSettings",name,e);notifyUser("Unable to open "+name);}});
     }
@@ -754,7 +756,8 @@ public class SettingsActivity extends Activity {
             try {
                 startActivityForResult(photoPicker, PICK_GALLERY_SHORTCUT);
                 return;
-            } catch (android.content.ActivityNotFoundException unavailable) {                android.util.Log.i("TweakSettings", "System Photo Picker unavailable; using document picker");
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                android.util.Log.i("TweakSettings", "System Photo Picker unavailable; using document picker");
             } catch (RuntimeException error) {
                 android.util.Log.w("TweakSettings", "System Photo Picker failed; trying document picker", error);
             }
@@ -1003,7 +1006,8 @@ public class SettingsActivity extends Activity {
             if (clearReadingProgress) {
                 PdfReaderSettings.reset(this);
             } else {
-                PdfReaderSettings.resetDefaults(this);            }
+                PdfReaderSettings.resetDefaults(this);
+            }
         } catch (RuntimeException error) {
             android.util.Log.e("TweakSettings", "Could not reset reader settings", error);
             notifyUser("Could not reset reader settings. Please try again.");
