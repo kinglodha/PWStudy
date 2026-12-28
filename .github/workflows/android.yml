@@ -419,6 +419,7 @@ jobs:
           DEV_KEYSTORE_PASSWORD: ${{ secrets.TWEAK_DEV_KEYSTORE_PASSWORD }}
           DEV_KEY_ALIAS: ${{ secrets.TWEAK_DEV_KEY_ALIAS }}
           DEV_KEY_PASSWORD: ${{ secrets.TWEAK_DEV_KEY_PASSWORD }}
+          DEV_CERT_SHA256: ${{ vars.TWEAK_DEV_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
           names=(DEV_KEYSTORE_B64 DEV_KEYSTORE_PASSWORD DEV_KEY_ALIAS DEV_KEY_PASSWORD)
@@ -446,6 +447,7 @@ jobs:
               echo "TWEAK_DEV_KEY_ALIAS=tweak-dev-ci"
               echo "TWEAK_DEV_KEY_PASSWORD=$password"
             } >> "$GITHUB_ENV"
+            echo "TWEAK_DEV_SIGNING_PERSISTENT=false" >> "$GITHUB_ENV"
             echo "persistent=false" >> "$GITHUB_OUTPUT"
           elif [[ "$missing" != 0 ]]; then
             echo "::error::Persistent Dev signing is only partially configured. Complete the existing setup; no secrets were changed."
@@ -454,7 +456,13 @@ jobs:
             printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$keyfile"
             test -s "$keyfile"
             chmod 600 "$keyfile"
+            if [[ ! "$DEV_CERT_SHA256" =~ ^([0-9A-Fa-f]{2}:?){32}$ ]]; then
+              echo "::error::Persistent Dev signing requires the independent TWEAK_DEV_SIGNING_CERT_SHA256 repository variable."
+              exit 1
+            fi
             {
+              echo "TWEAK_DEV_SIGNING_PERSISTENT=true"
+              echo "TWEAK_DEV_CERT_SHA256=$DEV_CERT_SHA256"
               echo "TWEAK_DEV_KEYSTORE_PATH=$keyfile"
               echo "TWEAK_DEV_KEYSTORE_PASSWORD=$DEV_KEYSTORE_PASSWORD"
               echo "TWEAK_DEV_KEY_ALIAS=$DEV_KEY_ALIAS"
