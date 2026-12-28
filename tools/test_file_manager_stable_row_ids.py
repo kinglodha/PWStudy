@@ -1,4 +1,4 @@
-"""Regression checks for stable File Manager ListView identity."""
+"""Regression checks for collision-safe stable File Manager ListView identity."""
 from pathlib import Path
 import unittest
 
@@ -17,7 +17,7 @@ class FileManagerStableRowIds(unittest.TestCase):
         self.assertNotIn("public long getItemId(int position) { return position; }", SOURCE)
 
     def test_uri_identity_uses_a_deterministic_64_bit_hash(self):
-        body = SOURCE.split("private static long stableItemId(Uri uri)", 1)[1].split(
+        body = SOURCE.split("private long stableItemId(Uri uri)", 1)[1].split(
             "@Override protected void onCreate", 1
         )[0]
         self.assertIn("uri.toString()", body)
@@ -25,7 +25,17 @@ class FileManagerStableRowIds(unittest.TestCase):
         self.assertIn("0x100000001b3L", body)
 
     def test_invalid_listview_sentinel_is_not_returned(self):
-        self.assertIn("return hash == -1L ? Long.MIN_VALUE : hash;", SOURCE)
+        self.assertIn("if (candidate == -1L) candidate = Long.MIN_VALUE;", SOURCE)
+        self.assertIn("if (candidate == -1L) candidate++;", SOURCE)
+
+    def test_hash_collisions_are_resolved_without_reassigning_existing_rows(self):
+        self.assertIn("private final Map<Long, String> stableIdOwners", SOURCE)
+        self.assertIn("Long assigned = stableIds.get(value);", SOURCE)
+        self.assertIn(
+            "while (candidate == -1L || (owner != null && !owner.equals(value)))",
+            SOURCE,
+        )
+        self.assertIn("stableIdOwners.put(candidate, value);", SOURCE)
 
 
 if __name__ == "__main__":
