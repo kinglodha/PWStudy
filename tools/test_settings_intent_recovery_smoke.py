@@ -53,6 +53,17 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn('getIntent().removeExtra("section")', back)
         self.assertIn("showDashboardSafely();", back)
 
+    def test_picker_search_aliases_only_match_relevant_controls(self):
+        aliases = SETTINGS.split("private static String pickerSearchTerms", 1)[1].split(
+            "private void addPicker", 1
+        )[0]
+        self.assertIn('"Reading theme".equals(heading)', aliases)
+        self.assertIn('"Toolbar auto-hide".equals(heading)', aliases)
+        self.assertIn('"Rotation button opacity".equals(heading)', aliases)
+        self.assertIn('"Telegram rotation button position".equals(heading)', aliases)
+        self.assertIn('pickerSearchTerms(heading)', SETTINGS)
+        self.assertNotIn(' : " toolbar timeout hide"', SETTINGS)
+
     def test_update_apk_inspection_dispatch_failure_does_not_crash_settings(self):
         dispatch = SETTINGS.split(
             "if (request == TweakUpdate.PICK)", 1
