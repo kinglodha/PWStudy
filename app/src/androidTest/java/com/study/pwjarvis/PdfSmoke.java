@@ -546,7 +546,7 @@ public final class PdfSmoke extends Instrumentation {
     }
 
     private void testViewportPersistence() {
-        final String id="ci-viewport-malformed-state";
+        final String id="content://com.study.tweek.ci/document/ci-viewport-malformed-state.pdf";
         final int page=2;
         android.content.SharedPreferences prefs=app.getSharedPreferences("pwstudy_pdf_settings",Context.MODE_PRIVATE);
         String key="viewport:"+PdfCovers.digest(id);
