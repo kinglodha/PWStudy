@@ -12,7 +12,7 @@ final class PdfViewport {
     }
     private static String key(String id) { return "viewport:"+PdfCovers.digest(id); }
     static void save(Context c,String id,int page,Bundle b) {
-        if(id==null || id.isEmpty() || page<0 || b==null
+        if(!PdfRecentHistory.isValidId(id) || page<0 || b==null
                 || !PdfReaderSettings.rememberPage(c)
                 || !b.containsKey("pdf_viewport_zoom")
                 || !b.containsKey("pdf_center_x") || !b.containsKey("pdf_center_y")
@@ -39,6 +39,7 @@ final class PdfViewport {
         return !Float.isNaN(value) && !Float.isInfinite(value) && value>=0f && value<=1f;
     }
     static Bundle load(Context c,String id,int page) {
+        if (!PdfRecentHistory.isValidId(id) || page < 0) return null;
         try {
             String json=prefs(c).getString(key(id),null);
             if(json==null) return null;
@@ -55,6 +56,7 @@ final class PdfViewport {
         } catch(Exception unavailable) { return null; }
     }
     static void move(Context c,String oldId,String newId) {
+        if (!PdfRecentHistory.isValidId(oldId) || !PdfRecentHistory.isValidId(newId)) return;
         try {
             String old=key(oldId), dest=key(newId);
             SharedPreferences p=prefs(c);
@@ -62,6 +64,7 @@ final class PdfViewport {
         } catch(RuntimeException ignored) {}
     }
     static void opened(Context c,String id) {
+        if (!PdfRecentHistory.isValidId(id)) return;
         try {
             SharedPreferences store=c.getSharedPreferences("pdf_manager",Context.MODE_PRIVATE);
             java.util.Set<String> unread=new java.util.HashSet<>(store.getStringSet("unread",java.util.Collections.emptySet()));
