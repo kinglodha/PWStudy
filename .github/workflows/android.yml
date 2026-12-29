@@ -438,6 +438,10 @@ jobs:
           umask 077
           keyfile="$RUNNER_TEMP/tweak-dev-signing.p12"
           if [[ "$present" == 0 ]]; then
+            if [[ -n "$DEV_CERT_SHA256" ]]; then
+              echo "::error::A persistent Dev certificate pin is configured without its keystore secrets. Complete the existing setup; no secrets were changed."
+              exit 1
+            fi
             echo "::notice::Persistent Dev signing is not configured; using a one-run key for emulator tests only."
             password="$(openssl rand -hex 24)"
             echo "::add-mask::$password"
