@@ -63,7 +63,33 @@ public class SettingsActivity extends Activity {
         try { buildDetail(); } catch (RuntimeException e) {
             android.util.Log.e("TweakSettings", "Section failed: " + section, e);
             headings.clear(); searchRows.clear(); iconPreview = null; iconSummary = null;
-            showSectionError(e);
+            recoverAfterSectionFailure(e);
+        }
+    }
+
+    private void recoverAfterSectionFailure(RuntimeException sectionError) {
+        try {
+            showSectionError(sectionError);
+            return;
+        } catch (RuntimeException recoveryError) {
+            android.util.Log.e("TweakSettings", "Section error screen failed", recoveryError);
+        }
+        try {
+            showDashboardSafely();
+            return;
+        } catch (RuntimeException dashboardError) {
+            android.util.Log.e("TweakSettings", "Settings dashboard recovery failed", dashboardError);
+        }
+        TextView fallback = new TextView(this);
+        fallback.setText("Settings could not load. Your saved preferences and files were not changed.");
+        fallback.setTextColor(Color.WHITE);
+        fallback.setBackgroundColor(background);
+        fallback.setPadding(dp(20), dp(24), dp(20), dp(24));
+        try {
+            setContentView(fallback);
+        } catch (RuntimeException fatalUiError) {
+            android.util.Log.e("TweakSettings", "Minimal Settings recovery failed", fatalUiError);
+            finish();
         }
     }
 
