@@ -83,7 +83,7 @@ class SettingsSectionNavigationRegression(unittest.TestCase):
         self.assertIn("try { buildDetail(); } catch (RuntimeException e)", self.source)
         self.assertIn("recoverAfterSectionFailure(e);", self.source)
         recovery = re.search(
-            r"private void recoverAfterSectionFailure\\(RuntimeException sectionError\\)\\s*\\{(.*?)\\n    \\}",
+            r"private void recoverAfterSectionFailure\(RuntimeException sectionError\)\s*\{(.*?)\n    \}",
             self.source, re.S,
         )
         self.assertIsNotNone(recovery)
