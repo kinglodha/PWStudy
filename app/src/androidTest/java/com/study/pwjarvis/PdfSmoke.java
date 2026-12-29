@@ -601,6 +601,10 @@ public final class PdfSmoke extends Instrumentation {
             prefs.edit().putString(key,"{\"note\":\"escaped \\\"page\\\":9\",\"page\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
             check(PdfViewport.load(app,id,page)!=null,
                     "Escaped key-like text inside a JSON string hid the real page number");
+            prefs.edit().putString(key,"{\"note\":{\"page\":9,\"rotation\":180},\"page\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
+            check(PdfViewport.load(app,id,page)!=null,
+                    "Nested JSON properties were mistaken for top-level viewport fields");
+
             prefs.edit().putString(key,"{\"page\":2.5,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
             check(PdfViewport.load(app,id,page)==null,
                     "Fractional page number was accepted as an integer");
