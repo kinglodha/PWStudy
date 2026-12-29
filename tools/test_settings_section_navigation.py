@@ -82,14 +82,12 @@ class SettingsSectionNavigationRegression(unittest.TestCase):
     def test_valid_section_failure_has_recovery_ui(self):
         self.assertIn("try { buildDetail(); } catch (RuntimeException e)", self.source)
         self.assertIn("recoverAfterSectionFailure(e);", self.source)
-        recovery = re.search(
-            r"private void recoverAfterSectionFailure\\(RuntimeException sectionError\\)\\s*\\{(.*?)\\n    \\}",
-            self.source, re.S,
-        )
-        self.assertIsNotNone(recovery)
-        self.assertIn("showSectionError(sectionError);", recovery.group(1))
-        self.assertIn("showDashboardSafely();", recovery.group(1))
-        self.assertIn("setContentView(fallback);", recovery.group(1))
+        recovery = self.source.split("private void recoverAfterSectionFailure", 1)[1].split(
+            "private void showSectionError", 1
+        )[0]
+        self.assertIn("showSectionError(sectionError);", recovery)
+        self.assertIn("showDashboardSafely();", recovery)
+        self.assertIn("setContentView(fallback);", recovery)
         self.assertIn('retry.setText("Retry")', self.source)
         self.assertIn('back.setText("Back to settings")', self.source)
 
