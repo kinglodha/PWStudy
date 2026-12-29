@@ -5,10 +5,13 @@ import java.util.ArrayDeque;
 
 /** Reads an exact numeric token from a top-level JSON property without matching nested keys. */
 final class PdfJsonNumberToken {
+    static final int MAX_JSON_LENGTH = 4096;
+    private static final int MAX_CONTAINER_DEPTH = 64;
     private PdfJsonNumberToken() {}
 
     static String findTopLevelNumber(String json, String field) throws Exception {
         if (json == null || field == null) throw new IllegalArgumentException("Missing JSON input");
+        if (json.length() > MAX_JSON_LENGTH) throw new IllegalArgumentException("Viewport JSON is too large");
         int pos = skipWhitespace(json, 0);
         if (pos >= json.length() || json.charAt(pos++) != '{') {
             throw new IllegalArgumentException("Expected JSON object");
@@ -95,6 +98,9 @@ final class PdfJsonNumberToken {
             if (value == '"') {
                 pos = stringEnd(text, pos);
             } else if (value == '{' || value == '[') {
+                if (expected.size() >= MAX_CONTAINER_DEPTH) {
+                    throw new IllegalArgumentException("Viewport JSON nesting is too deep");
+                }
                 expected.push(value == '{' ? '}' : ']');
                 pos++;
             } else if (value == '}' || value == ']') {
