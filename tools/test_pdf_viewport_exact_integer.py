@@ -23,7 +23,6 @@ class PdfViewportExactIntegerTests(unittest.TestCase):
     def test_integer_conversion_uses_exact_decimal_representation(self):
         body = method(VIEWPORT, "private static int exactInt(")
         self.assertIn("new java.math.BigDecimal(token).intValueExact()", body)
-        self.assertIn("new java.math.BigDecimal(token).intValueExact()", body)
         self.assertIn('findTopLevelNumber(json,"page")', VIEWPORT)
         self.assertIn('findTopLevelNumber(json,"rotation")', VIEWPORT)
         self.assertNotIn("Pattern.compile(property)", body)
