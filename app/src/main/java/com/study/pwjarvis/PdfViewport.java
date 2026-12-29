@@ -38,12 +38,9 @@ final class PdfViewport {
     private static boolean validUnit(float value) {
         return !Float.isNaN(value) && !Float.isInfinite(value) && value>=0f && value<=1f;
     }
-    private static int exactInt(JSONObject value,String json,String field) throws Exception {
+    private static int exactInt(JSONObject value,String token,String field) throws Exception {
         Object raw=value.get(field);
         if(!(raw instanceof Number)) throw new IllegalArgumentException("Expected integer: "+field);
-        // Parse only top-level properties. Regex scanning can mistake nested keys
-        // for duplicates or accept a nested value as the requested viewport field.
-        String token=PdfJsonNumberToken.findTopLevelNumber(json,field);
         try {
             return new java.math.BigDecimal(token).intValueExact();
         } catch (NumberFormatException | ArithmeticException invalid) {
@@ -55,10 +52,13 @@ final class PdfViewport {
         try {
             String json=prefs(c).getString(key(id),null);
             if(json==null) return null;
+            // Preflight bounds nesting and size before org.json recursively parses persisted data.
+            String pageToken=PdfJsonNumberToken.findTopLevelNumber(json,"page");
+            String rotationToken=PdfJsonNumberToken.findTopLevelNumber(json,"rotation");
             JSONObject value=new JSONObject(json);
-            if(exactInt(value,json,"page")!=page) return null;
+            if(exactInt(value,pageToken,"page")!=page) return null;
             float zoom=(float)value.getDouble("zoom"),x=(float)value.getDouble("x"),y=(float)value.getDouble("y");
-            int rotation=exactInt(value,json,"rotation");
+            int rotation=exactInt(value,rotationToken,"rotation");
             if(!validZoom(zoom) || !validUnit(x) || !validUnit(y)
                     || rotation<0 || rotation>=360 || rotation%90!=0) return null;
             Bundle b=new Bundle();
