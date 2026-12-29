@@ -88,6 +88,16 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn('replaceAll("\\\\s+", " ")', helper)
         self.assertIn("Locale.ROOT", helper)
 
+    def test_dashboard_search_normalizes_card_text_and_keywords(self):
+        dashboard = SETTINGS.split("private void showDashboardSafely()", 1)[1].split(
+            "private static String normalizeSearchText", 1
+        )[0]
+        self.assertIn(
+            'String haystack = normalizeSearchText(terms[0]+(deep.isChecked()?" "+terms[1]:""));',
+            dashboard,
+        )
+        self.assertIn('normalizeSearchText(search.getText().toString())', dashboard)
+
     def test_detail_picker_search_uses_same_punctuation_normalization(self):
         detail = SETTINGS.split("search.addTextChangedListener", 1)[1].split(
             "screen.requestFocus();", 1
