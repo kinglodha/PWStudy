@@ -22,7 +22,10 @@ def method(source, signature):
 class PdfViewportExactIntegerTests(unittest.TestCase):
     def test_integer_conversion_uses_exact_decimal_representation(self):
         body = method(VIEWPORT, "private static int exactInt(")
-        self.assertIn("new java.math.BigDecimal(raw.toString()).intValueExact()", body)
+        self.assertIn("new java.math.BigDecimal(token).intValueExact()", body)
+        self.assertIn("matcher.group(1)", body)
+        self.assertIn("Pattern.compile(property).matcher(json)", body)
+        self.assertIn("Duplicate integer field", body)
         self.assertNotIn("doubleValue()", body)
 
     def test_fraction_and_out_of_range_values_are_rejected(self):
@@ -33,7 +36,9 @@ class PdfViewportExactIntegerTests(unittest.TestCase):
     def test_only_json_numbers_are_accepted(self):
         body = method(VIEWPORT, "private static int exactInt(")
         self.assertIn("raw instanceof Number", body)
-        self.assertLess(body.index("raw instanceof Number"), body.index("raw.toString()"))
+        self.assertLess(body.index("raw instanceof Number"), body.index("Pattern.compile(property)"))
+        self.assertIn('exactInt(value,json,"page")', VIEWPORT)
+        self.assertIn('exactInt(value,json,"rotation")', VIEWPORT)
 
 
 if __name__ == "__main__":
