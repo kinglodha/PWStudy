@@ -628,14 +628,14 @@ public final class PdfSmoke extends Instrumentation {
             prefs.edit().putString(key,"{\"note\":"+mixedNested+",\"page\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
             check(PdfViewport.load(app,id,page)!=null,
                     "Valid mixed object/array nesting at the supported depth was rejected");
-            prefs.edit().putString(key,"{\\"note\\":\\"brackets ] } { [ and escaped \\\\" quote\\",\\"page\\":2,\\"rotation\\":90,\\"fit\\":true,\\"zoom\\":2.5,\\"x\\":0.25,\\"y\\":0.75}").commit();
+            prefs.edit().putString(key,"{\"note\":\"brackets ] } { [ and escaped \\\" quote\",\"page\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
             check("2".equals(PdfJsonNumberToken.findTopLevelNumber(
                     prefs.getString(key,null),"page")),
                     "Brackets or escaped quotes inside strings corrupted token scanning");
             boolean mismatchedRejected=false;
             try {
                 PdfJsonNumberToken.findTopLevelNumber(
-                        "{\\"note\\":[{\\"n\\":0]],\\"page\\":2,\\"rotation\\":90}", "page");
+                        "{\"note\":[{\"n\":0]],\"page\":2,\"rotation\":90}", "page");
             } catch (Exception expected) { mismatchedRejected=true; }
             check(mismatchedRejected,
                     "Mismatched JSON object/array delimiters passed structural preflight");
