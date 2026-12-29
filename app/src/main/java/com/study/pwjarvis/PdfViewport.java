@@ -38,13 +38,18 @@ final class PdfViewport {
     private static boolean validUnit(float value) {
         return !Float.isNaN(value) && !Float.isInfinite(value) && value>=0f && value<=1f;
     }
-    private static int exactInt(JSONObject value,String field) throws Exception {
+    private static int exactInt(JSONObject value,String json,String field) throws Exception {
         Object raw=value.get(field);
         if(!(raw instanceof Number)) throw new IllegalArgumentException("Expected integer: "+field);
+        // JSONObject may represent decimal tokens as Double on Android. Read the
+        // original token too, so 2.0000000000000001 cannot become 2.0 first.
+        String property="\\""+java.util.regex.Pattern.quote(field)+"\\"\\s*:\\s*(-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)";
+        java.util.regex.Matcher matcher=java.util.regex.Pattern.compile(property).matcher(json);
+        if(!matcher.find()) throw new IllegalArgumentException("Missing integer token: "+field);
+        String token=matcher.group(1);
+        if(matcher.find()) throw new IllegalArgumentException("Duplicate integer field: "+field);
         try {
-            // BigDecimal preserves the exact JSON number; doubleValue() can round
-            // a fractional value close to an integer and incorrectly accept it.
-            return new java.math.BigDecimal(raw.toString()).intValueExact();
+            return new java.math.BigDecimal(token).intValueExact();
         } catch (NumberFormatException | ArithmeticException invalid) {
             throw new IllegalArgumentException("Expected exact integer: "+field, invalid);
         }
@@ -55,9 +60,9 @@ final class PdfViewport {
             String json=prefs(c).getString(key(id),null);
             if(json==null) return null;
             JSONObject value=new JSONObject(json);
-            if(exactInt(value,"page")!=page) return null;
+            if(exactInt(value,json,"page")!=page) return null;
             float zoom=(float)value.getDouble("zoom"),x=(float)value.getDouble("x"),y=(float)value.getDouble("y");
-            int rotation=exactInt(value,"rotation");
+            int rotation=exactInt(value,json,"rotation");
             if(!validZoom(zoom) || !validUnit(x) || !validUnit(y)
                     || rotation<0 || rotation>=360 || rotation%90!=0) return null;
             Bundle b=new Bundle();
