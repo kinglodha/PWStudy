@@ -41,13 +41,13 @@ final class PdfViewport {
     private static int exactInt(JSONObject value,String field) throws Exception {
         Object raw=value.get(field);
         if(!(raw instanceof Number)) throw new IllegalArgumentException("Expected integer: "+field);
-        double number=((Number)raw).doubleValue();
-        if(Double.isNaN(number) || Double.isInfinite(number)
-                || number<Integer.MIN_VALUE || number>Integer.MAX_VALUE
-                || number!=Math.rint(number)) {
-            throw new IllegalArgumentException("Expected exact integer: "+field);
+        try {
+            // BigDecimal preserves the exact JSON number; doubleValue() can round
+            // a fractional value close to an integer and incorrectly accept it.
+            return new java.math.BigDecimal(raw.toString()).intValueExact();
+        } catch (NumberFormatException | ArithmeticException invalid) {
+            throw new IllegalArgumentException("Expected exact integer: "+field, invalid);
         }
-        return (int)number;
     }
     static Bundle load(Context c,String id,int page) {
         if (!PdfRecentHistory.isValidId(id) || page < 0) return null;
