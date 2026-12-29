@@ -16,6 +16,16 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
         self.assertIn('echo "persistent=false" >> "$GITHUB_OUTPUT"', step)
         self.assertIn("one-run key for emulator tests only", step)
 
+    def test_certificate_pin_without_keystore_fails_closed(self):
+        step = WORKFLOW.split(
+            "- name: Load or create an isolated Tweak Dev test signing key", 1
+        )[1].split("- uses: actions/setup-java", 1)[0]
+        self.assertIn('if [[ "$present" == 0 ]]; then', step)
+        self.assertIn('if [[ -n "$DEV_CERT_SHA256" ]]; then', step)
+        self.assertIn("certificate pin is configured without its keystore secrets", step)
+        self.assertIn("exit 1", step)
+        self.assertLess(step.index('if [[ -n "$DEV_CERT_SHA256" ]]; then'), step.index("keytool -genkeypair"))
+
     def test_partial_persistent_configuration_fails_closed(self):
         step = WORKFLOW.split(
             "- name: Load or create an isolated Tweak Dev test signing key", 1
