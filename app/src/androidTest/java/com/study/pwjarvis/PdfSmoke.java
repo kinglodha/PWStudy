@@ -604,6 +604,12 @@ public final class PdfSmoke extends Instrumentation {
             prefs.edit().putString(key,"{\"page\":2,\"rotation\":90.5,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
             check(PdfViewport.load(app,id,page)==null,
                     "Fractional rotation was accepted as a right angle");
+            prefs.edit().putString(key,"{\"page\":2.0000000000000001,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
+            check(PdfViewport.load(app,id,page)==null,
+                    "Precision-loss fractional page was rounded to an integer");
+            prefs.edit().putString(key,"{\"page\":2,\"rotation\":90.000000000000001,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
+            check(PdfViewport.load(app,id,page)==null,
+                    "Precision-loss fractional rotation was rounded to an integer");
             prefs.edit().putString(key,"{\"page\":2147483648,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
             check(PdfViewport.load(app,id,page)==null,
                     "Out-of-range page integer was accepted");
