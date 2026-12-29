@@ -545,7 +545,7 @@ public final class PdfSmoke extends Instrumentation {
         throw new AssertionError("Timed out waiting for accessibility text: " + expected);
     }
 
-    private void testViewportPersistence() {
+    private void testViewportPersistence() throws Exception {
         final String id="content://com.study.tweek.ci/document/ci-viewport-malformed-state.pdf";
         final int page=2;
         android.content.SharedPreferences prefs=app.getSharedPreferences("pwstudy_pdf_settings",Context.MODE_PRIVATE);
