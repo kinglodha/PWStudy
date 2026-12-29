@@ -417,6 +417,15 @@ public final class PdfSmoke extends Instrumentation {
             LauncherIcons.select(app, LauncherIcons.ORIGINAL);
             check(LauncherIcons.ORIGINAL.equals(LauncherIcons.current(app)),
                     "Android did not restore the default launcher alias");
+            boolean unknownAliasRejected = false;
+            try {
+                LauncherIcons.select(app, "com.study.pwjarvis.TweakUnknownLauncher");
+            } catch (IllegalArgumentException expected) {
+                unknownAliasRejected = true;
+            }
+            check(unknownAliasRejected, "Unknown launcher alias was accepted");
+            check(LauncherIcons.ORIGINAL.equals(LauncherIcons.current(app)),
+                    "Rejected launcher alias changed the active icon");
         } finally {
             LauncherIcons.select(app, original);
         }
