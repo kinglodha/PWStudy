@@ -94,6 +94,13 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
         self.assertIn("keytool -exportcert", fallback)
         self.assertIn("TWEAK_DEV_SIGNING_PERSISTENT", device)
 
+    def test_signing_report_distinguishes_ephemeral_from_persistent_identity(self):
+        script = (ROOT / "tools" / "sign_dev_apk.sh").read_text(encoding="utf-8")
+        self.assertIn('if [[ "${TWEAK_DEV_SIGNING_PERSISTENT:-false}" == true ]]', script)
+        self.assertIn("Verified persistent Dev signer", script)
+        self.assertIn("Verified one-run Dev signer", script)
+        self.assertIn("not update-stable", script)
+
     def test_signing_documentation_requires_independent_repository_pin(self):
         doc = (ROOT / "docs" / "TWEAK_DEV_SIGNING.md").read_text(encoding="utf-8")
         self.assertIn("TWEAK_DEV_SIGNING_CERT_SHA256", doc)
