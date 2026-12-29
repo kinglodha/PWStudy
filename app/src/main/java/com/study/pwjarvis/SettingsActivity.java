@@ -484,7 +484,7 @@ public class SettingsActivity extends Activity {
             int matches = 0;
             for (View item : items) {
                 String[] terms = (String[]) item.getTag();
-                String haystack = (terms[0]+(deep.isChecked()?" "+terms[1]:"")).toLowerCase(Locale.ROOT);
+                String haystack = normalizeSearchText(terms[0]+(deep.isChecked()?" "+terms[1]:""));
                 boolean match = true;
                 for (String token : q.split("\\s+")) if (!haystack.contains(token)) { match=false; break; }
                 item.setVisibility(match?View.VISIBLE:View.GONE);
