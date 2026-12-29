@@ -24,6 +24,9 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDoc
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Uses only a synthetic PDF on a clean CI emulator with an isolated development package. */
 public final class PdfSmoke extends Instrumentation {
@@ -145,6 +148,7 @@ public final class PdfSmoke extends Instrumentation {
                     close(library);
                 }
                 testRecentHistory(file);
+                testConcurrentRecentHistoryRecords();
                 testRecentHistoryReadFailure(file);
                 testSettingsRecovery();
                 testViewportPersistence();
@@ -347,6 +351,55 @@ public final class PdfSmoke extends Instrumentation {
         check(!history.contains("recent:"+lateUri) && !history.contains("recent_name:"+lateUri),
                 "Late rename callback recreated forgotten metadata");
         check(original.isFile(),"Late rename callback changed the source PDF");
+    }
+
+
+    // Concurrent PDF opens must not overwrite one another's Recent history entries.
+    private void testConcurrentRecentHistoryRecords() throws Exception {
+        final int writers = 12;
+        SharedPreferences history = app.getSharedPreferences(
+                "smoke_recent_concurrent", Context.MODE_PRIVATE);
+        history.edit().clear().commit();
+        Context isolated = new android.content.ContextWrapper(app) {
+            @Override public SharedPreferences getSharedPreferences(String name, int mode) {
+                return history;
+            }
+        };
+        CountDownLatch ready = new CountDownLatch(writers);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread[] threads = new Thread[writers];
+        java.util.Set<String> expected = new java.util.HashSet<>();
+        for (int i = 0; i < writers; i++) {
+            final String id = "content://" + app.getPackageName()
+                    + ".provider/document/concurrent-" + i + ".pdf";
+            expected.add(id);
+            threads[i] = new Thread(() -> {
+                ready.countDown();
+                try {
+                    if (!start.await(5, TimeUnit.SECONDS)) {
+                        throw new AssertionError("Concurrent Recent PDF start timed out");
+                    }
+                    PdfRecentHistory.record(isolated, id, "Concurrent " + id);
+                } catch (Throwable error) {
+                    failure.compareAndSet(null, error);
+                }
+            }, "recent-pdf-writer-" + i);
+            threads[i].start();
+        }
+        check(ready.await(5, TimeUnit.SECONDS), "Recent PDF writers did not become ready");
+        start.countDown();
+        for (Thread thread : threads) {
+            thread.join(5000L);
+            check(!thread.isAlive(), "Recent PDF writer did not finish");
+        }
+        if (failure.get() != null) {
+            throw new AssertionError("Concurrent Recent PDF recording failed", failure.get());
+        }
+        java.util.Set<String> actual = history.getStringSet("recent", java.util.Collections.emptySet());
+        check(expected.equals(actual), "Concurrent PDF opens lost Recent history entries");
+        check(expected.equals(new java.util.HashSet<>(PdfRecentHistory.ids(isolated))),
+                "Concurrent PDF opens were not all visible in Recent PDFs");
     }
 
 
