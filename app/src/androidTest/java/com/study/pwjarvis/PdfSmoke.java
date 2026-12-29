@@ -604,6 +604,12 @@ public final class PdfSmoke extends Instrumentation {
             prefs.edit().putString(key,"{\"note\":{\"page\":9,\"rotation\":180},\"page\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
             check(PdfViewport.load(app,id,page)!=null,
                     "Nested JSON properties were mistaken for top-level viewport fields");
+            prefs.edit().putString(key,"{\"p\\u0061ge\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
+            check(PdfViewport.load(app,id,page)!=null,
+                    "Escaped JSON property name was not decoded");
+            prefs.edit().putString(key,"{\"page\":2,\"p\\u0061ge\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
+            check(PdfViewport.load(app,id,page)==null,
+                    "Duplicate decoded top-level page property was accepted");
 
             prefs.edit().putString(key,"{\"page\":2.5,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
             check(PdfViewport.load(app,id,page)==null,
