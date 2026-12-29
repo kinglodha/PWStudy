@@ -615,6 +615,11 @@ public final class PdfSmoke extends Instrumentation {
             prefs.edit().putString(key,"{\"note\":"+deeplyNested+",\"page\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
             check(PdfViewport.load(app,id,page)==null,
                     "Overly deep saved viewport JSON was parsed");
+            StringBuilder boundaryNested=new StringBuilder("0");
+            for(int depth=0;depth<64;depth++) boundaryNested.insert(0,"{\"n\":").append('}');
+            prefs.edit().putString(key,"{\"note\":"+boundaryNested+",\"page\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
+            check(PdfViewport.load(app,id,page)!=null,
+                    "Valid viewport at the maximum supported nesting depth was rejected");
             StringBuilder oversized=new StringBuilder("{\"note\":\"");
             for(int size=0;size<4200;size++) oversized.append('x');
             oversized.append("\",\"page\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}");
