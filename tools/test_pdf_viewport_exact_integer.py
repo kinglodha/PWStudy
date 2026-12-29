@@ -28,12 +28,16 @@ class PdfViewportExactIntegerTests(unittest.TestCase):
         self.assertIn("Duplicate integer field", (ROOT / "app/src/main/java/com/study/pwjarvis/PdfJsonNumberToken.java").read_text())
         self.assertNotIn("doubleValue()", body)
 
-    def test_token_scanner_tracks_json_structure(self):
+    def test_token_scanner_tracks_json_structure_and_bounds_input(self):
         scanner = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfJsonNumberToken.java").read_text()
+        viewport = method(VIEWPORT, "static Bundle load(")
         self.assertIn("stringEnd(json, pos)", scanner)
         self.assertIn("valueEnd(json, pos)", scanner)
         self.assertIn("ArrayDeque<Character>", scanner)
         self.assertIn("field.equals(key)", scanner)
+        self.assertIn("MAX_JSON_LENGTH = 4096", scanner)
+        self.assertIn("MAX_CONTAINER_DEPTH = 64", scanner)
+        self.assertLess(viewport.index("findTopLevelNumber"), viewport.index("new JSONObject(json)"))
 
     def test_fraction_and_out_of_range_values_are_rejected(self):
         body = method(VIEWPORT, "private static int exactInt(")
