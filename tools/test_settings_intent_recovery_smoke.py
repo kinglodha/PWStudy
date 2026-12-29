@@ -56,6 +56,9 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn("catch (RuntimeException dashboardError)", recovery)
         self.assertIn("Settings could not load.", recovery)
         self.assertIn("setContentView(fallback)", recovery)
+        fallback_setup = recovery.split("TextView fallback", 1)[0]
+        self.assertIn("try {", fallback_setup)
+        self.assertIn("catch (RuntimeException fatalUiError)", recovery)
         self.assertIn("finish()", recovery)
 
     def test_settings_detail_back_clears_stale_section_extra(self):
