@@ -44,7 +44,7 @@ final class PdfViewport {
         // JSONObject may represent decimal tokens as Double on Android. Read the
         // original token too, so 2.0000000000000001 cannot become 2.0 first.
         // Ignore key-like text inside escaped JSON string values.
-        String property="(?<!\\\\)\\\""+java.util.regex.Pattern.quote(field)+"\\\"\\\\s*:\\\\s*(-?(?:0|[1-9][0-9]*)(?:\\\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)";
+        String property="(?<!\\\\)\""+java.util.regex.Pattern.quote(field)+"\"\\s*:\\s*(-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)";
         java.util.regex.Matcher matcher=java.util.regex.Pattern.compile(property).matcher(json);
         if(!matcher.find()) throw new IllegalArgumentException("Missing integer token: "+field);
         String token=matcher.group(1);
