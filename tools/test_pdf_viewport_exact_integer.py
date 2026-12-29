@@ -26,6 +26,7 @@ class PdfViewportExactIntegerTests(unittest.TestCase):
         self.assertIn("matcher.group(1)", body)
         self.assertIn("Pattern.compile(property).matcher(json)", body)
         self.assertIn("Duplicate integer field", body)
+        self.assertIn("(?<!", body)
         self.assertNotIn("doubleValue()", body)
 
     def test_fraction_and_out_of_range_values_are_rejected(self):
