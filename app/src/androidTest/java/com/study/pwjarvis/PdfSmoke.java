@@ -149,6 +149,7 @@ public final class PdfSmoke extends Instrumentation {
                 }
                 testRecentHistory(file);
                 testConcurrentRecentHistoryRecords();
+                testLauncherAliasSwitch();
                 testRecentHistoryReadFailure(file);
                 testSettingsRecovery();
                 testViewportPersistence();
@@ -402,6 +403,24 @@ public final class PdfSmoke extends Instrumentation {
                 "Concurrent PDF opens were not all visible in Recent PDFs");
     }
 
+
+    // Exercise Android's real PackageManager launcher-alias switch on the isolated Dev package.
+    // Restore the initial alias even when an assertion fails so later smoke checks keep a valid launcher.
+    private void testLauncherAliasSwitch() {
+        String original = LauncherIcons.current(app);
+        check(LauncherIcons.ORIGINAL.equals(original) || LauncherIcons.MINIMAL.equals(original),
+                "Current launcher alias is not recognized: " + original);
+        try {
+            LauncherIcons.select(app, LauncherIcons.MINIMAL);
+            check(LauncherIcons.MINIMAL.equals(LauncherIcons.current(app)),
+                    "Android did not report the minimal launcher alias after selection");
+            LauncherIcons.select(app, LauncherIcons.ORIGINAL);
+            check(LauncherIcons.ORIGINAL.equals(LauncherIcons.current(app)),
+                    "Android did not restore the default launcher alias");
+        } finally {
+            LauncherIcons.select(app, original);
+        }
+    }
 
     private void testRecentHistoryReadFailure(File original) {
         Context unavailable = new android.content.ContextWrapper(app) {
