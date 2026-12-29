@@ -80,12 +80,14 @@ public class SettingsActivity extends Activity {
         } catch (RuntimeException dashboardError) {
             android.util.Log.e("TweakSettings", "Settings dashboard recovery failed", dashboardError);
         }
-        TextView fallback = new TextView(this);
-        fallback.setText("Settings could not load. Your saved preferences and files were not changed.");
-        fallback.setTextColor(Color.WHITE);
-        fallback.setBackgroundColor(background);
-        fallback.setPadding(dp(20), dp(24), dp(20), dp(24));
         try {
+            // Keep construction and styling inside the final guard too: OEM UI
+            // implementations can fail before setContentView is reached.
+            TextView fallback = new TextView(this);
+            fallback.setText("Settings could not load. Your saved preferences and files were not changed.");
+            fallback.setTextColor(Color.WHITE);
+            fallback.setBackgroundColor(background);
+            fallback.setPadding(dp(20), dp(24), dp(20), dp(24));
             setContentView(fallback);
         } catch (RuntimeException fatalUiError) {
             android.util.Log.e("TweakSettings", "Minimal Settings recovery failed", fatalUiError);
