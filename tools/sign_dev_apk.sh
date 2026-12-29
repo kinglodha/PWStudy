@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sign the disposable Dev package with the configured stable Dev identity.
+# Sign the disposable Dev package and verify its configured certificate identity.
 set -euo pipefail
 apk=${1:?unsigned Dev APK required}
 version=${2:?expected Dev version code required}
@@ -27,4 +27,8 @@ grep -F "package: name='com.study.tweek.dev' versionCode='$version'" "$stage.bad
 grep -Fx "application-label:'Tweak Dev'" "$stage.badging"
 grep -q '^application-debuggable' "$stage.badging" || { echo 'Dev APK must remain debuggable' >&2; exit 1; }
 mv "$stage" "$apk"
-echo "Verified persistent Dev signer $actual"
+if [[ "${TWEAK_DEV_SIGNING_PERSISTENT:-false}" == true ]]; then
+  echo "Verified persistent Dev signer $actual"
+else
+  echo "Verified one-run Dev signer $actual (emulator only; not update-stable)"
+fi
