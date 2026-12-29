@@ -43,7 +43,7 @@ class PdfViewportExactIntegerTests(unittest.TestCase):
     def test_only_json_numbers_are_accepted(self):
         body = method(VIEWPORT, "private static int exactInt(")
         self.assertIn("raw instanceof Number", body)
-        self.assertLess(body.index("raw instanceof Number"), body.index("Pattern.compile(property)"))
+        self.assertLess(body.index("raw instanceof Number"), body.index("PdfJsonNumberToken.findTopLevelNumber"))
         self.assertIn('exactInt(value,json,"page")', VIEWPORT)
         self.assertIn('exactInt(value,json,"rotation")', VIEWPORT)
 
