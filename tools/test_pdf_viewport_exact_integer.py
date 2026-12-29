@@ -23,11 +23,17 @@ class PdfViewportExactIntegerTests(unittest.TestCase):
     def test_integer_conversion_uses_exact_decimal_representation(self):
         body = method(VIEWPORT, "private static int exactInt(")
         self.assertIn("new java.math.BigDecimal(token).intValueExact()", body)
-        self.assertIn("matcher.group(1)", body)
-        self.assertIn("Pattern.compile(property).matcher(json)", body)
-        self.assertIn("Duplicate integer field", body)
-        self.assertIn("(?<!", body)
+        self.assertIn("PdfJsonNumberToken.findTopLevelNumber(json,field)", body)
+        self.assertNotIn("Pattern.compile(property)", body)
+        self.assertIn("Duplicate integer field", (ROOT / "app/src/main/java/com/study/pwjarvis/PdfJsonNumberToken.java").read_text())
         self.assertNotIn("doubleValue()", body)
+
+    def test_token_scanner_tracks_json_structure(self):
+        scanner = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfJsonNumberToken.java").read_text()
+        self.assertIn("stringEnd(json, pos)", scanner)
+        self.assertIn("valueEnd(json, pos)", scanner)
+        self.assertIn("ArrayDeque<Character>", scanner)
+        self.assertIn("field.equals(key)", scanner)
 
     def test_fraction_and_out_of_range_values_are_rejected(self):
         body = method(VIEWPORT, "private static int exactInt(")
