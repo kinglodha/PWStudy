@@ -911,6 +911,10 @@ public class SettingsActivity extends Activity {
         } catch (Exception error) {
             android.util.Log.e("TweakSettings", "Could not create gallery shortcut", error);
             notifyUser("Could not create this shortcut. Your app icon and files were not changed.");
+        } finally {
+            // ShortcutManagerCompat has synchronously marshalled the shortcut request.
+            // Release the decoded image on both accepted and rejected requests.
+            if (!bitmap.isRecycled()) bitmap.recycle();
         }
     }
 
