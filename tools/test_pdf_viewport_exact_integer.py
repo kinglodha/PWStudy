@@ -23,7 +23,9 @@ class PdfViewportExactIntegerTests(unittest.TestCase):
     def test_integer_conversion_uses_exact_decimal_representation(self):
         body = method(VIEWPORT, "private static int exactInt(")
         self.assertIn("new java.math.BigDecimal(token).intValueExact()", body)
-        self.assertIn("PdfJsonNumberToken.findTopLevelNumber(json,field)", body)
+        self.assertIn("new java.math.BigDecimal(token).intValueExact()", body)
+        self.assertIn('findTopLevelNumber(json,"page")', VIEWPORT)
+        self.assertIn('findTopLevelNumber(json,"rotation")', VIEWPORT)
         self.assertNotIn("Pattern.compile(property)", body)
         self.assertIn("Duplicate integer field", (ROOT / "app/src/main/java/com/study/pwjarvis/PdfJsonNumberToken.java").read_text())
         self.assertNotIn("doubleValue()", body)
@@ -47,9 +49,9 @@ class PdfViewportExactIntegerTests(unittest.TestCase):
     def test_only_json_numbers_are_accepted(self):
         body = method(VIEWPORT, "private static int exactInt(")
         self.assertIn("raw instanceof Number", body)
-        self.assertLess(body.index("raw instanceof Number"), body.index("PdfJsonNumberToken.findTopLevelNumber"))
-        self.assertIn('exactInt(value,json,"page")', VIEWPORT)
-        self.assertIn('exactInt(value,json,"rotation")', VIEWPORT)
+        self.assertLess(body.index("raw instanceof Number"), body.index("new java.math.BigDecimal(token)"))
+        self.assertIn('exactInt(value,pageToken,"page")', VIEWPORT)
+        self.assertIn('exactInt(value,rotationToken,"rotation")', VIEWPORT)
 
 
 if __name__ == "__main__":
