@@ -46,6 +46,18 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn("showDashboardSafely();", SETTINGS)
         self.assertIn("!isKnownSection(section)", SETTINGS)
 
+    def test_section_error_screen_failure_falls_back_without_crashing_settings(self):
+        recovery = SETTINGS.split("private void recoverAfterSectionFailure", 1)[1].split(
+            "private void showSectionError", 1
+        )[0]
+        self.assertIn("showSectionError(sectionError)", recovery)
+        self.assertIn("catch (RuntimeException recoveryError)", recovery)
+        self.assertIn("showDashboardSafely()", recovery)
+        self.assertIn("catch (RuntimeException dashboardError)", recovery)
+        self.assertIn("Settings could not load.", recovery)
+        self.assertIn("setContentView(fallback)", recovery)
+        self.assertIn("finish()", recovery)
+
     def test_settings_detail_back_clears_stale_section_extra(self):
         back = SETTINGS.split("private void returnToDashboard()", 1)[1].split(
             "private void buildDetail()", 1
