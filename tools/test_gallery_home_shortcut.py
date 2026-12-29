@@ -79,6 +79,14 @@ class GalleryHomeShortcutRegression(unittest.TestCase):
         self.assertIn("new Intent(this, MainActivity.class)", method)
         self.assertIn('setShortLabel("TWEAK")', method)
 
+    def test_decoded_bitmap_is_recycled_after_shortcut_request(self):
+        method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
+            "private void changeLauncher", 1)[0]
+        self.assertIn("finally {", method)
+        self.assertIn("if (!bitmap.isRecycled()) bitmap.recycle();", method)
+        self.assertLess(method.index("ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)"),
+                        method.index("bitmap.recycle();"))
+
     def test_gallery_shortcut_does_not_claim_to_change_app_drawer_icon(self):
         self.assertIn("App drawer icons use packaged artwork.", SOURCE)
         self.assertIn("Create home shortcut from photo", SOURCE)
