@@ -15,7 +15,7 @@ test -x "$signer" && test -x "$aapt" || exit 1
 cert=$(keytool -exportcert -keystore "$TWEAK_DEV_KEYSTORE_PATH" -storepass:env TWEAK_DEV_KEYSTORE_PASSWORD -alias "$TWEAK_DEV_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
 [[ "$cert" == "$pin" ]] || { echo 'Dev keystore certificate mismatch' >&2; exit 1; }
 stage=$(mktemp "${TMPDIR:-/tmp}/tweak-dev-XXXXXX.apk")
-trap 'rm -f "$stage"' EXIT
+trap 'rm -f "$stage" "$stage.cert" "$stage.badging"' EXIT
 "$signer" sign --ks "$TWEAK_DEV_KEYSTORE_PATH" --ks-key-alias "$TWEAK_DEV_KEY_ALIAS" \
   --ks-pass env:TWEAK_DEV_KEYSTORE_PASSWORD --key-pass env:TWEAK_DEV_KEY_PASSWORD \
   --out "$stage" "$apk"
