@@ -7,7 +7,7 @@ import android.content.SharedPreferences;
 public final class PdfReadingProgress {
     private PdfReadingProgress(){}
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("pdf_reading_progress_v1",Context.MODE_PRIVATE);}
-    public static void record(Context c,String id,int page,int total){
+    public static synchronized void record(Context c,String id,int page,int total){
         if(!PdfRecentHistory.isValidId(id)||total<=0||page<0||page>=total)return;
         // Position is not proof the document has been completely read.
         int percent=(int)Math.round(100.0*(page+1)/total);
@@ -26,7 +26,7 @@ public final class PdfReadingProgress {
             return 0;
         }
     }
-    public static void move(Context c,String oldId,String newId){
+    public static synchronized void move(Context c,String oldId,String newId){
         if(!PdfRecentHistory.isValidId(oldId)||!PdfRecentHistory.isValidId(newId)||oldId.equals(newId))return;
         try {
             SharedPreferences p=prefs(c);
