@@ -238,6 +238,8 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         helper = SOURCE.split("static String safeDisplayName", 1)[1].split(
             "/** Accept device-local paths", 1)[0]
         self.assertIn("value.codePointAt(offset)", helper)
+        self.assertIn("Character.MIN_SURROGATE", helper)
+        self.assertIn("Character.MAX_SURROGATE", helper)
         self.assertIn("Character.isISOControl(codePoint)", helper)
         self.assertIn("cleaned.length() + width > MAX_DISPLAY_NAME_LENGTH", helper)
         self.assertIn("safeDisplayName((String) value)", SOURCE)
@@ -251,6 +253,8 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
     def test_android_smoke_covers_provider_and_legacy_display_names(self):
         self.assertIn("Recent PDF display name retained provider control characters", SMOKE)
         self.assertIn("Recent PDF display name was not bounded", SMOKE)
+        self.assertIn("Recent PDF display name retained isolated UTF-16 surrogates", SMOKE)
+        self.assertIn("new char[]{'A', (char) 0xD800, 'B', (char) 0xDC00, 'C'}", SMOKE)
         self.assertIn("Unsafe legacy display name was not sanitized on read", SMOKE)
         self.assertIn("Renamed Recent PDF title retained provider control characters", SMOKE)
 
