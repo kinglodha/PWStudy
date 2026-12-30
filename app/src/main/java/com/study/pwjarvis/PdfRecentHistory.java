@@ -10,6 +10,23 @@ import java.util.*;
 public final class PdfRecentHistory {
     private PdfRecentHistory() {}
     private static final int MAX_ID_LENGTH = 8192;
+    private static final int MAX_DISPLAY_NAME_LENGTH = 512;
+
+    /** Bound untrusted provider titles and remove control characters before UI/storage use. */
+    static String safeDisplayName(String value) {
+        if (value == null) return null;
+        StringBuilder cleaned = new StringBuilder(Math.min(value.length(), MAX_DISPLAY_NAME_LENGTH));
+        for (int offset = 0; offset < value.length() && cleaned.length() < MAX_DISPLAY_NAME_LENGTH;) {
+            int codePoint = value.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (Character.isISOControl(codePoint)) continue;
+            int width = Character.charCount(codePoint);
+            if (cleaned.length() + width > MAX_DISPLAY_NAME_LENGTH) break;
+            cleaned.appendCodePoint(codePoint);
+        }
+        String result = cleaned.toString().trim();
+        return result.isEmpty() ? null : result;
+    }
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("pdf_manager", Context.MODE_PRIVATE);
     }
@@ -161,10 +178,10 @@ public final class PdfRecentHistory {
             Map<String, ?> snapshot = prefs(c).getAll();
             if (snapshot == null) return "PDF";
             Object value = snapshot.get("recent_name:" + id);
-            if (value instanceof String && !((String) value).isEmpty()) return (String) value;
-            String part = Uri.parse(id).getLastPathSegment();
-            if (part == null || part.isEmpty()) return "PDF";
-            return part.substring(part.lastIndexOf('/') + 1);
+            String stored = value instanceof String ? safeDisplayName((String) value) : null;
+            if (stored != null) return stored;
+            String part = safeDisplayName(Uri.parse(id).getLastPathSegment());
+            return part == null ? "PDF" : part;
         } catch (RuntimeException error) {
             Log.w("TweakRecentPdf", "Could not read PDF display name", error);
             return "PDF";
@@ -231,12 +248,15 @@ public final class PdfRecentHistory {
                 }
             }
             ids.add(id);
+            // Provider display names are untrusted metadata; bound and normalize
+            // them before they reach preferences or a TextView.
+            String displayName = safeDisplayName(name);
             // A caller may know the URI before its display name has loaded. Do not
             // erase an earlier useful title when that asynchronous lookup is empty.
             SharedPreferences.Editor edit = p.edit().putStringSet(key, ids)
                 .putLong("recent:" + id, System.currentTimeMillis());
-            if (name != null && !name.trim().isEmpty()) {
-                edit.putString("recent_name:" + id, name);
+            if (displayName != null) {
+                edit.putString("recent_name:" + id, displayName);
             }
             edit.apply();
         } catch (RuntimeException error) {
@@ -277,6 +297,7 @@ public final class PdfRecentHistory {
         if (!validId(oldId) || !validId(newId)) return;
         try {
             SharedPreferences p = prefs(c);
+        String displayName = safeDisplayName(name);
         // Read the stored set directly: ids(c) returns an empty list on a
         // preferences read failure, which must never become a destructive write.
         Map<String, ?> snapshot = p.getAll();
@@ -322,8 +343,8 @@ public final class PdfRecentHistory {
         if (oldId.equals(newId)) {
             // Ignore late metadata callbacks after this PDF was removed from history.
             if (!ids.contains(oldId)) return;
-            if (name != null && !name.trim().isEmpty()) {
-                p.edit().putString("recent_name:" + oldId, name).apply();
+            if (displayName != null) {
+                p.edit().putString("recent_name:" + oldId, displayName).apply();
             }
             return;
         }
@@ -378,18 +399,21 @@ public final class PdfRecentHistory {
             timestamp(metadata.get("recent:" + newId)));
         // Preserve a known display name if a file move/rename callback supplies
         // no title. Never discard the newer URI's existing name unnecessarily.
-        String displayName = name;
-        if (displayName == null || displayName.trim().isEmpty()) {
+        if (displayName == null) {
             Object current = metadata.get("recent_name:" + newId);
-            if (!(current instanceof String) || ((String) current).isEmpty()) {
+            String savedName = current instanceof String
+                ? safeDisplayName((String) current) : null;
+            if (savedName == null) {
                 current = metadata.get("recent_name:" + oldId);
+                savedName = current instanceof String
+                    ? safeDisplayName((String) current) : null;
             }
-            displayName = current instanceof String ? (String) current : null;
+            displayName = savedName;
         }
         SharedPreferences.Editor edit = p.edit().remove("recent_name:" + oldId)
             .remove("recent:" + oldId).putStringSet(key, ids)
             .putLong("recent:" + newId, last);
-        if (displayName != null && !displayName.trim().isEmpty()) {
+        if (displayName != null) {
             edit.putString("recent_name:" + newId, displayName);
         }
         if (recoveredAfterRename != null) {
