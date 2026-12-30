@@ -233,6 +233,27 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         )
         self.assertNotIn('final String id="ci-viewport-malformed-state";', SMOKE)
 
+    def test_display_names_are_bounded_and_control_free(self):
+        self.assertIn("MAX_DISPLAY_NAME_LENGTH = 512", SOURCE)
+        helper = SOURCE.split("static String safeDisplayName", 1)[1].split(
+            "/** Accept device-local paths", 1)[0]
+        self.assertIn("value.codePointAt(offset)", helper)
+        self.assertIn("Character.isISOControl(codePoint)", helper)
+        self.assertIn("cleaned.length() + width > MAX_DISPLAY_NAME_LENGTH", helper)
+        self.assertIn("safeDisplayName((String) value)", SOURCE)
+        record = SOURCE.split("public static synchronized void record", 1)[1].split(
+            "/** Remove only this document", 1)[0]
+        self.assertIn("String displayName = safeDisplayName(name);", record)
+        rename = SOURCE.split("public static synchronized void rename", 1)[1]
+        self.assertIn("String displayName = safeDisplayName(name);", rename)
+        self.assertIn("safeDisplayName((String) current)", rename)
+
+    def test_android_smoke_covers_provider_and_legacy_display_names(self):
+        self.assertIn("Recent PDF display name retained provider control characters", SMOKE)
+        self.assertIn("Recent PDF display name was not bounded", SMOKE)
+        self.assertIn("Unsafe legacy display name was not sanitized on read", SMOKE)
+        self.assertIn("Renamed Recent PDF title retained provider control characters", SMOKE)
+
 
 if __name__ == "__main__":
     unittest.main()
