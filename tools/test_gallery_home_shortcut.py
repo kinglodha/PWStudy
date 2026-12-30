@@ -87,6 +87,18 @@ class GalleryHomeShortcutRegression(unittest.TestCase):
         self.assertLess(method.index("ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)"),
                         method.index("bitmap.recycle();"))
 
+    def test_pin_request_memory_exhaustion_is_recovered_and_bitmap_is_released(self):
+        method = SOURCE.split("private void createGalleryShortcut(Intent data)", 1)[1].split(
+            "private void changeLauncher", 1)[0]
+        request = method.index("ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)")
+        recovery = method.index('catch (OutOfMemoryError exhausted)', request)
+        cleanup = method.index("finally {", recovery)
+        self.assertLess(request, recovery)
+        self.assertLess(recovery, cleanup)
+        self.assertIn("Gallery shortcut request exceeded available memory", method)
+        self.assertIn("Not enough memory to create this shortcut.", method)
+        self.assertIn("if (!bitmap.isRecycled()) bitmap.recycle();", method[cleanup:])
+
     def test_gallery_shortcut_does_not_claim_to_change_app_drawer_icon(self):
         self.assertIn("App drawer icons use packaged artwork.", SOURCE)
         self.assertIn("Create home shortcut from photo", SOURCE)
