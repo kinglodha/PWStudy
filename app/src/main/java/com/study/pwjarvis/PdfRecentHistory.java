@@ -42,6 +42,15 @@ public final class PdfRecentHistory {
         for (int i = 0; i < id.length(); i++) {
             char ch = id.charAt(i);
             if (ch < 0x20 || ch == 0x7f) return false;
+            // Document IDs are persisted and later passed to URI/provider APIs.
+            // Reject isolated UTF-16 surrogates, but preserve valid supplementary
+            // characters such as emoji in legitimate document paths.
+            if (Character.isHighSurrogate(ch)) {
+                if (i + 1 >= id.length() || !Character.isLowSurrogate(id.charAt(i + 1))) return false;
+                i++;
+            } else if (Character.isLowSurrogate(ch)) {
+                return false;
+            }
         }
         // Double-leading slashes are ambiguous with authority-style paths.
         if (id.startsWith("//")) return false;
