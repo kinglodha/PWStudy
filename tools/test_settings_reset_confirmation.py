@@ -58,5 +58,20 @@ class SettingsResetConfirmationTests(unittest.TestCase):
         self.assertNotIn(".clear()", defaults_reset)
 
 
+    def test_backup_import_validates_before_writing_preferences(self):
+        importer = PDF_SETTINGS.split("public static void importDefaults", 1)[1].split(
+            "/**", 1
+        )[0]
+        self.assertLess(importer.index("validateDefaults(data)"), importer.index("editDefaults(c,"))
+        self.assertIn(".putBoolean(TAP_EDGES, data.optBoolean(TAP_EDGES, false)).apply()", importer)
+
+    def test_backup_import_does_not_clear_saved_reading_progress(self):
+        importer = PDF_SETTINGS.split("public static void importDefaults", 1)[1].split(
+            "/**", 1
+        )[0]
+        self.assertNotIn(".clear()", importer)
+        self.assertNotIn("reset(c)", importer)
+
+
 if __name__ == "__main__":
     unittest.main()
