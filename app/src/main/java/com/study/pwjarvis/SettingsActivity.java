@@ -911,6 +911,9 @@ public class SettingsActivity extends Activity {
         } catch (Exception error) {
             android.util.Log.e("TweakSettings", "Could not create gallery shortcut", error);
             notifyUser("Could not create this shortcut. Your app icon and files were not changed.");
+        } catch (OutOfMemoryError exhausted) {
+            android.util.Log.e("TweakSettings", "Gallery shortcut request exceeded available memory", exhausted);
+            notifyUser("Not enough memory to create this shortcut. Close other apps and try again.");
         } finally {
             // ShortcutManagerCompat has synchronously marshalled the shortcut request.
             // Release the decoded image on both accepted and rejected requests.
