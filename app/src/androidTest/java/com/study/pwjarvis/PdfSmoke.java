@@ -269,7 +269,7 @@ public final class PdfSmoke extends Instrumentation {
                 path,queried,provider,contentQueried));
         history.edit().clear().apply();
         for(String id:valid) PdfRecentHistory.record(isolated,id,"Notes");
-        PdfRecentHistory.record(isolated,path,"  Notes\u0000\n\t  ");
+        PdfRecentHistory.record(isolated,path,"  Notes" + (char) 0 + "\n\t  ");
         check("Notes".equals(history.getString("recent_name:"+path,null)),
                 "Recent PDF display name retained provider control characters");
         StringBuilder oversizedName = new StringBuilder();
@@ -278,7 +278,7 @@ public final class PdfSmoke extends Instrumentation {
         String storedName = history.getString("recent_name:"+path,null);
         check(storedName != null && storedName.length() == 512,
                 "Recent PDF display name was not bounded");
-        history.edit().putString("recent_name:"+path,"Legacy\u0000\nTitle").commit();
+        history.edit().putString("recent_name:"+path,"Legacy" + (char) 0 + "\nTitle").commit();
         check("LegacyTitle".equals(PdfRecentHistory.name(isolated,path)),
                 "Unsafe legacy display name was not sanitized on read");
         for(String id:invalid) PdfRecentHistory.record(isolated,id,"Bad entry");
@@ -317,7 +317,7 @@ public final class PdfSmoke extends Instrumentation {
         check(PdfRecentHistory.ids(isolated).contains(recoveredUri),
                 "Renamed recovery PDF was not visible");
         String cleanedNameUri="content://"+app.getPackageName()+".provider/document/cleaned-name.pdf";
-        PdfRecentHistory.rename(isolated,recoveredUri,cleanedNameUri,"  Clean\u0000\nTitle  ");
+        PdfRecentHistory.rename(isolated,recoveredUri,cleanedNameUri,"  Clean" + (char) 0 + "\nTitle  ");
         check("CleanTitle".equals(PdfRecentHistory.name(isolated,cleanedNameUri)),
                 "Renamed Recent PDF title retained provider control characters");
         check(original.isFile(),"History recovery changed the source PDF");
