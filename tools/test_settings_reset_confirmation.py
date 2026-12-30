@@ -13,7 +13,7 @@ class SettingsResetConfirmationTests(unittest.TestCase):
         action = SETTINGS.split('addAction(pdfSection, "Reset PDF preferences"', 1)[1].split(
             'addAction(pdfSection, "Reset reader defaults', 1
         )[0]
-        self.assertIn('setTitle("Reset PDF preferences?")', action)
+        self.assertIn('setTitle("Reset PDF settings?")', action)
         self.assertIn('.setNegativeButton("Cancel", null)', action)
         self.assertIn('.setPositiveButton("Reset"', action)
         self.assertIn("resetReaderSettingsSafely(true)", action)
