@@ -213,5 +213,24 @@ class LocalPickerUriRegression(unittest.TestCase):
         self.assertIn("return false;", body)
 
 
+    def test_unknown_launcher_alias_is_rejected_before_package_manager_access(self):
+        launcher = SOURCE.with_name("LauncherIcons.java").read_text(encoding="utf-8")
+        start = launcher.index("static void select(Context context, String alias)")
+        end = launcher.index("\n    }", start)
+        method = launcher[start:end]
+        allowlist = method.index('if (!ORIGINAL.equals(alias) && !MINIMAL.equals(alias))')
+        reject = method.index('throw new IllegalArgumentException("Unknown launcher icon alias")')
+        package_manager = method.index("context.getPackageManager()")
+        target = method.index("new ComponentName(context, alias)")
+        enumeration = method.index("enabled(context)")
+        self.assertLess(allowlist, reject)
+        self.assertLess(reject, package_manager)
+        self.assertLess(reject, target)
+        self.assertLess(reject, enumeration)
+        self.assertIn("Launcher icon alias is not declared", method)
+        self.assertLess(method.index("getActivityInfo(target, PackageManager.MATCH_DISABLED_COMPONENTS)"),
+                        method.index("List<ComponentName> previous = enabled(context);"))
+
+
 if __name__ == "__main__":
     unittest.main()
