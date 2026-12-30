@@ -257,18 +257,27 @@ public final class PdfSmoke extends Instrumentation {
         StringBuilder oversizedBuilder = new StringBuilder("content://"+app.getPackageName()+".provider/document/");
         for (int i = 0; i < 8193; i++) oversizedBuilder.append('x');
         String oversizedId = oversizedBuilder.toString();
+        String path=original.getPath();
+        String invalidHighSurrogate=folder+"/bad"+new String(new char[]{(char) 0xD800})+".pdf";
+        String invalidLowSurrogate=folder+"/bad"+new String(new char[]{(char) 0xDC00})+".pdf";
         String[] invalid={"/",folder+"/",folder+"%252F","file:///",uri+"/?view=1",
                 uri+"%2f#section",encodedDirectory,uri+"%2525252F#section",
                 "file://remote/notes.pdf",folder+"/%2500.pdf",
                 contentDirectory,contentNestedDirectory,
-                "content://"+app.getPackageName()+".provider/document/?view=1", oversizedId};
-        String path=original.getPath();
+                "content://"+app.getPackageName()+".provider/document/?view=1", oversizedId,
+                invalidHighSurrogate,invalidLowSurrogate};
         String queried=Uri.fromFile(original)+"?return=/";
         String contentQueried=provider+"?return=/";
+        String supplementary=path+"/note-"+new String(Character.toChars(0x1F4D8))+".pdf";
         java.util.Set<String> valid=new java.util.HashSet<>(java.util.Arrays.asList(
-                path,queried,provider,contentQueried));
+                path,queried,provider,contentQueried,supplementary));
         history.edit().clear().apply();
         for(String id:valid) PdfRecentHistory.record(isolated,id,"Notes");
+        check(PdfRecentHistory.ids(isolated).contains(supplementary),
+                "Valid supplementary Recent PDF identifier was rejected");
+        check(!PdfRecentHistory.ids(isolated).contains(invalidHighSurrogate)
+                        && !PdfRecentHistory.ids(isolated).contains(invalidLowSurrogate),
+                "Recent PDF identifier retained an isolated UTF-16 surrogate");
         PdfRecentHistory.record(isolated,path,"  Notes" + (char) 0 + "\n\t  ");
         check("Notes".equals(history.getString("recent_name:"+path,null)),
                 "Recent PDF display name retained provider control characters");
