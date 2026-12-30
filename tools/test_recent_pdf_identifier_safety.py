@@ -258,6 +258,16 @@ class RecentPdfIdentifierSafety(unittest.TestCase):
         self.assertIn("Unsafe legacy display name was not sanitized on read", SMOKE)
         self.assertIn("Renamed Recent PDF title retained provider control characters", SMOKE)
 
+    def test_identifier_validation_rejects_unpaired_surrogates_and_keeps_pairs(self):
+        validator = SOURCE.split("private static boolean validId(String id)", 1)[1].split(
+            "/** Shared guard", 1)[0]
+        self.assertIn("Character.isHighSurrogate(ch)", validator)
+        self.assertIn("Character.isLowSurrogate(id.charAt(i + 1))", validator)
+        self.assertIn("else if (Character.isLowSurrogate(ch))", validator)
+        self.assertIn("i++;", validator)
+        self.assertIn("Recent PDF identifier retained an isolated UTF-16 surrogate", SMOKE)
+        self.assertIn("Valid supplementary Recent PDF identifier was rejected", SMOKE)
+
 
 if __name__ == "__main__":
     unittest.main()
