@@ -278,6 +278,10 @@ public final class PdfSmoke extends Instrumentation {
         String storedName = history.getString("recent_name:"+path,null);
         check(storedName != null && storedName.length() == 512,
                 "Recent PDF display name was not bounded");
+        String malformedName = new String(new char[]{'A', (char) 0xD800, 'B', (char) 0xDC00, 'C'});
+        PdfRecentHistory.record(isolated,path,malformedName);
+        check("ABC".equals(history.getString("recent_name:"+path,null)),
+                "Recent PDF display name retained isolated UTF-16 surrogates");
         history.edit().putString("recent_name:"+path,"Legacy" + (char) 0 + "\nTitle").commit();
         check("LegacyTitle".equals(PdfRecentHistory.name(isolated,path)),
                 "Unsafe legacy display name was not sanitized on read");
