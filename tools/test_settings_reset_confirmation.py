@@ -72,6 +72,15 @@ class SettingsResetConfirmationTests(unittest.TestCase):
         self.assertNotIn(".clear()", importer)
         self.assertNotIn("reset(c)", importer)
 
+    def test_backup_import_does_not_remove_page_or_viewport_records(self):
+        importer = PDF_SETTINGS.split("public static void importDefaults", 1)[1].split(
+            "/**", 1
+        )[0]
+        self.assertNotIn(".remove(", importer)
+        self.assertNotIn("forgetPage(", importer)
+        self.assertNotIn("last_page_", importer)
+        self.assertNotIn("viewport:", importer)
+
 
 if __name__ == "__main__":
     unittest.main()
