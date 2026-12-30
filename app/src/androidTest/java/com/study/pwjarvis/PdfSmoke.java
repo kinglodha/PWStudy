@@ -269,6 +269,18 @@ public final class PdfSmoke extends Instrumentation {
                 path,queried,provider,contentQueried));
         history.edit().clear().apply();
         for(String id:valid) PdfRecentHistory.record(isolated,id,"Notes");
+        PdfRecentHistory.record(isolated,path,"  Notes\u0000\n\t  ");
+        check("Notes".equals(history.getString("recent_name:"+path,null)),
+                "Recent PDF display name retained provider control characters");
+        StringBuilder oversizedName = new StringBuilder();
+        for (int i = 0; i < 700; i++) oversizedName.append('x');
+        PdfRecentHistory.record(isolated,path,oversizedName.toString());
+        String storedName = history.getString("recent_name:"+path,null);
+        check(storedName != null && storedName.length() == 512,
+                "Recent PDF display name was not bounded");
+        history.edit().putString("recent_name:"+path,"Legacy\u0000\nTitle").commit();
+        check("LegacyTitle".equals(PdfRecentHistory.name(isolated,path)),
+                "Unsafe legacy display name was not sanitized on read");
         for(String id:invalid) PdfRecentHistory.record(isolated,id,"Bad entry");
         PdfRecentHistory.rename(isolated,path,encodedDirectory,"Bad rename");
         check(valid.equals(history.getStringSet("recent",null)),"Invalid write or valid PDF lost");
@@ -304,6 +316,10 @@ public final class PdfSmoke extends Instrumentation {
                 "Rename did not preserve the recovery entry");
         check(PdfRecentHistory.ids(isolated).contains(recoveredUri),
                 "Renamed recovery PDF was not visible");
+        String cleanedNameUri="content://"+app.getPackageName()+".provider/document/cleaned-name.pdf";
+        PdfRecentHistory.rename(isolated,recoveredUri,cleanedNameUri,"  Clean\u0000\nTitle  ");
+        check("CleanTitle".equals(PdfRecentHistory.name(isolated,cleanedNameUri)),
+                "Renamed Recent PDF title retained provider control characters");
         check(original.isFile(),"History recovery changed the source PDF");
 
         // A malformed recovery preference must remain untouched while a valid
