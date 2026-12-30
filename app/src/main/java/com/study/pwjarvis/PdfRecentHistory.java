@@ -18,9 +18,12 @@ public final class PdfRecentHistory {
         StringBuilder cleaned = new StringBuilder(Math.min(value.length(), MAX_DISPLAY_NAME_LENGTH));
         for (int offset = 0; offset < value.length() && cleaned.length() < MAX_DISPLAY_NAME_LENGTH;) {
             int codePoint = value.codePointAt(offset);
-            offset += Character.charCount(codePoint);
-            if (Character.isISOControl(codePoint)) continue;
             int width = Character.charCount(codePoint);
+            offset += width;
+            // A provider may return malformed UTF-16. Drop isolated surrogate
+            // code units so stored titles remain valid Unicode strings.
+            if (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE) continue;
+            if (Character.isISOControl(codePoint)) continue;
             if (cleaned.length() + width > MAX_DISPLAY_NAME_LENGTH) break;
             cleaned.appendCodePoint(codePoint);
         }
