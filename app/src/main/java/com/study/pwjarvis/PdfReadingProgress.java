@@ -8,7 +8,7 @@ public final class PdfReadingProgress {
     private PdfReadingProgress(){}
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("pdf_reading_progress_v1",Context.MODE_PRIVATE);}
     public static void record(Context c,String id,int page,int total){
-        if(id==null||id.isEmpty()||total<=0||page<0||page>=total)return;
+        if(!PdfRecentHistory.isValidId(id)||total<=0||page<0||page>=total)return;
         // Position is not proof the document has been completely read.
         int percent=(int)Math.round(100.0*(page+1)/total);
         try {
@@ -18,7 +18,7 @@ public final class PdfReadingProgress {
         }
     }
     public static int percent(Context c,String id){
-        if(id==null||id.isEmpty())return 0;
+        if(!PdfRecentHistory.isValidId(id))return 0;
         try {
             return Math.max(0,Math.min(100,prefs(c).getInt(id,0)));
         } catch(RuntimeException error) {
@@ -27,7 +27,7 @@ public final class PdfReadingProgress {
         }
     }
     public static void move(Context c,String oldId,String newId){
-        if(oldId==null||oldId.isEmpty()||newId==null||newId.isEmpty()||oldId.equals(newId))return;
+        if(!PdfRecentHistory.isValidId(oldId)||!PdfRecentHistory.isValidId(newId)||oldId.equals(newId))return;
         try {
             SharedPreferences p=prefs(c);
             if(!p.contains(oldId))return;
