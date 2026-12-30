@@ -6,6 +6,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SETTINGS = (ROOT / "app/src/main/java/com/study/pwjarvis/SettingsActivity.java").read_text(
     encoding="utf-8"
 )
+PDF_SETTINGS = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfReaderSettings.java").read_text(
+    encoding="utf-8"
+)
 
 
 class SettingsResetConfirmationTests(unittest.TestCase):
@@ -35,6 +38,24 @@ class SettingsResetConfirmationTests(unittest.TestCase):
         self.assertIn("if (clearReadingProgress)", reset)
         self.assertIn("PdfReaderSettings.reset(this)", reset)
         self.assertIn("PdfReaderSettings.resetDefaults(this)", reset)
+
+    def test_defaults_only_reset_does_not_clear_saved_reading_progress(self):
+        reset_defaults = PDF_SETTINGS.split("public static void resetDefaults", 1)[1].split(
+            "public static org.json.JSONObject exportDefaults", 1
+        )[0]
+        self.assertIn("editDefaults(c, 0, false, true, true, false, 4)", reset_defaults)
+        self.assertIn(".remove(TAP_EDGES).apply()", reset_defaults)
+        self.assertNotIn(".clear()", reset_defaults)
+
+    def test_full_reset_clears_progress_only_in_explicit_full_reset_method(self):
+        full_reset = PDF_SETTINGS.split("public static void reset(Context c)", 1)[1].split(
+            "/** Explicitly discard progress", 1
+        )[0]
+        defaults_reset = PDF_SETTINGS.split("public static void resetDefaults", 1)[1].split(
+            "public static org.json.JSONObject exportDefaults", 1
+        )[0]
+        self.assertIn("p(c).edit().clear().apply()", full_reset)
+        self.assertNotIn(".clear()", defaults_reset)
 
 
 if __name__ == "__main__":
