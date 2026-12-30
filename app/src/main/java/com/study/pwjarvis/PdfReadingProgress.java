@@ -17,7 +17,7 @@ public final class PdfReadingProgress {
             android.util.Log.w("TweakPdfProgress","Could not save PDF reading progress",error);
         }
     }
-    public static int percent(Context c,String id){
+    public static synchronized int percent(Context c,String id){
         if(!PdfRecentHistory.isValidId(id))return 0;
         try {
             return Math.max(0,Math.min(100,prefs(c).getInt(id,0)));
