@@ -47,9 +47,12 @@ class PdfReadingProgressMoveTests(unittest.TestCase):
         self.assertIn("public static synchronized void record(", PROGRESS)
         self.assertIn("public static synchronized void move(", PROGRESS)
 
+    def test_progress_reads_share_the_class_monitor_with_mutations(self):
+        self.assertIn("public static synchronized int percent(", PROGRESS)
+
     def test_progress_recording_and_migration_cannot_interleave(self):
         record = PROGRESS.split("public static synchronized void record(", 1)[1].split(
-            "\n    }\n    public static int percent", 1
+            "\n    }\n    public static synchronized int percent", 1
         )[0]
         move = PROGRESS.split("public static synchronized void move(", 1)[1].split(
             "\n    }\n}", 1
