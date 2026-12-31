@@ -12,5 +12,15 @@ assert mismatch in metadata
 assert "catch (RuntimeException unavailable)" in metadata
 assert "Destination size metadata unavailable" in metadata
 assert metadata.index(mismatch) < metadata.index("catch (RuntimeException unavailable)")
-assert "transferComplete = false" not in metadata
+
+# Scope the optional-metadata assertion to the metadata query handler. The
+# enclosing copy method must still set transferComplete=false for real I/O,
+# digest, cancellation, and other hard failures.
+query = metadata.split("try (Cursor persisted", 1)[1].split(
+    "catch (RuntimeException unavailable)", 1
+)[0]
+optional_handler = metadata.split("catch (RuntimeException unavailable)", 1)[1]
+assert "transferComplete = false" not in query
+assert "transferComplete = false" not in optional_handler
+assert "transferComplete = false" in copy.split("// Stream close may complete", 1)[0]
 print("SAF optional destination metadata contract passed")
