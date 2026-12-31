@@ -16,7 +16,7 @@ COPY = SOURCE.split("private void copyToDestination(Uri source, Uri destination)
 class FileManagerOptionalMetadataRuntimeRecovery(unittest.TestCase):
     def test_runtime_metadata_query_failure_does_not_revoke_completed_copy(self):
         size_check = COPY.split("// Some SAF providers acknowledge writes", 1)[1].split(
-            "}", 1
+            "// Stream close may complete", 1
         )[0]
         self.assertIn("catch (RuntimeException unavailable)", size_check)
         self.assertIn("Destination size metadata unavailable", size_check)
