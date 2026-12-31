@@ -155,5 +155,14 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
         self.assertLess(script.index(same_filesystem_stage), script.index('mv "$stage" "$apk"'))
 
 
+    def test_signing_failure_trap_is_armed_before_external_signer_runs(self):
+        script = (ROOT / "tools" / "sign_dev_apk.sh").read_text(encoding="utf-8")
+        stage = script.index('stage=$(mktemp "$out_dir/.tweak-dev-XXXXXX.apk")')
+        cleanup = script.index('trap \'rm -f "$stage" "$stage.cert" "$stage.badging"\' EXIT')
+        sign = script.index('"$signer" sign --ks')
+        self.assertLess(stage, cleanup)
+        self.assertLess(cleanup, sign)
+
+
 if __name__ == "__main__":
     unittest.main()
