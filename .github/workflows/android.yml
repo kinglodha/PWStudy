@@ -68,6 +68,8 @@ jobs:
         run: python3 -m unittest discover -s tools -p 'test_copy_*.py' -v
       - name: Run File Manager copy readback fallback regression tests
         run: python3 -m unittest discover -s tools -p 'test_file_manager_copy_readback_open_fallback.py' -v
+      - name: Run File Manager optional metadata runtime recovery regression tests
+        run: python3 -m unittest discover -s tools -p 'test_file_manager_optional_metadata_runtime_recovery.py' -v
       - name: Run File Manager stable row identity regression tests
         run: python3 -m unittest discover -s tools -p 'test_file_manager_stable_row_ids.py' -v
       - name: Run File Manager symlink scan regression tests
