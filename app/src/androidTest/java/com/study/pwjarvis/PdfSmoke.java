@@ -720,6 +720,9 @@ public final class PdfSmoke extends Instrumentation {
             prefs.edit().putString(key,"{\"page\":2,\"p\\u0061ge\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
             check(PdfViewport.load(app,id,page)==null,
                     "Duplicate decoded top-level page property was accepted");
+            prefs.edit().putString(key,"{\"page\":2,\"rotation\":90,\"rot\\u0061tion\":180,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
+            check(PdfViewport.load(app,id,page)==null,
+                    "Duplicate decoded top-level rotation property was accepted");
             StringBuilder deeplyNested=new StringBuilder("0");
             for(int depth=0;depth<65;depth++) deeplyNested.insert(0,"{\"n\":").append('}');
             prefs.edit().putString(key,"{\"note\":"+deeplyNested+",\"page\":2,\"rotation\":90,\"fit\":true,\"zoom\":2.5,\"x\":0.25,\"y\":0.75}").commit();
