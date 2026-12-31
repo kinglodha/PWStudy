@@ -145,5 +145,15 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
         self.assertEqual(script.count('mv "$stage" "$apk"'), 1)
 
 
+    def test_verified_apk_is_staged_on_destination_filesystem(self):
+        script = (ROOT / "tools" / "sign_dev_apk.sh").read_text(encoding="utf-8")
+        destination_dir = 'out_dir=$(dirname "$apk")'
+        same_filesystem_stage = 'stage=$(mktemp "$out_dir/.tweak-dev-XXXXXX.apk")'
+        self.assertIn(destination_dir, script)
+        self.assertIn(same_filesystem_stage, script)
+        self.assertLess(script.index(destination_dir), script.index(same_filesystem_stage))
+        self.assertLess(script.index(same_filesystem_stage), script.index('mv "$stage" "$apk"'))
+
+
 if __name__ == "__main__":
     unittest.main()
