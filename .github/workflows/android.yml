@@ -347,14 +347,15 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$KEYSTORE_B64$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD$EXPECTED_CERT" ]]; then
-            echo "::warning::Release signing is not configured. The device job can publish a separate Tweak Dev APK."
+            echo "::error::Production TWEAK release is blocked: original signing configuration is missing. No installable com.study.tweek APK will be published."
             {
-              echo '### Standard update pending'
+              echo '### Production TWEAK release blocked'
               echo
-              echo 'After the Android 15 tests pass, use the TWEAK-Dev-APK download for a separate test installation.'
-              echo "To publish an update, [configure the original signing key]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/TWEAK_SIGNING.md) and start a new run on main."
+              echo 'The release build compiled, but the original production signing identity is not configured. This run must fail rather than report a successful main-app release.'
+              echo 'Do not install the separate Tweak Dev APK as a replacement for the main app.'
+              echo "Restore the original signing identity securely, then rerun this workflow on main. Signing material must not be committed to the repository."
             } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            exit 1
           fi
           for name in KEYSTORE_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD EXPECTED_CERT; do
             if [[ -z "${!name}" ]]; then
