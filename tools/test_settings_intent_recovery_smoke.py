@@ -118,5 +118,18 @@ class SettingsIntentRecoverySmokeTests(unittest.TestCase):
         self.assertIn('notifyUser("Could not start APK inspection. Settings is still available.");', dispatch)
 
 
+    def test_dashboard_safe_mode_has_last_resort_recovery(self):
+        recovery = SETTINGS.split("private void showDashboardSafely()", 1)[1].split(
+            "private void showDashboard()", 1
+        )[0]
+        self.assertIn("catch (RuntimeException fallbackError)", recovery)
+        self.assertIn("Settings safe-mode dashboard failed", recovery)
+        self.assertIn("Settings could not load.", recovery)
+        self.assertIn("setContentView(minimal)", recovery)
+        self.assertIn("catch (RuntimeException fatalUiError)", recovery)
+        self.assertIn("finish()", recovery)
+
+
+
 if __name__ == "__main__":
     unittest.main()
