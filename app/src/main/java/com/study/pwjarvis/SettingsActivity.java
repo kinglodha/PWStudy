@@ -376,18 +376,53 @@ public class SettingsActivity extends Activity {
         startActivity(new Intent(this, SettingsActivity.class).putExtra("section", name));
     }
     private void showDashboardSafely() {
-        try { showDashboard(); }
-        catch (RuntimeException e) {
-            android.util.Log.e("TweakSettings", "Dashboard initialization failed", e);
-            LinearLayout fallback=new LinearLayout(this);fallback.setOrientation(1);fallback.setPadding(dp(16),dp(24),dp(16),dp(16));
+        try {
+            showDashboard();
+            return;
+        } catch (RuntimeException dashboardError) {
+            android.util.Log.e("TweakSettings", "Dashboard initialization failed", dashboardError);
+        }
+        try {
+            LinearLayout fallback = new LinearLayout(this);
+            fallback.setOrientation(LinearLayout.VERTICAL);
+            fallback.setPadding(dp(16), dp(24), dp(16), dp(16));
             fallback.setBackgroundColor(background);
-            TextView title=title("TWEAK settings — safe mode",22,Color.WHITE);fallback.addView(title);
-            String[] names={"App icon","Themes & interface","Home","PDF viewer","Telegram","Documents & storage","Backup & restore","Back"};
-            Runnable[] actions={()->openSection("icon"),()->openSection("appearance"),()->openSection("home"),()->openSection("pdf"),()->openSection("telegram"),()->openSection("storage"),()->openSection("backup"),this::finish};
-            for(int i=0;i<names.length;i++){final Runnable action=actions[i];Button b=new Button(this);b.setAllCaps(false);b.setText(names[i]);b.setOnClickListener(v->{try{action.run();}catch(RuntimeException error){notifyUser("This option could not open");}});fallback.addView(b);}
-            ScrollView scroll=new ScrollView(this);scroll.addView(fallback);
-            // Keep status/navigation bars accessible even when dashboard recovery is shown.
+            TextView heading = title("TWEAK settings — safe mode", 22, Color.WHITE);
+            fallback.addView(heading);
+            String[] names = {"App icon", "Themes & interface", "Home", "PDF viewer",
+                    "Telegram", "Documents & storage", "Backup & restore", "Back"};
+            Runnable[] actions = {() -> openSection("icon"), () -> openSection("appearance"),
+                    () -> openSection("home"), () -> openSection("pdf"), () -> openSection("telegram"),
+                    () -> openSection("storage"), () -> openSection("backup"), this::finish};
+            for (int i = 0; i < names.length; i++) {
+                final Runnable action = actions[i];
+                Button button = new Button(this);
+                button.setAllCaps(false);
+                button.setText(names[i]);
+                button.setOnClickListener(v -> {
+                    try { action.run(); }
+                    catch (RuntimeException error) { notifyUser("This option could not open"); }
+                });
+                fallback.addView(button);
+            }
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(fallback);
+            // Keep system bars accessible in both the normal and recovery screens.
             attachScreen(scroll);
+            return;
+        } catch (RuntimeException fallbackError) {
+            android.util.Log.e("TweakSettings", "Settings safe-mode dashboard failed", fallbackError);
+        }
+        try {
+            TextView minimal = new TextView(this);
+            minimal.setText("Settings could not load. Your saved preferences and files were not changed.");
+            minimal.setTextColor(Color.WHITE);
+            minimal.setBackgroundColor(background);
+            minimal.setPadding(dp(20), dp(24), dp(20), dp(24));
+            setContentView(minimal);
+        } catch (RuntimeException fatalUiError) {
+            android.util.Log.e("TweakSettings", "Minimal Settings recovery failed", fatalUiError);
+            finish();
         }
     }
     private void showDashboard() {
