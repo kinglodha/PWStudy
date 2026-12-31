@@ -397,8 +397,7 @@ public final class FileManagerActivity extends Activity {
     // A previous Activity may still own the copy worker after rotation.
     // Refresh the recreated screen only after that worker releases its lock.
     private final Runnable resumeAfterCopy = new Runnable() {
-        @Override public void run() {
-            if (isFinishing() || isDestroyed()) return;
+        @Override public void run() {            if (isFinishing() || isDestroyed()) return;
             if (ACTIVE_COPY.get()) {
                 cancelCopyButton.setVisibility(View.VISIBLE);
                 cancelCopyButton.setEnabled(!CANCEL_COPY.get());
@@ -797,8 +796,7 @@ public final class FileManagerActivity extends Activity {
             }).setNegativeButton("Cancel",null).show();
     }
     private void open(Uri uri,String mime,String name) {
-        // Some document providers return no DISPLAY_NAME. MIME-only PDFs and
-        // videos must still open instead of failing with a null-name exception.
+        // Some document providers return no DISPLAY_NAME. MIME-only PDFs and        // videos must still open instead of failing with a null-name exception.
         String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
         if (mime == null || mime.isEmpty() || "application/octet-stream".equals(mime)) {
             int dot = lower.lastIndexOf('.');
@@ -1197,8 +1195,7 @@ public final class FileManagerActivity extends Activity {
                     if (count == 0) {
                         if (++consecutiveEmptyReads >= 32) {
                             throw new IOException("Source provider stalled during copy");
-                        }
-                        continue;
+                        }                        continue;
                     }
                     consecutiveEmptyReads = 0;
                     // Reject an overlong provider stream before writing excess
@@ -1248,46 +1245,50 @@ public final class FileManagerActivity extends Activity {
                 }
                 transferComplete = true;
                 }
-                // Read back bytes when the provider supports it. A size match
-                // alone cannot detect same-length corruption. A write-only SAF
-                // provider remains supported for Copy, but not verified for Move.
-                try (java.io.InputStream verify = getContentResolver().openInputStream(destination)) {
-                    if (verify != null) {
-                        java.security.MessageDigest persistedDigest;
-                        try {
-                            persistedDigest = java.security.MessageDigest.getInstance("SHA-256");
-                        } catch (java.security.NoSuchAlgorithmException unavailable) {
-                            throw new IOException("SHA-256 unavailable", unavailable);
-                        }
-                        byte[] verifyBuffer = new byte[64 * 1024];
-                        long verifiedBytes = 0;
-                        int read;
-                        int emptyReads = 0;
-                        while ((read = verify.read(verifyBuffer)) != -1) {
-                            if (CANCEL_COPY.get() || Thread.currentThread().isInterrupted())
-                                throw new IOException("Copy cancelled during verification");
-                            if (read == 0) {
-                                if (++emptyReads >= 32) throw new IOException("Destination provider stalled");
-                                continue;
-                            }
-                            emptyReads = 0;
-                            if (read > copiedBytes - verifiedBytes)
-                                throw new IOException("Destination readback exceeds copied byte count");
-                            verifiedBytes += read;
-                            if (totalBytes >= 0 && verifiedBytes > totalBytes)
-                                throw new IOException("Destination exceeds expected size");
-                            persistedDigest.update(verifyBuffer, 0, read);
-                        }
-                        if (verifiedBytes != copiedBytes ||
-                                !java.security.MessageDigest.isEqual(writtenDigest.digest(), persistedDigest.digest()))
-                            throw new IOException("Destination content differs after copy");
-                        contentVerified = true;
-                    } else {
-                        android.util.Log.w("TweakFiles", "Destination readback unavailable; copy not content-verified");
+                // Opening a readback stream is optional for write-only SAF providers.
+            // Once a stream is returned, however, any read error or digest mismatch
+            // is a real verification failure and must not be reported as a verified copy.
+            java.io.InputStream verificationStream = null;
+            try {
+                verificationStream = getContentResolver().openInputStream(destination);
+            } catch (IOException | RuntimeException unavailable) {
+                android.util.Log.w("TweakFiles", "Destination readback unavailable; copy not content-verified", unavailable);
+            }
+            if (verificationStream != null) {
+                try (java.io.InputStream verify = verificationStream) {
+                    java.security.MessageDigest persistedDigest;
+                    try {
+                        persistedDigest = java.security.MessageDigest.getInstance("SHA-256");
+                    } catch (java.security.NoSuchAlgorithmException unavailable) {
+                        throw new IOException("SHA-256 unavailable", unavailable);
                     }
-                } catch (java.io.FileNotFoundException | SecurityException | UnsupportedOperationException unreadable) {
-                    android.util.Log.w("TweakFiles", "Destination readback unsupported; copy not content-verified", unreadable);
+                    byte[] verifyBuffer = new byte[64 * 1024];
+                    long verifiedBytes = 0;
+                    int read;
+                    int emptyReads = 0;
+                    while ((read = verify.read(verifyBuffer)) != -1) {
+                        if (CANCEL_COPY.get() || Thread.currentThread().isInterrupted())
+                            throw new IOException("Copy cancelled during verification");
+                        if (read == 0) {
+                            if (++emptyReads >= 32) throw new IOException("Destination provider stalled");
+                            continue;
+                        }
+                        emptyReads = 0;
+                        if (read > copiedBytes - verifiedBytes)
+                            throw new IOException("Destination readback exceeds copied byte count");
+                        verifiedBytes += read;
+                        if (totalBytes >= 0 && verifiedBytes > totalBytes)
+                            throw new IOException("Destination exceeds expected size");
+                        persistedDigest.update(verifyBuffer, 0, read);
+                    }
+                    if (verifiedBytes != copiedBytes ||
+                            !java.security.MessageDigest.isEqual(writtenDigest.digest(), persistedDigest.digest()))
+                        throw new IOException("Destination content differs after copy");
+                    contentVerified = true;
                 }
+            } else {
+                android.util.Log.w("TweakFiles", "Destination readback unsupported; copy not content-verified");
+            }
                 // Some SAF providers acknowledge writes but persist fewer bytes.
                 // Compare metadata after the output stream closes; never delete a
                 // destination automatically, even if this integrity check fails.
