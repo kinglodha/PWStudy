@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Report APK ZIP payload sizes without extracting or modifying the APK."""
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+from pathlib import Path
+import sys
+import zipfile
+
+
+def category(name: str) -> str:
+    if name.startswith("lib/"):
+        return "Native libraries"
+    if name.startswith("assets/"):
+        return "Assets"
+    if name.startswith("res/"):
+        return "Resources"
+    if name == "resources.arsc":
+        return "Resource table"
+    if name.startswith("classes") and name.endswith(".dex"):
+        return "DEX bytecode"
+    if name.startswith("META-INF/"):
+        return "Metadata"
+    return "Other"
+
+
+def analyze(path: Path) -> tuple[int, int, dict[str, list[int]], list[tuple[int, int, str]]]:
+    if not path.is_file():
+        raise FileNotFoundError(f"APK not found: {path}")
+    totals: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
+    largest: list[tuple[int, int, str]] = []
+    with zipfile.ZipFile(path) as apk:
+        for item in apk.infolist():
+            if item.is_dir():
+                continue
+            group = category(item.filename)
+            totals[group][0] += item.compress_size
+            totals[group][1] += item.file_size
+            totals[group][2] += 1
+            largest.append((item.compress_size, item.file_size, item.filename))
+        bad = apk.testzip()
+        if bad:
+            raise zipfile.BadZipFile(f"Corrupt APK entry: {bad}")
+    return path.stat().st_size, sum(v[1] for v in totals.values()), dict(totals), sorted(largest, reverse=True)[:20]
+
+
+def render(path: Path) -> str:
+    archive_bytes, payload_bytes, totals, largest = analyze(path)
+    lines = [
+        f"### APK payload breakdown: `{path.name}`",
+        "",
+        f"- APK archive size: **{archive_bytes:,} bytes**",
+        f"- Total uncompressed file payload: **{payload_bytes:,} bytes**",
+        "- Categories are grouped by ZIP entry path; sizes are uncompressed unless labelled compressed.",
+        "",
+        "| Category | Files | Compressed bytes | Uncompressed bytes |",
+        "|---|---:|---:|---:|",
+    ]
+    for name, (compressed, uncompressed, count) in sorted(totals.items(), key=lambda row: row[1][0], reverse=True):
+        lines.append(f"| {name} | {count} | {compressed:,} | {uncompressed:,} |")
+    lines.extend(["", "#### Largest compressed entries", "", "| Entry | Compressed bytes | Uncompressed bytes |", "|---|---:|---:|"])
+    for compressed, uncompressed, name in largest:
+        safe_name = name.replace("|", "\\|")
+        lines.append(f"| `{safe_name}` | {compressed:,} | {uncompressed:,} |")
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk", type=Path)
+    args = parser.parse_args()
+    try:
+        report = render(args.apk)
+    except (OSError, zipfile.BadZipFile) as error:
+        print(f"APK analysis failed: {error}", file=sys.stderr)
+        return 2
+    print(report, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
