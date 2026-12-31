@@ -491,6 +491,13 @@ public final class PdfSmoke extends Instrumentation {
                 "Malformed Settings intent did not recover to dashboard");
         close(malformed);
 
+        // An unknown but correctly typed section must also recover to the dashboard.
+        Activity unknown=launch(new Intent(app,SettingsActivity.class).putExtra("section","unsupported-section"));
+        waitForPage(unknown,"Settings");
+        check(find(unknown.getWindow().getDecorView(),"Search TWEAK settings")!=null,
+                "Unknown Settings section did not recover to dashboard");
+        close(unknown);
+
         // System Back from a valid detail section must return to the dashboard,
         // not finish SettingsActivity or reopen the stale section after recreation.
         Activity detail=launch(new Intent(app,SettingsActivity.class).putExtra("section","pdf"));
