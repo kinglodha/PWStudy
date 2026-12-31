@@ -53,5 +53,17 @@ class PdfViewportExactIntegerTests(unittest.TestCase):
         self.assertIn('exactInt(value,rotationToken,"rotation")', VIEWPORT)
 
 
+    def test_escaped_duplicate_top_level_keys_are_compared_after_json_decoding(self):
+        scanner = (ROOT / "app/src/main/java/com/study/pwjarvis/PdfJsonNumberToken.java").read_text()
+        key_decode = 'new JSONTokener(json.substring(pos, keyEnd)).nextValue()'
+        duplicate_guard = 'if (seen) throw new IllegalArgumentException("Duplicate integer field: " + field);'
+        self.assertIn(key_decode, scanner)
+        self.assertIn("String key = (String) decoded;", scanner)
+        self.assertIn("field.equals(key)", scanner)
+        self.assertIn(duplicate_guard, scanner)
+        self.assertLess(scanner.index(key_decode), scanner.index("field.equals(key)"))
+        self.assertLess(scanner.index("field.equals(key)"), scanner.index(duplicate_guard))
+
+
 if __name__ == "__main__":
     unittest.main()
