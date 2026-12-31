@@ -14,6 +14,7 @@ assert copy.index("MessageDigest.isEqual(writtenDigest.digest(), persistedDigest
 assert "final boolean verified = contentVerified;" in copy
 assert 'verified ? "Copy saved and SHA-256 verified"' in copy
 assert '"Copy saved; destination could not be content-verified"' in copy
-assert 'catch (java.io.FileNotFoundException | SecurityException | UnsupportedOperationException unreadable)' in copy
+assert 'catch (IOException | RuntimeException unavailable)' in copy
+assert 'Destination readback unavailable; copy not content-verified' in copy
 assert "if (!success)" in copy
 print("SAF copy verification status source contract passed")
