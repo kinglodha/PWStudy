@@ -130,5 +130,20 @@ class DeviceCiSigningFallbackTests(unittest.TestCase):
         self.assertIn('trap \'rm -f "$stage" "$stage.cert" "$stage.badging"\' EXIT', script)
 
 
+    def test_signed_apk_is_published_only_after_all_identity_checks(self):
+        script = (ROOT / "tools" / "sign_dev_apk.sh").read_text(encoding="utf-8")
+        publish = script.index('mv "$stage" "$apk"')
+        required_checks = (
+            '[[ "$actual" == "$pin" ]]',
+            'grep -F "package: name=\'com.study.tweek.dev\' versionCode=\'$version\'"',
+            'grep -Fx "application-label:\'Tweak Dev\'"',
+            "application-debuggable",
+        )
+        for check in required_checks:
+            with self.subTest(check=check):
+                self.assertLess(script.index(check), publish)
+        self.assertEqual(script.count('mv "$stage" "$apk"'), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
