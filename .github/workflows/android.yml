@@ -109,6 +109,8 @@ jobs:
 
       - name: Run Downloads export regression tests
         run: python3 -m unittest discover -s tools -p 'test_library_downloads_export.py' -v
+      - name: Run APK payload size report regression tests
+        run: python3 -m unittest discover -s tools -p 'test_report_apk_size.py' -v
 
       - name: Set up Java
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -199,6 +201,7 @@ jobs:
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
           bytes=$(stat -c%s "$apk")
           echo "Release build before signing: $bytes bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 tools/report_apk_size.py "$apk" | tee build/apk-size-report.md | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$bytes" -lt 100000000 ]; then
             echo "::warning::APK remains below 100 MB target; add only functional features"
           fi
