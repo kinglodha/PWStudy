@@ -15,10 +15,13 @@ def is_native_library_entry(name: str) -> bool:
     return (
         len(parts) == 3
         and parts[0] == "lib"
-        and bool(parts[1])
+        and parts[1] in ANDROID_ABIS
         and parts[2].endswith(".so")
         and len(parts[2]) > len(".so")
     )
+
+
+ANDROID_ABIS = frozenset({"armeabi-v7a", "arm64-v8a", "x86", "x86_64"})
 
 
 def is_dex_entry(name: str) -> bool:
