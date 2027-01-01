@@ -15,10 +15,22 @@ public final class PdfReaderSettings {
         return context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
     private static int safeInt(SharedPreferences preferences, String key, int fallback) {
-        try { return preferences.getInt(key, fallback); } catch (ClassCastException e) { return fallback; }
+        try {
+            return preferences.getInt(key, fallback);
+        } catch (RuntimeException error) {
+            // A damaged or temporarily unavailable preference store must not
+            // prevent the reader or Settings from opening with safe defaults.
+            android.util.Log.w("TweakPdfSettings", "Unable to read integer preference: " + key, error);
+            return fallback;
+        }
     }
     private static boolean safeBoolean(SharedPreferences preferences, String key, boolean fallback) {
-        try { return preferences.getBoolean(key, fallback); } catch (ClassCastException e) { return fallback; }
+        try {
+            return preferences.getBoolean(key, fallback);
+        } catch (RuntimeException error) {
+            android.util.Log.w("TweakPdfSettings", "Unable to read boolean preference: " + key, error);
+            return fallback;
+        }
     }
     public static int theme(Context c) {
         return Math.max(0, Math.min(2, safeInt(p(c), "theme", 0)));
