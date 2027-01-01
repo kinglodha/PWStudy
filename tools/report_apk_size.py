@@ -9,8 +9,14 @@ import sys
 import zipfile
 
 
+def is_native_library_entry(name: str) -> bool:
+    """Match Android's lib/<abi>/<shared-object>.so APK entry layout."""
+    parts = name.split("/")
+    return len(parts) == 3 and parts[0] == "lib" and bool(parts[1]) and parts[2].endswith(".so")
+
+
 def category(name: str) -> str:
-    if name.startswith("lib/"):
+    if is_native_library_entry(name):
         return "Native libraries"
     if name.startswith("assets/"):
         return "Assets"
@@ -30,14 +36,12 @@ def native_abi_breakdown(path: Path) -> dict[str, list[int]]:
     totals: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
     with zipfile.ZipFile(path) as apk:
         for item in apk.infolist():
-            if item.is_dir():
+            if not is_native_library_entry(item.filename):
                 continue
-            parts = item.filename.split("/")
-            if len(parts) >= 3 and parts[0] == "lib":
-                abi = parts[1]
-                totals[abi][0] += item.compress_size
-                totals[abi][1] += item.file_size
-                totals[abi][2] += 1
+            abi = item.filename.split("/")[1]
+            totals[abi][0] += item.compress_size
+            totals[abi][1] += item.file_size
+            totals[abi][2] += 1
     return dict(totals)
 
 
