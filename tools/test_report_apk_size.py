@@ -13,6 +13,8 @@ spec.loader.exec_module(report)
 class ApkSizeReportTests(unittest.TestCase):
     def test_categories_include_native_assets_resources_and_dex(self):
         self.assertEqual(report.category("lib/arm64-v8a/libopencv.so"), "Native libraries")
+        self.assertEqual(report.category("lib/arm64-v8a/metadata.txt"), "Other")
+        self.assertEqual(report.category("lib/arm64-v8a/nested/libextra.so"), "Other")
         self.assertEqual(report.category("assets/model.tflite"), "Assets")
         self.assertEqual(report.category("res/drawable/icon.png"), "Resources")
         self.assertEqual(report.category("classes2.dex"), "DEX bytecode")
@@ -37,23 +39,26 @@ class ApkSizeReportTests(unittest.TestCase):
             with zipfile.ZipFile(apk, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr("lib/arm64-v8a/libopencv.so", b"a" * 200)
                 archive.writestr("lib/x86_64/libopencv.so", b"x" * 120)
+                archive.writestr("lib/arm64-v8a/metadata.txt", b"not a library")
+                archive.writestr("lib/x86_64/nested/libextra.so", b"nested")
                 archive.writestr("assets/lib/not-a-native-library.so", b"ignored")
             breakdown = report.native_abi_breakdown(apk)
             with zipfile.ZipFile(apk) as archive:
                 expected = {}
                 for item in archive.infolist():
-                    parts = item.filename.split("/")
-                    if len(parts) >= 3 and parts[0] == "lib":
-                        values = expected.setdefault(parts[1], [0, 0, 0])
-                        values[0] += item.compress_size
-                        values[1] += item.file_size
-                        values[2] += 1
+                    if not report.is_native_library_entry(item.filename):
+                        continue
+                    abi = item.filename.split("/")[1]
+                    values = expected.setdefault(abi, [0, 0, 0])
+                    values[0] += item.compress_size
+                    values[1] += item.file_size
+                    values[2] += 1
             self.assertEqual(breakdown, expected)
             self.assertEqual(set(breakdown), {"arm64-v8a", "x86_64"})
             with zipfile.ZipFile(apk) as archive:
                 native_entries = [
                     item for item in archive.infolist()
-                    if item.filename.startswith("lib/")
+                    if report.is_native_library_entry(item.filename)
                 ]
             self.assertEqual(
                 sum(values[0] for values in breakdown.values()),
