@@ -21,6 +21,16 @@ def is_native_library_entry(name: str) -> bool:
     )
 
 
+def is_dex_entry(name: str) -> bool:
+    """Accept only root-level Android DEX names: classes.dex, classes2.dex, etc."""
+    if name == "classes.dex":
+        return True
+    if not name.startswith("classes") or not name.endswith(".dex"):
+        return False
+    suffix = name[len("classes"):-len(".dex")]
+    return bool(suffix) and suffix[0] in "23456789" and suffix.isdigit()
+
+
 def category(name: str) -> str:
     if is_native_library_entry(name):
         return "Native libraries"
@@ -30,7 +40,7 @@ def category(name: str) -> str:
         return "Resources"
     if name == "resources.arsc":
         return "Resource table"
-    if name.startswith("classes") and name.endswith(".dex"):
+    if is_dex_entry(name):
         return "DEX bytecode"
     if name.startswith("META-INF/"):
         return "Metadata"
