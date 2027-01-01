@@ -37,9 +37,28 @@ class ApkSizeReportTests(unittest.TestCase):
             with zipfile.ZipFile(apk, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr("lib/arm64-v8a/libopencv.so", b"a" * 200)
                 archive.writestr("lib/x86_64/libopencv.so", b"x" * 120)
+                archive.writestr("assets/lib/not-a-native-library.so", b"ignored")
             breakdown = report.native_abi_breakdown(apk)
-            self.assertEqual(breakdown["arm64-v8a"][2], 1)
-            self.assertEqual(breakdown["x86_64"][2], 1)
+            with zipfile.ZipFile(apk) as archive:
+                expected = {}
+                for item in archive.infolist():
+                    parts = item.filename.split("/")
+                    if len(parts) >= 3 and parts[0] == "lib":
+                        values = expected.setdefault(parts[1], [0, 0, 0])
+                        values[0] += item.compress_size
+                        values[1] += item.file_size
+                        values[2] += 1
+            self.assertEqual(breakdown, expected)
+            self.assertEqual(set(breakdown), {"arm64-v8a", "x86_64"})
+            self.assertEqual(
+                sum(values[0] for values in breakdown.values()),
+                sum(values[0] for values in report.analyze(apk)[2]["Native libraries"][:1])
+                if False else sum(
+                    item.compress_size
+                    for item in zipfile.ZipFile(apk).infolist()
+                    if item.filename.startswith("lib/")
+                ),
+            )
             output = report.render(apk)
             self.assertIn("Native library footprint by ABI", output)
             self.assertIn("arm64-v8a", output)
