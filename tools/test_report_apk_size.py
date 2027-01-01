@@ -24,6 +24,8 @@ class ApkSizeReportTests(unittest.TestCase):
         self.assertEqual(report.category("classes2.dex"), "DEX bytecode")
         self.assertEqual(report.category("classes10.dex"), "DEX bytecode")
         self.assertEqual(report.category("classes1.dex"), "Other")
+        self.assertEqual(report.category("classes0.dex"), "Other")
+        self.assertEqual(report.category("classes01.dex"), "Other")
         self.assertEqual(report.category("classes02.dex"), "Other")
         self.assertEqual(report.category("classesabc.dex"), "Other")
         self.assertEqual(report.category("nested/classes2.dex"), "Other")
