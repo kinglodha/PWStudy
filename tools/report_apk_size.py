@@ -10,9 +10,15 @@ import zipfile
 
 
 def is_native_library_entry(name: str) -> bool:
-    """Match Android's lib/<abi>/<shared-object>.so APK entry layout."""
+    """Match Android's lib/<abi>/<non-empty shared-object>.so APK entry layout."""
     parts = name.split("/")
-    return len(parts) == 3 and parts[0] == "lib" and bool(parts[1]) and parts[2].endswith(".so")
+    return (
+        len(parts) == 3
+        and parts[0] == "lib"
+        and bool(parts[1])
+        and parts[2].endswith(".so")
+        and len(parts[2]) > len(".so")
+    )
 
 
 def category(name: str) -> str:
