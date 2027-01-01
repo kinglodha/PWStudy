@@ -50,14 +50,18 @@ class ApkSizeReportTests(unittest.TestCase):
                         values[2] += 1
             self.assertEqual(breakdown, expected)
             self.assertEqual(set(breakdown), {"arm64-v8a", "x86_64"})
+            with zipfile.ZipFile(apk) as archive:
+                native_entries = [
+                    item for item in archive.infolist()
+                    if item.filename.startswith("lib/")
+                ]
             self.assertEqual(
                 sum(values[0] for values in breakdown.values()),
-                sum(values[0] for values in report.analyze(apk)[2]["Native libraries"][:1])
-                if False else sum(
-                    item.compress_size
-                    for item in zipfile.ZipFile(apk).infolist()
-                    if item.filename.startswith("lib/")
-                ),
+                sum(item.compress_size for item in native_entries),
+            )
+            self.assertEqual(
+                sum(values[1] for values in breakdown.values()),
+                sum(item.file_size for item in native_entries),
             )
             output = report.render(apk)
             self.assertIn("Native library footprint by ABI", output)
