@@ -18,7 +18,13 @@ class ApkSizeReportTests(unittest.TestCase):
         self.assertEqual(report.category("lib/arm64-v8a/nested/libextra.so"), "Other")
         self.assertEqual(report.category("assets/model.tflite"), "Assets")
         self.assertEqual(report.category("res/drawable/icon.png"), "Resources")
+        self.assertEqual(report.category("classes.dex"), "DEX bytecode")
         self.assertEqual(report.category("classes2.dex"), "DEX bytecode")
+        self.assertEqual(report.category("classes10.dex"), "DEX bytecode")
+        self.assertEqual(report.category("classes1.dex"), "Other")
+        self.assertEqual(report.category("classes02.dex"), "Other")
+        self.assertEqual(report.category("classesabc.dex"), "Other")
+        self.assertEqual(report.category("nested/classes2.dex"), "Other")
 
     def test_report_lists_payload_categories_and_largest_entries(self):
         with tempfile.TemporaryDirectory() as directory:
