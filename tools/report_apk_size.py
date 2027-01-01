@@ -25,6 +25,22 @@ def category(name: str) -> str:
     return "Other"
 
 
+def native_abi_breakdown(path: Path) -> dict[str, list[int]]:
+    """Return compressed bytes, uncompressed bytes, and file count per native ABI."""
+    totals: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
+    with zipfile.ZipFile(path) as apk:
+        for item in apk.infolist():
+            if item.is_dir():
+                continue
+            parts = item.filename.split("/")
+            if len(parts) >= 3 and parts[0] == "lib":
+                abi = parts[1]
+                totals[abi][0] += item.compress_size
+                totals[abi][1] += item.file_size
+                totals[abi][2] += 1
+    return dict(totals)
+
+
 def analyze(path: Path) -> tuple[int, int, dict[str, list[int]], list[tuple[int, int, str]]]:
     if not path.is_file():
         raise FileNotFoundError(f"APK not found: {path}")
@@ -59,6 +75,11 @@ def render(path: Path) -> str:
     ]
     for name, (compressed, uncompressed, count) in sorted(totals.items(), key=lambda row: row[1][0], reverse=True):
         lines.append(f"| {name} | {count} | {compressed:,} | {uncompressed:,} |")
+    abi_totals = native_abi_breakdown(path)
+    if abi_totals:
+        lines.extend(["", "#### Native library footprint by ABI", "", "| ABI | Files | Compressed bytes | Uncompressed bytes |", "|---|---:|---:|---:|"])
+        for abi, (compressed, uncompressed, count) in sorted(abi_totals.items(), key=lambda row: row[1][0], reverse=True):
+            lines.append(f"| `{abi}` | {count} | {compressed:,} | {uncompressed:,} |")
     lines.extend(["", "#### Largest compressed entries", "", "| Entry | Compressed bytes | Uncompressed bytes |", "|---|---:|---:|"])
     for compressed, uncompressed, name in largest:
         safe_name = name.replace("|", "\\|")
