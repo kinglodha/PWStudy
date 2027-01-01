@@ -16,6 +16,7 @@ class ApkSizeReportTests(unittest.TestCase):
         self.assertEqual(report.category("lib/arm64-v8a/metadata.txt"), "Other")
         self.assertEqual(report.category("lib/arm64-v8a/.so"), "Other")
         self.assertEqual(report.category("lib/not-a-real-abi/libfake.so"), "Other")
+        self.assertEqual(report.category("lib/riscv64/libfuture.so"), "Native libraries")
         self.assertEqual(report.category("lib/arm64-v8a/nested/libextra.so"), "Other")
         self.assertEqual(report.category("assets/model.tflite"), "Assets")
         self.assertEqual(report.category("res/drawable/icon.png"), "Resources")
@@ -50,6 +51,7 @@ class ApkSizeReportTests(unittest.TestCase):
                 archive.writestr("lib/arm64-v8a/metadata.txt", b"not a library")
                 archive.writestr("lib/arm64-v8a/.so", b"empty basename")
                 archive.writestr("lib/not-a-real-abi/libfake.so", b"unsupported ABI")
+                archive.writestr("lib/riscv64/libfuture.so", b"riscv64")
                 archive.writestr("lib/x86_64/nested/libextra.so", b"nested")
                 archive.writestr("assets/lib/not-a-native-library.so", b"ignored")
             breakdown = report.native_abi_breakdown(apk)
@@ -64,8 +66,9 @@ class ApkSizeReportTests(unittest.TestCase):
                     values[1] += item.file_size
                     values[2] += 1
             self.assertEqual(breakdown, expected)
-            self.assertEqual(set(breakdown), {"arm64-v8a", "x86_64"})
+            self.assertEqual(set(breakdown), {"arm64-v8a", "riscv64", "x86_64"})
             self.assertEqual(breakdown["arm64-v8a"][2], 1)
+            self.assertEqual(breakdown["riscv64"][2], 1)
             with zipfile.ZipFile(apk) as archive:
                 native_entries = [
                     item for item in archive.infolist()
