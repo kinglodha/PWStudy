@@ -31,7 +31,13 @@ def is_dex_entry(name: str) -> bool:
     if not name.startswith("classes") or not name.endswith(".dex"):
         return False
     suffix = name[len("classes"):-len(".dex")]
-    return bool(suffix) and suffix.isdigit() and suffix[0] != "0" and suffix != "1"
+    return (
+        bool(suffix)
+        and suffix.isascii()
+        and suffix.isdecimal()
+        and suffix[0] != "0"
+        and suffix != "1"
+    )
 
 
 def category(name: str) -> str:
