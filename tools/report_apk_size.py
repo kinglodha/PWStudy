@@ -21,7 +21,7 @@ def is_native_library_entry(name: str) -> bool:
     )
 
 
-ANDROID_ABIS = frozenset({"armeabi-v7a", "arm64-v8a", "x86", "x86_64"})
+ANDROID_ABIS = frozenset({"armeabi-v7a", "arm64-v8a", "riscv64", "x86", "x86_64"})
 
 
 def is_dex_entry(name: str) -> bool:
