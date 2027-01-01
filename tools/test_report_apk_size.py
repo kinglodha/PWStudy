@@ -31,6 +31,20 @@ class ApkSizeReportTests(unittest.TestCase):
             self.assertIn("DEX bytecode", output)
             self.assertIn("lib/arm64-v8a/libsample.so", output)
 
+    def test_native_abi_breakdown_and_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "multi-abi.apk"
+            with zipfile.ZipFile(apk, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("lib/arm64-v8a/libopencv.so", b"a" * 200)
+                archive.writestr("lib/x86_64/libopencv.so", b"x" * 120)
+            breakdown = report.native_abi_breakdown(apk)
+            self.assertEqual(breakdown["arm64-v8a"][2], 1)
+            self.assertEqual(breakdown["x86_64"][2], 1)
+            output = report.render(apk)
+            self.assertIn("Native library footprint by ABI", output)
+            self.assertIn("arm64-v8a", output)
+            self.assertIn("x86_64", output)
+
     def test_missing_apk_fails(self):
         with self.assertRaises(FileNotFoundError):
             report.analyze(Path("/missing/tweak.apk"))
