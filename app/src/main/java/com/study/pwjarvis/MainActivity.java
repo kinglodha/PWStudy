@@ -164,6 +164,14 @@ public class MainActivity extends Activity {
                 () -> open(TelegramViewerActivity.class));
         if (library) addCard(parent, "▣  Offline library", "Your saved videos and PDFs", false,
                 () -> open(LibraryActivity.class));
+        addCard(parent, "🌐  StudyParcham", "Open PW StudyParcham inside Tweek", false,
+                this::openStudyParcham);
+    }
+
+    private void openStudyParcham() {
+        Intent intent = new Intent(this, WebActivity.class);
+        intent.putExtra("initial_url", "https://pw.studyparcham.in/#home-view");
+        startActivity(intent);
     }
 
     private final java.util.concurrent.ExecutorService recentIo = java.util.concurrent.Executors.newSingleThreadExecutor();
