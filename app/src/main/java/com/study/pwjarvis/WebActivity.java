@@ -68,8 +68,12 @@ public class WebActivity extends Activity {
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
 
-        if (state == null) web.loadUrl("https://www.pwjarvis.com/study/auth");
-        else web.restoreState(state);
+        if (state == null) {
+            String initialUrl = getIntent().getStringExtra("initial_url");
+            if (initialUrl == null || initialUrl.trim().isEmpty())
+                initialUrl = "https://www.pwjarvis.com/study/auth";
+            web.loadUrl(initialUrl);
+        } else web.restoreState(state);
     }
 
     private void askDownload(String url, String userAgent, String disposition, String mimeType) {
